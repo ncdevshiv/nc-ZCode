@@ -123,10 +123,12 @@ impl Client {
 }
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("zcode-host-cmdquery-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+    // TestWorkspace removes itself on drop; leaking the guard keeps the data dir
+    // alive for the process-under-test, which outlives the local scope here.
+    let ws = nc_code_testkit::TestWorkspace::new(&format!("cmdquery-{name}")).expect("workspace");
+    let path = ws.path().to_path_buf();
+    std::mem::forget(ws);
+    path
 }
 
 fn command_envelope(

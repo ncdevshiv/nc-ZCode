@@ -4249,6 +4249,7 @@ dependencies = [
  "nc-code-provider",
  "nc-code-scan",
  "nc-code-service-core",
+ "nc-code-testkit",
  "nc-code-v4-wire",
  "nc-code-workflow",
  "nct-core",

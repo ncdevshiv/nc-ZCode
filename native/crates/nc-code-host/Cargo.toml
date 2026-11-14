@@ -62,3 +62,4 @@ nct-core = { path = "../../../../nc-sdk/nc-tools/crates/nct-core" }
 
 [dev-dependencies]
 criterion = { version = "0.7", features = ["html_reports"] }
+nc-code-testkit = { path = "../nc-code-testkit" }
