@@ -396,9 +396,16 @@ async fn dispose_all_terminates_every_live_terminal() {
         service.reaped_count()
     );
     // Broadcast buses may still hold bytes/events buffered before the kill; drain
-    // them first, then assert the subscriptions close (next() -> None).
+    // them first (exit events carry an Int code), then assert the subscriptions
+    // close (next() -> None).
     let _ = collect(&mut first_data, Duration::from_millis(500)).await;
-    let _ = collect(&mut second_exit, Duration::from_millis(500)).await;
+    let drain_deadline = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < drain_deadline {
+        match timeout(drain_deadline.saturating_duration_since(Instant::now()), second_exit.next()).await {
+            Ok(Some(_)) => continue,
+            _ => break,
+        }
+    }
     assert_eq!(
         timeout(EVENT_WAIT, first_data.next()).await.ok(),
         Some(None),
