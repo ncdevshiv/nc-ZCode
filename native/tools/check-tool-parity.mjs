@@ -18,9 +18,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const TS_HANDLERS = "apps/zcode-cli/packages/core/src/tool/handlers";
+// The TypeScript Agent CLI is archived under legacy/ (Tauri-only product). The TS
+// tool inventory is read from the archived sources so the parity table keeps its
+// historical basis; the Rust registry remains the live side of the comparison.
+const TS_CLI_ROOT = "legacy/apps/zcode-cli";
+const TS_HANDLERS = `${TS_CLI_ROOT}/packages/core/src/tool/handlers`;
 const TS_INDEX = `${TS_HANDLERS}/index.ts`;
-const CONTRACTS_DIR = "apps/zcode-cli/packages/contracts/src";
+const CONTRACTS_DIR = `${TS_CLI_ROOT}/packages/contracts/src`;
 const RUST_REGISTRY = "native/crates/nc-code-host/src/tools/mod.rs";
 const RUST_LIB = "native/crates/nc-code-host/src/lib.rs";
 const TABLE = "native/tools/tool-parity.table.json";
@@ -30,7 +34,7 @@ const read = (relative) => readFileSync(join(root, relative), "utf8");
 /** `export const X_TOOL_NAME = "..."` (contracts and core local are both counted). */
 function toolNameConstants() {
   const constants = new Map();
-  const files = [...walk(`${CONTRACTS_DIR}`), ...walk("apps/zcode-cli/packages/core/src")];
+  const files = [...walk(`${CONTRACTS_DIR}`), ...walk(`${TS_CLI_ROOT}/packages/core/src`)];
   for (const file of files) {
     const text = read(file);
     for (const match of text.matchAll(

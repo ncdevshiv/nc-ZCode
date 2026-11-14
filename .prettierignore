@@ -7,3 +7,7 @@ apps/zcode-cli/
 # oxfmt 解析会报错；只排除这两个文件，其余 graphs fixture 仍参与格式检查。
 apps/zcode-cli/packages/dynamic-workflow/tests/graphs/control-flow-for-await.ts
 apps/zcode-cli/packages/dynamic-workflow/tests/graphs/async-promise-for-await-of.ts
+
+# 归档的 TypeScript CLI（legacy/apps/zcode-cli）：只作为 parity 审计的历史语料存在，
+# 不再参与根仓格式检查（其自带 oxfmt 版本与根仓不同，且格式差异无产品影响）。
+legacy/
