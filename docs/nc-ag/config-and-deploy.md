@@ -4,16 +4,16 @@
 
 Precedence: explicit process setting (env) > `NCAG_CONFIG_FILE` JSON > built-in defaults.
 
-| Env var | Meaning | Default |
-| --- | --- | --- |
-| `NCAG_CONFIG_FILE` | optional JSON config file (see below) | — |
-| `NCAG_WORKSPACE_ROOT` | default workspace for new projects (must be a git repository) | `.` |
-| `NCAG_DATA_DIR` | data directory; the store lives at `<dir>/ncag.sqlite` | `<workspace>/.ncag` |
-| `NCAG_PROVIDER_ID` | provider id to use (otherwise the stored default, then first executable) | — |
-| `NCAG_MODEL_ID` | model id to use | — |
-| `NCAG_API_TOKEN` | when set, every `/api/nc-ag/*` call needs `?token=` or `Authorization: Bearer` | unset |
-| `NCAG_PROJECT_BUDGET_USD` | project spend ceiling in USD | `25` |
-| `NCAG_CONCURRENCY` | max in-flight agents per project (1–64) | `4` |
+| Env var                   | Meaning                                                                        | Default             |
+| ------------------------- | ------------------------------------------------------------------------------ | ------------------- |
+| `NCAG_CONFIG_FILE`        | optional JSON config file (see below)                                          | —                   |
+| `NCAG_WORKSPACE_ROOT`     | default workspace for new projects (must be a git repository)                  | `.`                 |
+| `NCAG_DATA_DIR`           | data directory; the store lives at `<dir>/ncag.sqlite`                         | `<workspace>/.ncag` |
+| `NCAG_PROVIDER_ID`        | provider id to use (otherwise the stored default, then first executable)       | —                   |
+| `NCAG_MODEL_ID`           | model id to use                                                                | —                   |
+| `NCAG_API_TOKEN`          | when set, every `/api/nc-ag/*` call needs `?token=` or `Authorization: Bearer` | unset               |
+| `NCAG_PROJECT_BUDGET_USD` | project spend ceiling in USD                                                   | `25`                |
+| `NCAG_CONCURRENCY`        | max in-flight agents per project (1–64)                                        | `4`                 |
 
 `NCAG_CONFIG_FILE` shape (`docs/nc-ag/config.example.json`):
 
@@ -29,7 +29,7 @@ Precedence: explicit process setting (env) > `NCAG_CONFIG_FILE` JSON > built-in 
     "maxAgentsPerTask": 3,
     "maxRetries": 2,
     "maxReviewCycles": 2,
-    "maxTaskMinutes": 60
+    "maxTaskMinutes": 60,
   },
   "policy": {
     "requirePlanApproval": false,
@@ -37,9 +37,9 @@ Precedence: explicit process setting (env) > `NCAG_CONFIG_FILE` JSON > built-in 
     "stallAfterSecs": 300,
     "heartbeatTimeoutSecs": 90,
     "leaseTtlSecs": 900,
-    "defaultDecisionClass": "technical_recommendation"
+    "defaultDecisionClass": "technical_recommendation",
   },
-  "apiToken": ""
+  "apiToken": "",
 }
 ```
 
@@ -59,7 +59,7 @@ directly) with:
 {
   "api": { "type": "openai-chat-completions", "baseUrl": "https://…/v1" },
   "access": { "type": "api-key", "apiKey": "<key>" },
-  "pricing": { "inputUsdPerMillionTokens": 0.5, "outputUsdPerMillionTokens": 1.0 }
+  "pricing": { "inputUsdPerMillionTokens": 0.5, "outputUsdPerMillionTokens": 1.0 },
 }
 ```
 
@@ -80,7 +80,7 @@ executable `openai-chat-completions` entry and a live run did reach the model (e
 ```sh
 NCAG_DATA_DIR=/data/ncag \
 NCAG_WORKSPACE_ROOT=/srv/repo \
-bun run dev:web          # or: zcode-server --host 0.0.0.0 --port 3030 --token "$TOKEN"
+bun run dev:web          # or: zcode-server --host 0.0.0.0 --port 3073 --token "$TOKEN"
 ```
 
 The router is mounted at `/api/nc-ag/*`; the dashboard is `http://host:port/nc-ag`
@@ -105,13 +105,13 @@ effective configuration and exits).
 
 ## 4. Health checks
 
-| Probe | Expected |
-| --- | --- |
-| `GET /healthz` | `{"status":"ok"}` (server process) |
-| `GET /api/nc-ag/health` | `status: ok`, `auditChainVerified: true`, `provider.configured: true` |
-| `GET /api/nc-ag/audit/verify` | `verified: true`, monotonically growing `entries` |
-| `GET /api/nc-ag/events?limit=1` | `latestId` increases while work is running |
-| `GET /api/nc-ag/dashboard` | `inFlight`, per-project counters and `auditVerified` |
+| Probe                           | Expected                                                              |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `GET /healthz`                  | `{"status":"ok"}` (server process)                                    |
+| `GET /api/nc-ag/health`         | `status: ok`, `auditChainVerified: true`, `provider.configured: true` |
+| `GET /api/nc-ag/audit/verify`   | `verified: true`, monotonically growing `entries`                     |
+| `GET /api/nc-ag/events?limit=1` | `latestId` increases while work is running                            |
+| `GET /api/nc-ag/dashboard`      | `inFlight`, per-project counters and `auditVerified`                  |
 
 A degraded `/api/nc-ag/health` (`auditChainVerified: false`) means the audit table was
 edited outside NC-AG: stop the service, investigate, and restore from backup before
@@ -130,17 +130,17 @@ continuing.
 
 ## 6. Troubleshooting
 
-| Symptom | Confirmed cause | Action |
-| --- | --- | --- |
-| `invalid_request: … is not a git worktree` | workspace is not a git repository | initialise or point `workspace` at a repo |
-| `provider_unavailable: no provider is configured` | empty provider store | add a provider in Settings → Providers |
-| `provider_unavailable: provider api.type … not supported` | provider uses `openai-responses` | switch the provider to `openai-chat-completions` or `anthropic-messages` |
-| request stuck in `waiting_provider` | dispatch failed closed | fix the provider, then `POST /projects/{id}/resume` |
-| `user_decision_required` on resolve | decision class is `material` | resolve with `decidedBy: "user"` |
-| task `failed` with `max_rounds_exhausted` | the model looped without submitting | reassign the task; inspect `events` for the loop |
-| `budget.exceeded` | project spend reached the ceiling | raise the budget in the project config or reduce scope |
-| `lease.waiting` repeated | another task holds an exclusive write | inspect `/leases/waiters`, wait for expiry, or release manually |
-| stream shows `stream down` in the UI | SSE disconnected (server restart) | the dashboard falls back to polling; reload when the server is back |
+| Symptom                                                   | Confirmed cause                       | Action                                                                   |
+| --------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| `invalid_request: … is not a git worktree`                | workspace is not a git repository     | initialise or point `workspace` at a repo                                |
+| `provider_unavailable: no provider is configured`         | empty provider store                  | add a provider in Settings → Providers                                   |
+| `provider_unavailable: provider api.type … not supported` | provider uses `openai-responses`      | switch the provider to `openai-chat-completions` or `anthropic-messages` |
+| request stuck in `waiting_provider`                       | dispatch failed closed                | fix the provider, then `POST /projects/{id}/resume`                      |
+| `user_decision_required` on resolve                       | decision class is `material`          | resolve with `decidedBy: "user"`                                         |
+| task `failed` with `max_rounds_exhausted`                 | the model looped without submitting   | reassign the task; inspect `events` for the loop                         |
+| `budget.exceeded`                                         | project spend reached the ceiling     | raise the budget in the project config or reduce scope                   |
+| `lease.waiting` repeated                                  | another task holds an exclusive write | inspect `/leases/waiters`, wait for expiry, or release manually          |
+| stream shows `stream down` in the UI                      | SSE disconnected (server restart)     | the dashboard falls back to polling; reload when the server is back      |
 
 ## 7. Security posture in production
 

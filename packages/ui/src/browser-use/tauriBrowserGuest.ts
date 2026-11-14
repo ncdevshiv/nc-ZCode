@@ -87,9 +87,7 @@ function asEventPayload(value: unknown): BrowserViewEventPayload | null {
   if (typeof record.url === "string") payload.url = record.url;
   if (typeof record.title === "string") payload.title = record.title;
   if (Array.isArray(record.favicons)) {
-    payload.favicons = record.favicons.filter(
-      (item): item is string => typeof item === "string",
-    );
+    payload.favicons = record.favicons.filter((item): item is string => typeof item === "string");
   }
   return payload;
 }

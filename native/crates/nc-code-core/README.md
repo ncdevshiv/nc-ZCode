@@ -5,11 +5,11 @@ owner/lease + identity key）。
 
 ## 状态所有者（owner 声明）
 
-| 状态                                                                                   | 所有者                                                    | 共享方式                                                                       |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| admission 全量状态（in-flight / pending FIFO / settled LRU / admissionSeq / live pin） | `CommandInbox` 内部 `Mutex<InboxState>`—— **Unique write path** |`&self`Method (mutually exclusive built-in); used across tasks`SharedCommandInbox`（`Arc<CommandInbox>`） |
-| owner/lease 表                                                                         | `OwnerLeaseTable`（`&mut self`, single owner) | Cross-thread synchronization by caller outer layer (mirror TS`taskRealtimeBus` 单线程 bus）                   |
-| 身份 key                                                                               | 无状态纯函数 `identity_key`                               | —                                                                              |
+| 状态                                                                                   | 所有者                                                          | 共享方式                                                                                                  |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| admission 全量状态（in-flight / pending FIFO / settled LRU / admissionSeq / live pin） | `CommandInbox` 内部 `Mutex<InboxState>`—— **Unique write path** | `&self`Method (mutually exclusive built-in); used across tasks`SharedCommandInbox`（`Arc<CommandInbox>`） |
+| owner/lease 表                                                                         | `OwnerLeaseTable`（`&mut self`, single owner)                   | Cross-thread synchronization by caller outer layer (mirror TS`taskRealtimeBus` 单线程 bus）               |
+| 身份 key                                                                               | 无状态纯函数 `identity_key`                                     | —                                                                                                         |
 
 **Why not `&mut self`**: TS call point is shared form - `v4-gateway.ts` single `inbox` instance is
 并发 `handleCommand`（await session gate）、`queryCommands` 复用，settle 由执行完成方回调，
@@ -55,14 +55,14 @@ settled 幂等表 `PROTOCOL_V4_LIMITS.idempotencyTablePerSession = 512`）。
 
 ## Known porting differences from TS (documented)
 
-| 项                    | TS                                                         | 本 crate                                                                                    |
-| --------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| payload 逐类型校验    | zod `commandPayloadSchemas`, failed →`proto.invalidPayload`| **Not ported** (schema returned`packages/shared`, roadmap S0 source of truth); payload transparent transmission`Value` |
-| `ttft`Field |`localTtftContextSchema` 校验（非法 → parse 失败）         | 透传不校验                                                                                  |
-| parse 错误文案        | zod 原文                                                   | 自有文案（reasonCode 同为 `proto.invalidPayload`）                                          |
-| `baseRevision` 非整数 | zod 接受，decide 判 stale                                  | parse 直接拒绝（revision 契约为整数）                                                       |
-| query 回源失败        | 可 reject → `fault.command.queryUnavailable`               | host 回调不可失败；queryUnavailable 仅保留为在途事实被 clearSession 清除时的兑底            |
-| 同 commandId 在途等待 | key gate 内 `await pinned.final`                           | 谓词等待（可观察量一致：等终态、回 duplicate）                                              |
+| 项                    | TS                                                          | 本 crate                                                                                                               |
+| --------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| payload 逐类型校验    | zod `commandPayloadSchemas`, failed →`proto.invalidPayload` | **Not ported** (schema returned`packages/shared`, roadmap S0 source of truth); payload transparent transmission`Value` |
+| `ttft`Field           | `localTtftContextSchema` 校验（非法 → parse 失败）          | 透传不校验                                                                                                             |
+| parse 错误文案        | zod 原文                                                    | 自有文案（reasonCode 同为 `proto.invalidPayload`）                                                                     |
+| `baseRevision` 非整数 | zod 接受，decide 判 stale                                   | parse 直接拒绝（revision 契约为整数）                                                                                  |
+| query 回源失败        | 可 reject → `fault.command.queryUnavailable`                | host 回调不可失败；queryUnavailable 仅保留为在途事实被 clearSession 清除时的兑底                                       |
+| 同 commandId 在途等待 | key gate 内 `await pinned.final`                            | 谓词等待（可观察量一致：等终态、回 duplicate）                                                                         |
 
 ## test
 

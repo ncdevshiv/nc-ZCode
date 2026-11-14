@@ -395,3 +395,7 @@ owner：`main` / 用户。
 再基线含 8 条 2026-11-04 `acceptedGrowth`（Bun runtime / Tauri file-drop / lint comments 等），ratchet 仍只收不增。
 前端 allowlist 1,518 / 330,326 行；合计 3,917 / 850,610 行（初版口径，行数口径见 §3）。
 与 `RUST-PORT-MATRIX.md` 的 487,949 loc 口径不同（模块枚举口径），两者结论一致：非前端 TS 是 Rust 的 17 倍以上。
+
+### 2.4 Shared frontend SDK allowlist (2026-11-11)
+
+After the Rust backend cutover, packages/services, packages/shared, packages/rpc, packages/provider, packages/client, packages/model-option-map and packages/formal-proof are browser-safe contracts/SDK consumed by packages/ui/packages/web. They contain no Node runtime imports and no server/agent implementation. They are therefore classified as frontend/shared SDK rather than backend debt. The backend (agent, server, supervisor, desktop shell, remote supervisor) is Rust; all replaced backend TypeScript is under legacy/.

@@ -46,11 +46,15 @@ let compileCount = 0;
 
 function cannedCompile(scriptText) {
   return {
-    compileOk: true,diagnostics: [],
+    compileOk: true,
+    diagnostics: [],
     lowered: `// fixture for ${scriptText.length} chars\nconst a = __host.createActor("actor#1", "planner", "p");\nreturn { ok: true };`,
     siteIds: ["actor#1", "ask#1"],
     askSpecs: {
-      "ask#1": { typed: true, schema: { type: "object", properties: { steps: { type: "array" } } } },
+      "ask#1": {
+        typed: true,
+        schema: { type: "object", properties: { steps: { type: "array" } } },
+      },
       "ask#2": { typed: false },
     },
     declaredRunCommands: [],
@@ -100,8 +104,12 @@ function handle(message) {
         respond(Number(id) + 1000, { ok: true, result: cannedCompile("stale") });
         process.stdout.write(`${JSON.stringify({ kind: "hello", protocol: PROTOCOL })}\n`);
       }
-      if (compileCount > 1) {// Normal mode only answers once: the second time you get here, it means a cache miss.
-        respond(id, { ok: false, error: "fixture received a second compile; the cache should have served it" });
+      if (compileCount > 1) {
+        // Normal mode only answers once: the second time you get here, it means a cache miss.
+        respond(id, {
+          ok: false,
+          error: "fixture received a second compile; the cache should have served it",
+        });
         return;
       }
       respond(id, { ok: true, result: cannedCompile(String(message.params?.scriptText ?? "")) });

@@ -1,0 +1,11 @@
+{
+  "archiveSha256": "7bbd8e56540d2019a343688f1fc0ddb2ff5f0988090c577d2b9d6f4a8a86be21",
+  "binaryName": "ugrep.exe",
+  "platform": "win32-x64",
+  "provider": "native-search-tool",
+  "release": "v7.8.4-1",
+  "sha256": "d17f30ed611e1e30f9e8edaef3c689a7928c6d521b981483446a191bb3016f86",
+  "source": "producer",
+  "toolId": "ugrep",
+  "version": "7.8.4"
+}

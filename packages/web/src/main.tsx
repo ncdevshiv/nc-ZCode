@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- Web å…¥å£é›†ä¸­ç¼–æŽ’å¯åŠ¨ã€è·¯ç”±ä¸Ž workspace shell wiringï¼Œä¸Ž Root.tsx åŒæ ·å…ˆä¿æŒå…¥å£æ”¶å£ï¼Œé¿å…è·¨å±‚çŠ¶æ€æ‹†æ•£ã€‚ */
+/* eslint-disable max-lines -- Web Ã¥â€¦Â¥Ã¥ÂÂ£Ã©â€ºâ€ Ã¤Â¸Â­Ã§Â¼â€“Ã¦Å½â€™Ã¥ÂÂ¯Ã¥Å Â¨Ã£â‚¬ÂÃ¨Â·Â¯Ã§â€Â±Ã¤Â¸Å½ workspace shell wiringÃ¯Â¼Å’Ã¤Â¸Å½ Root.tsx Ã¥ÂÅ’Ã¦Â Â·Ã¥â€¦Ë†Ã¤Â¿ÂÃ¦Å’ÂÃ¥â€¦Â¥Ã¥ÂÂ£Ã¦â€Â¶Ã¥ÂÂ£Ã¯Â¼Å’Ã©ÂÂ¿Ã¥â€¦ÂÃ¨Â·Â¨Ã¥Â±â€šÃ§Å Â¶Ã¦â‚¬ÂÃ¦â€¹â€ Ã¦â€¢Â£Ã£â‚¬â€š */
 import { createRoot } from "react-dom/client";
 import {
   AppErrorBoundary,
@@ -13,10 +13,7 @@ import {
 } from "@zcode/ui";
 import "@zcode/ui/styles.css";
 import { connectViaWebSocket } from "@zcode/client";
-import { WebCallbackPage } from "./auth/WebCallbackPage.js";
 import { createWebAuthService } from "./auth/webAuthService.js";
-import { WEB_ZAI_OAUTH_CONFIG, resolveWebAuthDevReturnTo } from "./auth/webZaiOAuthConfig.js";
-import { parseOAuthState, resolveSafeAppReturnTo } from "./auth/oauthStateCodec.js";
 import { resolveWebCommunityUrl, resolveWebHelpConfig } from "./communityUrl.js";
 import {
   ConversationShareLandingLoader,
@@ -37,6 +34,8 @@ import type {
   DockerContainerInfo,
   IPlatformService,
   Locale,
+  RemoteConnectionRuntimeLog,
+  RemoteSessionClosedEvent,
   RemoteTarget,
   SaveFileResult,
   ServerRemoteInfo,
@@ -51,10 +50,10 @@ function resolveWebThemePreference(defaultTheme: Theme = WEB_DEFAULT_THEME): The
   return resolveWebInitialTheme({ storedTheme: saved, defaultTheme });
 }
 
-// åˆå§‹åŒ–ä¸»é¢˜ï¼šé»˜è®¤ Zai darkï¼ŒåŽç»­ç”± useTheme hook æŽ¥ç®¡
-// system æ¨¡å¼ä¸‹éœ€è¦æŸ¥è¯¢ç³»ç»Ÿåå¥½ï¼›éž system æ¨¡å¼ç›´æŽ¥ç”¨å­˜å‚¨å€¼
+// Ã¥Ë†ÂÃ¥Â§â€¹Ã¥Å’â€“Ã¤Â¸Â»Ã©Â¢ËœÃ¯Â¼Å¡Ã©Â»ËœÃ¨Â®Â¤ Zai darkÃ¯Â¼Å’Ã¥ÂÅ½Ã§Â»Â­Ã§â€Â± useTheme hook Ã¦Å½Â¥Ã§Â®Â¡
+// system Ã¦Â¨Â¡Ã¥Â¼ÂÃ¤Â¸â€¹Ã©Å“â‚¬Ã¨Â¦ÂÃ¦Å¸Â¥Ã¨Â¯Â¢Ã§Â³Â»Ã§Â»Å¸Ã¥ÂÂÃ¥Â¥Â½Ã¯Â¼â€ºÃ©ÂÅ¾ system Ã¦Â¨Â¡Ã¥Â¼ÂÃ§â€ºÂ´Ã¦Å½Â¥Ã§â€Â¨Ã¥Â­ËœÃ¥â€šÂ¨Ã¥â‚¬Â¼
 {
-  // åˆ†äº«é¡µæ²¡æœ‰æœ¬åœ°ä¸»é¢˜é…ç½®æ—¶ä½¿ç”¨æµ…è‰²ï¼Œå·²æœ‰é…ç½®ä»ç„¶æ²¿ç”¨ï¼›å…¶ä»– Web é¡µé¢ç»§ç»­é»˜è®¤æ·±è‰²ã€‚
+  // Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¦Â²Â¡Ã¦Å“â€°Ã¦Å“Â¬Ã¥Å“Â°Ã¤Â¸Â»Ã©Â¢ËœÃ©â€¦ÂÃ§Â½Â®Ã¦â€”Â¶Ã¤Â½Â¿Ã§â€Â¨Ã¦Âµâ€¦Ã¨â€°Â²Ã¯Â¼Å’Ã¥Â·Â²Ã¦Å“â€°Ã©â€¦ÂÃ§Â½Â®Ã¤Â»ÂÃ§â€žÂ¶Ã¦Â²Â¿Ã§â€Â¨Ã¯Â¼â€ºÃ¥â€¦Â¶Ã¤Â»â€“ Web Ã©Â¡ÂµÃ©ÂÂ¢Ã§Â»Â§Ã§Â»Â­Ã©Â»ËœÃ¨Â®Â¤Ã¦Â·Â±Ã¨â€°Â²Ã£â‚¬â€š
   const saved = resolveWebThemePreference(
     isConversationSharePath(window.location.pathname) ? "zai-light" : undefined,
   );
@@ -88,7 +87,7 @@ async function resolveFeedbackUrl(): Promise<string | undefined> {
 const root = createRoot(document.getElementById("root")!);
 const webAuthService = createWebAuthService();
 
-// åˆå§‹åŒ– Web ç«¯æµå¼ clientIdï¼Œç¡®ä¿æ‰€æœ‰ hook åœ¨é¦–æ¬¡æ¸²æŸ“å‰å°±ä½¿ç”¨ç¨³å®š ID
+// Ã¥Ë†ÂÃ¥Â§â€¹Ã¥Å’â€“ Web Ã§Â«Â¯Ã¦ÂµÂÃ¥Â¼Â clientIdÃ¯Â¼Å’Ã§Â¡Â®Ã¤Â¿ÂÃ¦â€°â‚¬Ã¦Å“â€° hook Ã¥Å“Â¨Ã©Â¦â€“Ã¦Â¬Â¡Ã¦Â¸Â²Ã¦Å¸â€œÃ¥â€°ÂÃ¥Â°Â±Ã¤Â½Â¿Ã§â€Â¨Ã§Â¨Â³Ã¥Â®Å¡ ID
 {
   setStreamClientId(generateMobileDeviceFingerprint());
 }
@@ -102,24 +101,15 @@ interface WebBootstrapResult {
   allowOpenWorkspace?: boolean;
 }
 
-function isWebOAuthCallback(params: URLSearchParams): boolean {
-  // OAuth disabled
-  return false;
-}
-
-function renderWebAuthCallbackPage(): void {
-  // OAuth disabled
-  window.location.replace("/");
-}
-
 async function renderConversationSharePage(): Promise<void> {
-  // é¡µé¢è¯­è¨€è·Ÿéšè·¯å¾„å‰ç¼€ï¼š/cn/share ä¸­æ–‡ï¼Œè£¸ /share è‹±æ–‡ã€‚
+  // Ã©Â¡ÂµÃ©ÂÂ¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã¨Â·Å¸Ã©Å¡ÂÃ¨Â·Â¯Ã¥Â¾â€žÃ¥â€°ÂÃ§Â¼â‚¬Ã¯Â¼Å¡/cn/share Ã¤Â¸Â­Ã¦â€“â€¡Ã¯Â¼Å’Ã¨Â£Â¸ /share Ã¨â€¹Â±Ã¦â€“â€¡Ã£â‚¬â€š
   const routeLocale = resolveConversationShareRouteLocale(window.location.pathname);
-  // index.html å›ºå®š lang="en"ï¼›ä¸åŒæ­¥ä¼šè®©ä¸­æ–‡åˆ†äº«é¡µå¯¹æ— éšœç¢ä¸Žæµè§ˆå™¨ç¿»è¯‘éƒ½æŠ¥é”™è¯­è¨€ã€‚
+  // index.html Ã¥â€ºÂºÃ¥Â®Å¡ lang="en"Ã¯Â¼â€ºÃ¤Â¸ÂÃ¥ÂÅ’Ã¦Â­Â¥Ã¤Â¼Å¡Ã¨Â®Â©Ã¤Â¸Â­Ã¦â€“â€¡Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¯Â¹Ã¦â€”Â Ã©Å¡Å“Ã§Â¢ÂÃ¤Â¸Å½Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã§Â¿Â»Ã¨Â¯â€˜Ã©Æ’Â½Ã¦Å Â¥Ã©â€â„¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã£â‚¬â€š
   document.documentElement.lang = routeLocale;
-  // åˆ†äº«é¡µå¿…é¡»è®¾ç½® titleï¼šå¦åˆ™æµè§ˆå™¨æ ‡ç­¾åªæ˜¾ç¤º index.html çš„é€šç”¨æ ‡é¢˜ã€‚
-  // ä¼šè¯æ ‡é¢˜è¦ç­‰ preview åŠ è½½å®Œï¼Œå…ˆç»™ä¸€ä¸ªè¯­è¨€æ­£ç¡®çš„å…œåº•ã€‚
-  document.title = routeLocale === "zh-CN" ? "ZCode ä¼šè¯åˆ†äº«" : "ZCode Conversation Share";
+  // Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¿â€¦Ã©Â¡Â»Ã¨Â®Â¾Ã§Â½Â® titleÃ¯Â¼Å¡Ã¥ÂÂ¦Ã¥Ë†â„¢Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã¦Â â€¡Ã§Â­Â¾Ã¥ÂÂªÃ¦ËœÂ¾Ã§Â¤Âº index.html Ã§Å¡â€žÃ©â‚¬Å¡Ã§â€Â¨Ã¦Â â€¡Ã©Â¢ËœÃ£â‚¬â€š
+  // Ã¤Â¼Å¡Ã¨Â¯ÂÃ¦Â â€¡Ã©Â¢ËœÃ¨Â¦ÂÃ§Â­â€° preview Ã¥Å Â Ã¨Â½Â½Ã¥Â®Å’Ã¯Â¼Å’Ã¥â€¦Ë†Ã§Â»â„¢Ã¤Â¸â‚¬Ã¤Â¸ÂªÃ¨Â¯Â­Ã¨Â¨â‚¬Ã¦Â­Â£Ã§Â¡Â®Ã§Å¡â€žÃ¥â€¦Å“Ã¥Âºâ€¢Ã£â‚¬â€š
+  document.title =
+    routeLocale === "zh-CN" ? "ZCode Ã¤Â¼Å¡Ã¨Â¯ÂÃ¥Ë†â€ Ã¤ÂºÂ«" : "ZCode Conversation Share";
   const shareCode = resolveConversationShareCodeFromPath(window.location.pathname);
   if (!shareCode) {
     root.render(
@@ -135,8 +125,8 @@ async function renderConversationSharePage(): Promise<void> {
     import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
   const mockMode =
     import.meta.env.DEV && import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
-  // Share åŠ è½½å¤±è´¥ä¸èƒ½åªæœ‰é€šç”¨ network æ–‡æ¡ˆï¼šéœ€è¦åŒºåˆ† mockã€endpoint é…ç½®æˆ–è·¨åŸŸ fetchã€‚
-  // è¿™é‡Œåªè®°å½•è¿è¡Œæ—¶è·¯ç”±ä¸Ž endpointï¼Œä¸è®°å½•å®Œæ•´ pathnameï¼Œé¿å…æŠŠ share code å†™å…¥æ—¥å¿—ã€‚
+  // Share Ã¥Å Â Ã¨Â½Â½Ã¥Â¤Â±Ã¨Â´Â¥Ã¤Â¸ÂÃ¨Æ’Â½Ã¥ÂÂªÃ¦Å“â€°Ã©â‚¬Å¡Ã§â€Â¨ network Ã¦â€“â€¡Ã¦Â¡Ë†Ã¯Â¼Å¡Ã©Å“â‚¬Ã¨Â¦ÂÃ¥Å’ÂºÃ¥Ë†â€  mockÃ£â‚¬Âendpoint Ã©â€¦ÂÃ§Â½Â®Ã¦Ë†â€“Ã¨Â·Â¨Ã¥Å¸Å¸ fetchÃ£â‚¬â€š
+  // Ã¨Â¿â„¢Ã©â€¡Å’Ã¥ÂÂªÃ¨Â®Â°Ã¥Â½â€¢Ã¨Â¿ÂÃ¨Â¡Å’Ã¦â€”Â¶Ã¨Â·Â¯Ã§â€Â±Ã¤Â¸Å½ endpointÃ¯Â¼Å’Ã¤Â¸ÂÃ¨Â®Â°Ã¥Â½â€¢Ã¥Â®Å’Ã¦â€¢Â´ pathnameÃ¯Â¼Å’Ã©ÂÂ¿Ã¥â€¦ÂÃ¦Å Å  share code Ã¥â€ â„¢Ã¥â€¦Â¥Ã¦â€”Â¥Ã¥Â¿â€”Ã£â‚¬â€š
   console.info("[conversation-share-web]", "preview_runtime_initialized", {
     browserOrigin: window.location.origin,
     routeKind: "canonical",
@@ -184,9 +174,9 @@ async function renderConversationSharePage(): Promise<void> {
 function createWebPlatform(): IPlatformService {
   return {
     canSelectFilePath: false,
-    // Web ç«¯æ— æ³•æ‰“å¼€ç³»ç»Ÿç›®å½•é€‰æ‹©æ¡†
+    // Web Ã§Â«Â¯Ã¦â€”Â Ã¦Â³â€¢Ã¦â€°â€œÃ¥Â¼â‚¬Ã§Â³Â»Ã§Â»Å¸Ã§â€ºÂ®Ã¥Â½â€¢Ã©â‚¬â€°Ã¦â€¹Â©Ã¦Â¡â€
     selectDirectory: () => Promise.resolve(null),
-    // Web ç«¯æ— æ³•æ‰“å¼€ç³»ç»Ÿæ–‡ä»¶é€‰æ‹©æ¡†
+    // Web Ã§Â«Â¯Ã¦â€”Â Ã¦Â³â€¢Ã¦â€°â€œÃ¥Â¼â‚¬Ã§Â³Â»Ã§Â»Å¸Ã¦â€“â€¡Ã¤Â»Â¶Ã©â‚¬â€°Ã¦â€¹Â©Ã¦Â¡â€
     selectFile: () => Promise.resolve(null),
     selectFiles: () => Promise.resolve([]),
     getPathForFile: () => null,
@@ -194,12 +184,12 @@ function createWebPlatform(): IPlatformService {
       Promise.reject(new Error("Temporary text attachments require a desktop host")),
     onRemoteConnectionLog: () => () => {},
     onRemoteSessionClosed: () => () => {},
-    // Web ç«¯æ— å¤šçª—å£ç®¡ç†
+    // Web Ã§Â«Â¯Ã¦â€”Â Ã¥Â¤Å¡Ã§Âªâ€”Ã¥ÂÂ£Ã§Â®Â¡Ã§Ââ€
     activateOrSetWorkspace: () => Promise.resolve({ activated: false }),
-    // 普通 Web 模式（浏览器直连）只保证 server 本地工作区可用：远程 WebSocket 只暴露
-    // 部分 service，与 Root/RemoteServiceAccess 需要的完整 accessor 不匹配，直接打开
-    // ?remote=<id> 会在项目向导或首屏卡住。桌面端（Tauri）的 connectRemote 走内嵌
-    // Rust 服务的 /api/remote/* 真实路由。
+    // æ™®é€š Web æ¨¡å¼ï¼ˆæµè§ˆå™¨ç›´è¿žï¼‰åªä¿è¯ server æœ¬åœ°å·¥ä½œåŒºå¯ç”¨ï¼šè¿œç¨‹ WebSocket åªæš´éœ²
+    // éƒ¨åˆ† serviceï¼Œä¸Ž Root/RemoteServiceAccess éœ€è¦çš„å®Œæ•´ accessor ä¸åŒ¹é…ï¼Œç›´æŽ¥æ‰“å¼€
+    // ?remote=<id> ä¼šåœ¨é¡¹ç›®å‘å¯¼æˆ–é¦–å±å¡ä½ã€‚æ¡Œé¢ç«¯ï¼ˆTauriï¼‰çš„ connectRemote èµ°å†…åµŒ
+    // Rust æœåŠ¡çš„ /api/remote/* çœŸå®žè·¯ç”±ã€‚
     connectRemote(options: RemoteTarget) {
       return Promise.resolve({
         success: false,
@@ -276,12 +266,12 @@ function createWebPlatform(): IPlatformService {
         });
         void playTaskNotificationSound();
       } catch {
-        // æµè§ˆå™¨é€šçŸ¥ä¸å¯ç”¨æ—¶é™é»˜å¿½ç•¥ï¼Œé¿å…æ‰“æ–­ä¸»æµç¨‹
+        // Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã©â‚¬Å¡Ã§Å¸Â¥Ã¤Â¸ÂÃ¥ÂÂ¯Ã§â€Â¨Ã¦â€”Â¶Ã©Ââ„¢Ã©Â»ËœÃ¥Â¿Â½Ã§â€¢Â¥Ã¯Â¼Å’Ã©ÂÂ¿Ã¥â€¦ÂÃ¦â€°â€œÃ¦â€“Â­Ã¤Â¸Â»Ã¦ÂµÂÃ§Â¨â€¹
       }
     },
-    // Web ç«¯ä¸éœ€è¦è·¨çª—å£ tab ç®¡ç†
+    // Web Ã§Â«Â¯Ã¤Â¸ÂÃ©Å“â‚¬Ã¨Â¦ÂÃ¨Â·Â¨Ã§Âªâ€”Ã¥ÂÂ£ tab Ã§Â®Â¡Ã§Ââ€
     syncWindowTabs: () => {},
-    // Web ç«¯æ²¡æœ‰å®¿ä¸»å±‚ Dock / ä»»åŠ¡æ å¾½æ ‡ï¼Œä¿æŒç©ºå®žçŽ°ä»¥å…¼å®¹ç»Ÿä¸€å¹³å°æŽ¥å£
+    // Web Ã§Â«Â¯Ã¦Â²Â¡Ã¦Å“â€°Ã¥Â®Â¿Ã¤Â¸Â»Ã¥Â±â€š Dock / Ã¤Â»Â»Ã¥Å Â¡Ã¦Â ÂÃ¥Â¾Â½Ã¦Â â€¡Ã¯Â¼Å’Ã¤Â¿ÂÃ¦Å’ÂÃ§Â©ÂºÃ¥Â®Å¾Ã§Å½Â°Ã¤Â»Â¥Ã¥â€¦Â¼Ã¥Â®Â¹Ã§Â»Å¸Ã¤Â¸â‚¬Ã¥Â¹Â³Ã¥ÂÂ°Ã¦Å½Â¥Ã¥ÂÂ£
     syncWindowUnreadCount: () => {},
     syncActiveTaskSession: () => {},
     onFocusTab: () => () => {},
@@ -308,9 +298,9 @@ function createWebPlatform(): IPlatformService {
       }),
     clearEmbeddedBrowserData: () =>
       Promise.resolve({ success: false, error: "Not supported in web mode" }),
-    // IPlatformService æ–°å¢žæ›´æ–°æç¤ºèƒ½åŠ›åŽï¼ŒWeb fallback æ²¡æœ‰åŒæ­¥è¡¥é½ç©ºå®žçŽ°ï¼Œ
-    // æ ¹çº§ typecheck ä¼šç›´æŽ¥å¤±è´¥ï¼Œè¿žä¸Žæ¡Œé¢ç«¯æ— å…³çš„æ”¹åŠ¨éƒ½æ²¡æ³•å®Œæˆæ ¡éªŒã€‚
-    // Web ç«¯å½“å‰æ²¡æœ‰æ¡Œé¢æ›´æ–°å™¨ï¼Œå…ˆæ˜¾å¼ no-opï¼Œä¿æŒæŽ¥å£å®Œæ•´ä¸”ä¸æ”¹å˜çŽ°æœ‰è¡Œä¸ºã€‚
+    // IPlatformService Ã¦â€“Â°Ã¥Â¢Å¾Ã¦â€ºÂ´Ã¦â€“Â°Ã¦ÂÂÃ§Â¤ÂºÃ¨Æ’Â½Ã¥Å â€ºÃ¥ÂÅ½Ã¯Â¼Å’Web fallback Ã¦Â²Â¡Ã¦Å“â€°Ã¥ÂÅ’Ã¦Â­Â¥Ã¨Â¡Â¥Ã©Â½ÂÃ§Â©ÂºÃ¥Â®Å¾Ã§Å½Â°Ã¯Â¼Å’
+    // Ã¦Â Â¹Ã§ÂºÂ§ typecheck Ã¤Â¼Å¡Ã§â€ºÂ´Ã¦Å½Â¥Ã¥Â¤Â±Ã¨Â´Â¥Ã¯Â¼Å’Ã¨Â¿Å¾Ã¤Â¸Å½Ã¦Â¡Å’Ã©ÂÂ¢Ã§Â«Â¯Ã¦â€”Â Ã¥â€¦Â³Ã§Å¡â€žÃ¦â€Â¹Ã¥Å Â¨Ã©Æ’Â½Ã¦Â²Â¡Ã¦Â³â€¢Ã¥Â®Å’Ã¦Ë†ÂÃ¦Â Â¡Ã©ÂªÅ’Ã£â‚¬â€š
+    // Web Ã§Â«Â¯Ã¥Â½â€œÃ¥â€°ÂÃ¦Â²Â¡Ã¦Å“â€°Ã¦Â¡Å’Ã©ÂÂ¢Ã¦â€ºÂ´Ã¦â€“Â°Ã¥â„¢Â¨Ã¯Â¼Å’Ã¥â€¦Ë†Ã¦ËœÂ¾Ã¥Â¼Â no-opÃ¯Â¼Å’Ã¤Â¿ÂÃ¦Å’ÂÃ¦Å½Â¥Ã¥ÂÂ£Ã¥Â®Å’Ã¦â€¢Â´Ã¤Â¸â€Ã¤Â¸ÂÃ¦â€Â¹Ã¥ÂËœÃ§Å½Â°Ã¦Å“â€°Ã¨Â¡Å’Ã¤Â¸ÂºÃ£â‚¬â€š
     onUpdateReady: () => () => {},
     onUpdateCheckResult: () => () => {},
     onUpdateStateChanged: () => () => {},
@@ -391,9 +381,10 @@ let browserUseLifecycleBridgeInstalled = false;
 function primeTauriDeviceId(): Promise<string> {
   if (tauriDeviceIdPending) return tauriDeviceIdPending;
   const invoke = tauriInvoke();
-  tauriDeviceIdPending = (invoke
-    ? (invoke("get_device_id") as Promise<string>)
-    : Promise.resolve(generateMobileDeviceFingerprint())
+  tauriDeviceIdPending = (
+    invoke
+      ? (invoke("get_device_id") as Promise<string>)
+      : Promise.resolve(generateMobileDeviceFingerprint())
   )
     .then((value) => {
       const normalized = typeof value === "string" ? value.trim() : "";
@@ -421,20 +412,11 @@ function createTauriPlatform(): IPlatformService {
     (input, init) => fetch(input, init),
     window.location.origin,
   );
-  const oauthStates = new Set<string>();
   const deepLinkListeners = new Set<(url: URL) => void>();
   const normalizeDeepLinkPath = (pathname: string): string => {
     const withoutTrailingSlash = pathname.replace(/\/+$/, "");
     const normalized = withoutTrailingSlash === "" ? "/" : withoutTrailingSlash;
     return `/${normalized.replace(/^\/+/, "")}`;
-  };
-  const isOAuthCallback = (url: URL): boolean => {
-    if (url.protocol !== "zcode:") return false;
-    const path = normalizeDeepLinkPath(url.pathname);
-    if (url.hostname === "oauth") return path === "/callback";
-    if (url.hostname) return false;
-    const [, host, ...rest] = path.split("/");
-    return host === "oauth" && `/${rest.join("/")}` === "/callback";
   };
   const isPaymentCallback = (url: URL): boolean => {
     if (url.protocol !== "zcode:") return false;
@@ -463,16 +445,18 @@ function createTauriPlatform(): IPlatformService {
   };
   const listenDeepLink = (callback: (url: URL) => void): (() => void) => {
     deepLinkListeners.add(callback);
-    const event = (globalThis as {
-      __TAURI__?: {
-        event?: {
-          listen?: (
-            name: string,
-            handler: (event: { payload: string }) => void,
-          ) => Promise<() => void>;
+    const event = (
+      globalThis as {
+        __TAURI__?: {
+          event?: {
+            listen?: (
+              name: string,
+              handler: (event: { payload: string }) => void,
+            ) => Promise<() => void>;
+          };
         };
-      };
-    }).__TAURI__?.event;
+      }
+    ).__TAURI__?.event;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
@@ -491,20 +475,19 @@ function createTauriPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenDesktopCommand = (
-    command: string,
-    callback: () => void,
-  ): (() => void) => {
-    const event = (globalThis as {
-      __TAURI__?: {
-        event?: {
-          listen?: (
-            name: string,
-            handler: (event: { payload: string }) => void,
-          ) => Promise<() => void>;
+  const listenDesktopCommand = (command: string, callback: () => void): (() => void) => {
+    const event = (
+      globalThis as {
+        __TAURI__?: {
+          event?: {
+            listen?: (
+              name: string,
+              handler: (event: { payload: string }) => void,
+            ) => Promise<() => void>;
+          };
         };
-      };
-    }).__TAURI__?.event;
+      }
+    ).__TAURI__?.event;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
@@ -522,20 +505,19 @@ function createTauriPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenTauriEvent = <T,>(
-    name: string,
-    handler: (payload: T) => void,
-  ): (() => void) => {
-    const event = (globalThis as {
-      __TAURI__?: {
-        event?: {
-          listen?: (
-            name: string,
-            handler: (event: { payload: T }) => void,
-          ) => Promise<() => void>;
+  const listenTauriEvent = <T,>(name: string, handler: (payload: T) => void): (() => void) => {
+    const event = (
+      globalThis as {
+        __TAURI__?: {
+          event?: {
+            listen?: (
+              name: string,
+              handler: (event: { payload: T }) => void,
+            ) => Promise<() => void>;
+          };
         };
-      };
-    }).__TAURI__?.event;
+      }
+    ).__TAURI__?.event;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
@@ -577,15 +559,16 @@ function createTauriPlatform(): IPlatformService {
       const rawKeep = payload?.command?.keep;
       let keep: Array<{ tabId: string; status: "handoff" | "deliverable" }> | null = null;
       if (Array.isArray(rawKeep)) {
-        const parsed: Array<{ tabId: string; status: "handoff" | "deliverable" }> =
-          rawKeep.flatMap((item) => {
+        const parsed: Array<{ tabId: string; status: "handoff" | "deliverable" }> = rawKeep.flatMap(
+          (item) => {
             if (!item || typeof item !== "object") return [];
             const record = item as { tabId?: unknown; status?: unknown };
             const status = record.status;
             if (typeof record.tabId !== "string" || !record.tabId) return [];
             if (status !== "handoff" && status !== "deliverable") return [];
             return [{ tabId: record.tabId, status }];
-          });
+          },
+        );
         if (parsed.length === rawKeep.length) keep = parsed;
       }
       const outcomeResult = (outcome: {
@@ -702,9 +685,7 @@ function createTauriPlatform(): IPlatformService {
           );
         } else if (method === "recordingStatus" || method === "recordingCancel") {
           const recordingId =
-            typeof payload?.command?.recordingId === "string"
-              ? payload.command.recordingId
-              : "";
+            typeof payload?.command?.recordingId === "string" ? payload.command.recordingId : "";
           if (!recordingId) {
             result = {
               ok: false,
@@ -725,9 +706,7 @@ function createTauriPlatform(): IPlatformService {
               }),
             );
           } else {
-            result = outcomeResult(
-              controller.recordingCancel(recordingId, tabId ? { tabId } : {}),
-            );
+            result = outcomeResult(controller.recordingCancel(recordingId, tabId ? { tabId } : {}));
           }
         } else if (method === "claimTab") {
           result = tabId
@@ -794,11 +773,7 @@ function createTauriPlatform(): IPlatformService {
           };
       return invoke("save_file", { payload: request }) as Promise<SaveFileResult>;
     },
-    browserViewSetOccluded: (payload: {
-      key?: string;
-      tabId?: string;
-      occluded: boolean;
-    }) =>
+    browserViewSetOccluded: (payload: { key?: string; tabId?: string; occluded: boolean }) =>
       invoke("browser_view_set_occluded", {
         key: payload.key ?? payload.tabId ?? "",
         occluded: payload.occluded,
@@ -836,19 +811,9 @@ function createTauriPlatform(): IPlatformService {
       }
       return { success: false, error: result.error ?? "print_failed" };
     },
-    registerOAuthState: (payload) => {
-      oauthStates.add(payload.state);
-    },
-    onOAuthCallback: (callback) =>
-      listenDeepLink((url) => {
-        if (!isOAuthCallback(url)) return;
-        const state = url.searchParams.get("state");
-        if (!state || !oauthStates.has(state)) return;
-        if (url.searchParams.has("code") || url.searchParams.has("authCode")) {
-          oauthStates.delete(state);
-        }
-        callback(url.toString());
-      }),
+    // OAuth 已退役：不再登记 state，也不再派发 OAuth 回调深度链接。
+    registerOAuthState: (_payload) => {},
+    onOAuthCallback: () => () => {},
     onPaymentCallback: (callback) =>
       listenDeepLink((url) => {
         if (isPaymentCallback(url)) callback(url.toString());
@@ -865,10 +830,25 @@ function createTauriPlatform(): IPlatformService {
     },
     onNewTask: (handler) => listenDesktopCommand("newTask", handler),
     onOpenWorkspace: (handler) => listenDesktopCommand("openWorkspace", handler),
+    onOpenWorkspacePath: (handler) =>
+      listenTauriEvent<string>("zcode:open-workspace-path", (path) => {
+        if (typeof path === "string" && path.trim().length > 0) handler(path);
+      }),
+    onCloseActiveContextRequest: (handler) => listenDesktopCommand("closeActiveContext", handler),
+    activateOrSetWorkspace: async (path: string) => {
+      await invoke("open_workspace_path", { path });
+      return { activated: true };
+    },
     onFocusTab: (handler) =>
       listenTauriEvent<string>("zcode:focus-tab", (path) => {
         if (typeof path === "string" && path.trim().length > 0) handler(path);
       }),
+    // The Rust remote supervisor owns the SSH tunnel; a host exit is emitted by
+    // `RemoteConnectionRegistry` and forwarded by the Tauri shell.
+    onRemoteConnectionLog: (handler) =>
+      listenTauriEvent<RemoteConnectionRuntimeLog>("zcode:remote-connection-log", handler),
+    onRemoteSessionClosed: (handler) =>
+      listenTauriEvent<RemoteSessionClosedEvent>("zcode:remote-session-closed", handler),
     onNewTab: (handler) => listenTauriEvent<unknown>("zcode:new-tab", () => handler()),
     onTaskNotificationClick: (handler) =>
       listenTauriEvent<string>("zcode:task-notification-click", (taskId) => {
@@ -962,11 +942,7 @@ function createTauriPlatform(): IPlatformService {
     // (`/api/remote/*`). The renderer talks to it directly; a failure reports the
     // server's own reason instead of pretending a connection was established.
     connectRemote: (options, requestId, context) =>
-      remoteClient.connectRemote(
-        options,
-        requestId,
-        context ?? { workspacePath: "" },
-      ),
+      remoteClient.connectRemote(options, requestId, context ?? { workspacePath: "" }),
     cancelPendingRemoteConnection: (requestId) =>
       remoteClient.cancelPendingRemoteConnection(requestId),
     bindRemoteWorkspaceSessionContext: (context) =>
@@ -974,8 +950,7 @@ function createTauriPlatform(): IPlatformService {
     disposeRemoteSession: (sessionId) => remoteClient.disposeRemoteSession(sessionId),
     isDockerAvailable: () => invoke("is_docker_available") as Promise<boolean>,
     listWSLDistros: () => invoke("list_wsl_distros") as Promise<WSLDistro[]>,
-    listDockerContainers: () =>
-      invoke("list_docker_containers") as Promise<DockerContainerInfo[]>,
+    listDockerContainers: () => invoke("list_docker_containers") as Promise<DockerContainerInfo[]>,
     listSSHConfigAliases: () =>
       invoke("list_ssh_config_aliases") as Promise<SSHConfigAliasOption[]>,
     browserViewAttachGuest: async (payload) => {
@@ -1072,8 +1047,10 @@ function createTauriPlatform(): IPlatformService {
       void invoke("report_local_ttft_batch", { batch });
     },
     executeDesktopCommand: (command) => invoke("desktop_command", { command }),
-    getDesktopZoomLevel: () =>
-      invoke("get_desktop_zoom_level") as Promise<{ zoomLevel: number }>,
+    setApplicationLocale: (locale: Locale) =>
+      invoke("set_application_locale", { locale }) as Promise<void>,
+    setTitleBarTheme: (theme) => invoke("set_title_bar_theme", { theme }) as Promise<void>,
+    getDesktopZoomLevel: () => invoke("get_desktop_zoom_level") as Promise<{ zoomLevel: number }>,
     onDesktopZoomLevelChanged: (handler) =>
       listenTauriEvent<{ zoomLevel: number }>("zcode:desktop-zoom-changed", handler),
     getDesktopWindowChromeState: async () => {
@@ -1086,7 +1063,10 @@ function createTauriPlatform(): IPlatformService {
       };
     },
     onUpdateStateChanged: (handler) =>
-      listenTauriEvent<unknown>("zcode:update-state-changed", handler as (payload: unknown) => void),
+      listenTauriEvent<unknown>(
+        "zcode:update-state-changed",
+        handler as (payload: unknown) => void,
+      ),
     onUpdateCheckResult: (handler) =>
       listenTauriEvent<unknown>("zcode:update-check-result", handler as (payload: unknown) => void),
     onUpdateReady: (handler) =>
@@ -1097,9 +1077,29 @@ function createTauriPlatform(): IPlatformService {
     cancelUpdateDownload: () => invoke("cancel_update_download") as Promise<void>,
     quitAndInstallUpdate: () => invoke("quit_and_install_update") as Promise<void>,
     skipUpdateVersion: (version: string) => invoke("skip_update_version", { version }),
-    acknowledgePostUpdateReleaseNotes: () => invoke("acknowledge_post_update_release_notes") as Promise<void>,
-    onPostUpdateReleaseNotes: (handler) =>
-      listenTauriEvent<unknown>("zcode:post-update-release-notes", handler as (payload: unknown) => void),
+    acknowledgePostUpdateReleaseNotes: (version: string) =>
+      invoke("acknowledge_post_update_release_notes", { version }) as Promise<void>,
+    onPostUpdateReleaseNotes: (handler) => {
+      // Subscribe first, then pull the persisted payload for the running
+      // version. This is the post-restart delivery path; no timer is involved.
+      let disposed = false;
+      const dispose = listenTauriEvent<unknown>(
+        "zcode:post-update-release-notes",
+        handler as (payload: unknown) => void,
+      );
+      void invoke("get_post_update_release_notes")
+        .then((payload) => {
+          if (!disposed && payload) handler(payload as Parameters<typeof handler>[0]);
+        })
+        .catch(() => {
+          // No persisted notes (or an unreadable file) means there is nothing
+          // to show; the update UI already has its own error surface.
+        });
+      return () => {
+        disposed = true;
+        dispose();
+      };
+    },
   } as IPlatformService;
 }
 
@@ -1110,9 +1110,13 @@ function resolveDefaultWsOrigin(): string {
 async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
   const params = new URLSearchParams(window.location.search);
   const remoteId = params.get("remote");
+  // `/ws` stays the web-remote-replayable surface, matching the TS server. The
+  // trusted desktop shell (Tauri) asks for its continuous profile explicitly; a
+  // plain browser must never inherit the host-only connection mode.
+  const desktopMode = tauriInvoke() !== null ? "?client_mode=desktop-continuous" : "";
   const wsUrl = remoteId
     ? `${resolveDefaultWsOrigin()}/ws/remote/${remoteId}`
-    : `${resolveDefaultWsOrigin()}/ws`;
+    : `${resolveDefaultWsOrigin()}/ws${desktopMode}`;
 
   if (remoteId) {
     return { wsUrl };
@@ -1147,7 +1151,9 @@ function WebBootstrapErrorScreen({ message }: { message: string }) {
           <div className="flex items-center gap-3">
             <span className="size-2 rounded-full bg-destructive" />
             <h1 className="text-ui-xs font-medium">
-              {/^zh\b/i.test(navigator.language) ? "Web å¯åŠ¨å¤±è´¥" : "Web bootstrap failed"}
+              {/^zh\b/i.test(navigator.language)
+                ? "Web Ã¥ÂÂ¯Ã¥Å Â¨Ã¥Â¤Â±Ã¨Â´Â¥"
+                : "Web bootstrap failed"}
             </h1>
           </div>
           <p className="mt-2 break-all text-ui-xs/relaxed text-foreground-subtle">{message}</p>
@@ -1158,7 +1164,7 @@ function WebBootstrapErrorScreen({ message }: { message: string }) {
               window.location.reload();
             }}
           >
-            {/^zh\b/i.test(navigator.language) ? "é‡è¯•" : "Retry"}
+            {/^zh\b/i.test(navigator.language) ? "Ã©â€¡ÂÃ¨Â¯â€¢" : "Retry"}
           </button>
         </section>
       </div>
@@ -1179,12 +1185,6 @@ function renderWebBootstrapError(error: unknown): void {
 }
 
 async function bootstrapWebApp() {
-  const params = new URLSearchParams(window.location.search);
-  if (isWebOAuthCallback(params)) {
-    renderWebAuthCallbackPage();
-    return;
-  }
-
   if (isConversationSharePath(window.location.pathname)) {
     await renderConversationSharePage();
     return;

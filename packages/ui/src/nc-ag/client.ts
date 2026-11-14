@@ -81,7 +81,9 @@ export const ncagApi = {
       body: JSON.stringify(input),
     }),
   project: (id: string) =>
-    request<{ project: NcagProject; requests: NcagRequest[] }>(`/projects/${encodeURIComponent(id)}`),
+    request<{ project: NcagProject; requests: NcagRequest[] }>(
+      `/projects/${encodeURIComponent(id)}`,
+    ),
   requests: (projectId: string) =>
     request<{ requests: NcagRequest[] }>(`/projects/${encodeURIComponent(projectId)}/requests`),
   submitRequest: (projectId: string, instruction: string) =>
@@ -90,13 +92,20 @@ export const ncagApi = {
       { method: "POST", body: JSON.stringify({ instruction }) },
     ),
   pauseProject: (projectId: string) =>
-    request<{ project: NcagProject }>(`/projects/${encodeURIComponent(projectId)}/pause`, { method: "POST" }),
+    request<{ project: NcagProject }>(`/projects/${encodeURIComponent(projectId)}/pause`, {
+      method: "POST",
+    }),
   resumeProject: (projectId: string) =>
-    request<{ project: NcagProject }>(`/projects/${encodeURIComponent(projectId)}/resume`, { method: "POST" }),
+    request<{ project: NcagProject }>(`/projects/${encodeURIComponent(projectId)}/resume`, {
+      method: "POST",
+    }),
   request: (id: string) =>
-    request<{ request: NcagRequest; tasks: NcagTask[]; requirements: unknown[]; decisions: NcagDecision[] }>(
-      `/requests/${encodeURIComponent(id)}`,
-    ),
+    request<{
+      request: NcagRequest;
+      tasks: NcagTask[];
+      requirements: unknown[];
+      decisions: NcagDecision[];
+    }>(`/requests/${encodeURIComponent(id)}`),
   approvePlan: (id: string, approved: boolean, note?: string) =>
     request<{ request: NcagRequest }>(`/requests/${encodeURIComponent(id)}/approve`, {
       method: "POST",
@@ -105,7 +114,9 @@ export const ncagApi = {
   delivery: (requestId: string) =>
     request<{ delivery: NcagDelivery }>(`/requests/${encodeURIComponent(requestId)}/delivery`),
   tasks: (projectId?: string) =>
-    request<{ tasks: NcagTask[] }>(projectId ? `/tasks?projectId=${encodeURIComponent(projectId)}` : "/tasks"),
+    request<{ tasks: NcagTask[] }>(
+      projectId ? `/tasks?projectId=${encodeURIComponent(projectId)}` : "/tasks",
+    ),
   task: (id: string) =>
     request<{ task: NcagTask; evidence: NcagEvidence[]; agent: NcagAgent | null }>(
       `/tasks/${encodeURIComponent(id)}`,
@@ -125,8 +136,11 @@ export const ncagApi = {
       body: JSON.stringify({ toAgent, note }),
     }),
   agents: (projectId?: string) =>
-    request<{ agents: NcagAgent[] }>(projectId ? `/agents?projectId=${encodeURIComponent(projectId)}` : "/agents"),
-  agent: (id: string) => request<{ agent: NcagAgent; messages: NcagMessage[] }>(`/agents/${encodeURIComponent(id)}`),
+    request<{ agents: NcagAgent[] }>(
+      projectId ? `/agents?projectId=${encodeURIComponent(projectId)}` : "/agents",
+    ),
+  agent: (id: string) =>
+    request<{ agent: NcagAgent; messages: NcagMessage[] }>(`/agents/${encodeURIComponent(id)}`),
   pauseAgent: (id: string) =>
     request<{ agent: NcagAgent }>(`/agents/${encodeURIComponent(id)}/pause`, { method: "POST" }),
   resumeAgent: (id: string) =>
@@ -155,7 +169,9 @@ export const ncagApi = {
       body: JSON.stringify(input),
     }),
   ackMessage: (id: string) =>
-    request<{ acknowledged: boolean }>(`/messages/${encodeURIComponent(id)}/ack`, { method: "POST" }),
+    request<{ acknowledged: boolean }>(`/messages/${encodeURIComponent(id)}/ack`, {
+      method: "POST",
+    }),
   decisions: () => request<{ decisions: NcagDecision[]; open: NcagDecision[] }>("/decisions"),
   resolveDecision: (id: string, resolution: string, rationale?: string, decidedBy?: string) =>
     request<{ decision: NcagDecision }>(`/decisions/${encodeURIComponent(id)}/resolve`, {
@@ -167,7 +183,9 @@ export const ncagApi = {
       projectId ? `/leases?projectId=${encodeURIComponent(projectId)}` : "/leases",
     ),
   waiters: (projectId: string) =>
-    request<{ waiters: Record<string, unknown>[] }>(`/leases/waiters?projectId=${encodeURIComponent(projectId)}`),
+    request<{ waiters: Record<string, unknown>[] }>(
+      `/leases/waiters?projectId=${encodeURIComponent(projectId)}`,
+    ),
   releaseLease: (id: string) =>
     request<{ released: boolean }>(`/leases/${encodeURIComponent(id)}`, { method: "DELETE" }),
   integrations: (projectId?: string) =>

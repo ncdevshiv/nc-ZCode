@@ -5,7 +5,7 @@
 // logging middleware logs method names only. This proxy forwards HTTP and WebSocket
 // bytes untouched while decoding channel messages for a JSONL trace.
 //
-//   node native/tools/trace-channel-proxy.mjs --listen 3031 --target 3030 --log <file>
+//   node native/tools/trace-channel-proxy.mjs --listen 3031 --target 3073 --log <file>
 //
 // Not part of the product; never imported by app code.
 
@@ -27,7 +27,7 @@ const argValue = (name, fallback) => {
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 };
 const listenPort = Number(argValue("--listen", "3031"));
-const targetPort = Number(argValue("--target", "3030"));
+const targetPort = Number(argValue("--target", "3073"));
 const logFile = argValue("--log", join(tmpdir(), "zcode-channel-trace.jsonl"));
 
 const workDir = mkdtempSync(join(tmpdir(), "zcode-trace-"));

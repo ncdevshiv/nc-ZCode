@@ -157,9 +157,17 @@ pub struct OverviewData {
 /// touches the network (the TypeScript handler has no fetcher either).
 pub async fn overview_data(ctx: &PluginContext) -> OverviewData {
     let outcome = ctx.discover().await;
-    let known = load_known_marketplaces(&ctx.storage_root)
-        .await
-        .unwrap_or_default();
+    // `getZCodePluginsOverview` seeds the built-in marketplace defaults before merging
+    // known + declared records (bootstrap/plugins.ts:274); without it a fresh Rust-only
+    // data root would hide the official marketplace from the store page.
+    let known =
+        match crate::marketplace_store::ensure_default_plugin_marketplaces(&ctx.storage_root).await
+        {
+            Ok(known) => known,
+            Err(_) => load_known_marketplaces(&ctx.storage_root)
+                .await
+                .unwrap_or_default(),
+        };
     let declared = declared_marketplace_sources(ctx);
     let effective = effective_marketplace_records(&known, &declared);
     let mut diagnostics = outcome.diagnostics.clone();
@@ -518,6 +526,7 @@ pub async fn update_plugin_marketplace(
     marketplace: Option<&str>,
     canceled: &AtomicBool,
 ) -> Result<(Vec<Value>, Vec<Diagnostic>), ServiceError> {
+    crate::marketplace_store::ensure_default_plugin_marketplaces(&ctx.storage_root).await?;
     let declared = declared_marketplace_sources(ctx);
     let known = load_known_marketplaces(&ctx.storage_root).await?;
     let known_by_id: HashMap<String, KnownMarketplace> = known
@@ -626,6 +635,7 @@ pub async fn install_plugin(
     dry_run: bool,
     canceled: &AtomicBool,
 ) -> Result<InstallProtocolOutcome, ServiceError> {
+    crate::marketplace_store::ensure_default_plugin_marketplaces(&ctx.storage_root).await?;
     if dry_run {
         return dry_run_install(fetcher, ctx, marketplace, plugin_name, canceled).await;
     }

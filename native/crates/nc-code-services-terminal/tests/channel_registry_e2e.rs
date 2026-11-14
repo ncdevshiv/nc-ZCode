@@ -208,13 +208,26 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
             )],
         ))
         .expect("dispatch resize");
-    let resized = next_message(&mut harness, Duration::from_secs(10)).await;
+    // Shell 响应 resize 时可能先发异步 PTY 输出（如实测到的 ESC[6n 光标查询），
+    // 再回到 ack。与上方 write 循环同口径：跳过期间的 EventFire，直到 resize 的
+    // PromiseSuccess（或超时失败），不得假设 ack 一定是下一帧。
+    let mut resized = None;
+    let resize_deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while resized.is_none() && std::time::Instant::now() < resize_deadline {
+        match next_message(&mut harness, Duration::from_secs(10)).await {
+            Some(ChannelMessage::PromiseSuccess { id: 3, data }) => resized = Some(data),
+            Some(ChannelMessage::PromiseError { id: 3, data }) => {
+                panic!("resize failed: {data}")
+            }
+            Some(ChannelMessage::EventFire { .. }) => continue,
+            Some(other) => panic!("unexpected frame: {other:?}"),
+            None => break,
+        }
+    }
     assert_eq!(
         resized,
-        Some(ChannelMessage::PromiseSuccess {
-            id: 3,
-            data: WireValue::Undefined
-        })
+        Some(WireValue::Undefined),
+        "resize must resolve to undefined"
     );
     assert_eq!(
         harness.service.terminal_size(&id),

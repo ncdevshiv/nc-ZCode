@@ -8,22 +8,22 @@
 ## Language boundaries: TypeScript only exists on the front end
 
 - **New or expanded** TypeScript in the repository is only allowed to occur in the front-end and development tools; everything outside the front-end
-TypeScript is all migration debt (see `specs/typescript-frontend-only.md`).
-- Allowed list: `packages/ui`, `packages/web`, `packages/desktop/src/renderer`,
-  `packages/desktop/src/preload`、`.agents/skills`、`scripts`、`harness`、
-  `packages/desktop/scripts`、`packages/server/build-remote.ts`、
+  TypeScript is all migration debt (see `specs/typescript-frontend-only.md`).
+- Allowed list: `packages/ui`, `packages/web`, `packages/services`, `packages/shared`,
+  `packages/rpc`, `packages/provider`, `packages/client`, `packages/model-option-map`,
+  `packages/formal-proof`、`.agents/skills`、`scripts`、`harness`、
   `**/*.config.ts`、`**/*.d.ts`、`**/*.d.mts`。
 - Machine enforcement: `languageBoundary` section of `architecture-policy.yaml` +
-`.architecture-ts-baseline.json` Ratchet baseline, executed by `bun run architecture:check`
-(Run on every call, `--changed` will also run; not just look at changed files). The baseline only decreases but does not increase.
-Extending the baseline requires `bun run architecture:ts-baseline:update --accept-growth --reason … --approved-by …`.
+  `.architecture-ts-baseline.json` Ratchet baseline, executed by `bun run architecture:check`
+  (Run on every call, `--changed` will also run; not just look at changed files). The baseline only decreases but does not increase.
+  Extending the baseline requires `bun run architecture:ts-baseline:update --accept-growth --reason … --approved-by …`.
 - When you need to write TS in non-front-end (such as tests compared with frozen fixtures), do not bypass the gate: in
-`languageBoundary.escapeHatches` adds a strip `reason` / `approvedBy` / `expires`
-The entry makes it reviewable and expirable.
+  `languageBoundary.escapeHatches` adds a strip `reason` / `approvedBy` / `expires`
+  The entry makes it reviewable and expirable.
 - **Mandatory scope**: `bun run architecture:check` and `bun run verify:pre-push`. This warehouse is currently
-**There is no CI to run this step** (there is no architecture access control in `.github/`), so you must run it yourself before submitting.
+  **There is no CI to run this step** (there is no architecture access control in `.github/`), so you must run it yourself before submitting.
 - This boundary **does not delete any code**, nor does it judge whether the Rust transplant is completed; whether it can be deleted
-The four conditions of `old.back/README.md` are determined by `RUST-PORT-MATRIX.md`.
+  The four conditions of `old.back/README.md` are determined by `RUST-PORT-MATRIX.md`.
 
 ## Command and warehouse structure
 
@@ -31,32 +31,33 @@ Run `node scripts/check-workspace-freshness.mjs` to check the baseline before st
 
 The following command is executed from the repository root directory:
 
-| Purpose | Command |
-| ----------------- | --------------------------------------------------------------- |
-| Type check | `bun run typecheck` |
-| Lint              | `bun run lint` / `bun run lint:fix`                                   |
-| Format check | `bun run fmt:check` |
-| Desktop development | `bun run dev:desktop` |
-| Web Development | `bun run dev:web` |
-| Pre-commit check | `bun run verify:pre-push` (Lint and schema check) |
-| Architecture check | `bun run architecture:check --changed` |
-| TS language boundary baseline | `bun run architecture:ts-baseline:update` (default only decreases but not increases, see above) |
-| Architecture access control single test | `bun run architecture:test` (included in `verify:pre-push`) |
-| Module reading package | `bun run architecture:context <module-id>` |
-| Unused dependencies and exports | `bun run knip` |
-| Export reference query | `bun run dep:refs --list-exports <file>` |
-| Golden vector generation/checking | `bun run golden:vectors` / `bun run golden:check` |
-| Rust workspace testing | `bun run native:test` (`native/`, see specs/rust-native-crates.md) |
-| Cargo third-party license | `node scripts/third-party-cargo.mjs [--write]` |
+| Purpose                                 | Command                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Type check                              | `bun run typecheck`                                                                             |
+| Lint                                    | `bun run lint` / `bun run lint:fix`                                                             |
+| Format check                            | `bun run fmt:check`                                                                             |
+| Desktop development                     | `bun run dev:desktop`                                                                           |
+| Web Development                         | `bun run dev:web`                                                                               |
+| Pre-commit check                        | `bun run verify:pre-push` (Lint and schema check)                                               |
+| Architecture check                      | `bun run architecture:check --changed`                                                          |
+| TS language boundary baseline           | `bun run architecture:ts-baseline:update` (default only decreases but not increases, see above) |
+| Architecture access control single test | `bun run architecture:test` (included in `verify:pre-push`)                                     |
+| Module reading package                  | `bun run architecture:context <module-id>`                                                      |
+| Unused dependencies and exports         | `bun run knip`                                                                                  |
+| Export reference query                  | `bun run dep:refs --list-exports <file>`                                                        |
+| Golden vector generation/checking       | `bun run golden:vectors` / `bun run golden:check`                                               |
+| Rust workspace testing                  | `bun run native:test` (`native/`, see specs/rust-native-crates.md)                              |
+| Cargo third-party license               | `node scripts/third-party-cargo.mjs [--write]`                                                  |
 
 The test entry is based on the current `package.json` of the target package and the actual test file, and does not assume the existence of a unified single test or E2E command.
 
-- `packages/desktop`：Electron main、host、renderer。
-- `packages/web`, `packages/server`: Web client and server.
+- `native/crates/nc-code-shell`：Tauri desktop shell and embedded Rust backend.
+- `packages/web`: Web client.
+- `legacy/packages/desktop`, `legacy/packages/server`: archived Electron shell and TypeScript remote/stdio backend (replaced by the Rust host).
 - `packages/ui`: shared React components, hooks and Zustand store.
 - `packages/services`: business services; `packages/rpc`: RPC framework.
 - `packages/shared`: shared protocol and type; `packages/client`: Agent client SDK.
-- `apps/zcode-cli`: Agent CLI and runtime.
+- `legacy/apps/zcode-cli`: archived TypeScript Agent CLI/TUI (not part of the product).
 - `CONTEXT.md`: plugin store domain vocabulary; read before modifying related UI.
 - `DESIGN.md`: UI design specifications; read before modifying the UI.
 

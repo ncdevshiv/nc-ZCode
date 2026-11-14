@@ -23,6 +23,7 @@ mod tests;
 pub use compile::{
     compile_nws, detect_language, nws_diagnostics, CompiledWorkflow, WorkflowLanguage,
 };
+pub use nc_code_workflow::types::RunStatus;
 pub use service::{
     AmendRequest, AmendResult, ArtifactBytes, CancelInitiator, EventPage, EventSink, LabelSource,
     NodeCounts, PendingQuestionView, QuestionRefusal, ResolveQuestionResult, ResumeResult,

@@ -18,6 +18,7 @@ Tauri `zcode-shell`) must cover the six remains below with real implementations
 `apps/zcode-cli` runtime paths) is deleted or moved to `old.back/`.
 
 Deletion preconditions (all required):
+
 - `pnpm native:coverage` exits 0 (channel/member + v4 inventory exact complement).
 - `cargo test -p nc-code-host` + `-p nc-code-services-client` + `-p nc-code-shell`
   green, `cargo clippy -- -D warnings` green, `cargo fmt --check` green.
@@ -32,6 +33,7 @@ Owner: `nc-code-host` stdio surface (this spec) + `nc-code-services-client`
 channel `window-controller` (existing local projection).
 
 Product rules:
+
 - `v4/controller/subscribe|resync|unsubscribe` (stdio NDJSON) expose the same
   window-controller topics as TS (`controller/tasks-index`,
   `controller/workspaces`). Local source = the host's own sessions/workspaces.
@@ -40,7 +42,7 @@ Product rules:
   `{ack: {subscriptionId, mode: "snapshot", logEpoch}}`; the snapshot frame is a
   **post-response notification** (`v4/controller/frame`, params = controller
   frame JSON with strict keys `topic, subscriptionId, logEpoch, fromSeq(=0),
-  toSeq, sentAt, payload`). This mirrors conversation subscribe ordering
+toSeq, sentAt, payload`). This mirrors conversation subscribe ordering
   (response line first, frame after).
 - `resync` requires an owned `subscriptionId`; unknown id fails closed
   (`CODE_INVALID_PARAMS`, `fault.subscription.notOwned` analogue for controller).
@@ -62,6 +64,7 @@ session then subscribes and asserts the task appears in the snapshot.
 Owner: desktop window-connection registry, re-invented in Rust.
 
 Product rules:
+
 - TS `windowRemoteConnectionRegistry.ts` semantics are the contract:
   `connect → remoteSessionId`, `bindWorkspaceContext`, `resolveScopedServices`,
   `findSessionForWorkspace` (fails closed on ambiguity), `disposeSession`.
@@ -82,6 +85,7 @@ failure, generation bump on rebind); controller routing tests (remote address
 routes to the registered facade; unknown session fails with the named error).
 
 Increment notes (2026-11-06, BackendBridge):
+
 - Registry facade type generalized from `Arc<TaskService>` to
   `Arc<dyn Channel>` (in-process `TaskService` remains a `Channel`; the
   controller already only uses `Channel::call`/`Channel::listen`, so no
@@ -114,6 +118,7 @@ plugs in behind `connect` without changing the routing contract.
 Owner: `nc-code-host` `Read` tool (`tools/read_pdf.rs` + `fs_tools.rs` wiring).
 
 Product rules (mirrors TS `read-pdf.ts` + `adapters/pdf/index.ts`):
+
 - `pages` (e.g. `"1-5"`, `"3"`, `"1-"`) is parsed 1-indexed; `"1-"` means
   to-end but capped at 20 pages/request. Anything else →
   `InvalidInput` with the TS wording.
@@ -129,8 +134,8 @@ Product rules (mirrors TS `read-pdf.ts` + `adapters/pdf/index.ts`):
   (max dimension 2000, max base64 5 MiB / ~3.75 MiB raw — same budgets as
   `ReadImage`), and returned as
   `{type:"parts", filePath, numParts, originalSize, pages:[{type:"image",
-  pageNumber, base64, mimeType:"image/jpeg", originalSize, transformedSize,
-  resized, compressed, dimensions}]}` sorted by page number.
+pageNumber, base64, mimeType:"image/jpeg", originalSize, transformedSize,
+resized, compressed, dimensions}]}` sorted by page number.
 - Error mapping (stable, no text parsing beyond documented Poppler stderr
   classes): password → `ExecutionFailed`; wrong-range (stderr carries
   `last page (N)`) → page-out-of-range with document count and a suggested
@@ -152,13 +157,14 @@ poppler-missing configuration error (poppler absent) — never the old generic
 Owner: `nc-code-host` `attachment.rs` + `rpc.rs` inventory.
 
 Product rules:
+
 - These are the **share read** surface (`conversation-share` preflight/publish).
   They share the same content-addressed store and the same row/index
   authorization as `v4/attachment/read`, but unlike preview read they accept
   **any MIME** (text/plain etc. for share selection) and require both
   `target {rowId, entityId}` + `attachmentIndex` as a pair.
 - `attachmentRead` params `{sessionId, ref, target, attachmentIndex, offset,
-  limit(1..=512 KiB)}` → `{dataBase64, mediaType, totalBytes, nextOffset}`.
+limit(1..=512 KiB)}` → `{dataBase64, mediaType, totalBytes, nextOffset}`.
   Unauthorized ref → `fault.attachment.previewRefNotAuthorized` (same reason
   code as preview read; the share path does not leak existence).
 - `attachmentStat` params `{sessionId, ref, target, attachmentIndex}` →
@@ -177,6 +183,7 @@ isolation, offset/limit slicing + `nextOffset` null at end, stat-vs-read parity
 Owner: `nc-code-shell`.
 
 Product rules:
+
 - Browser CDP bridge: `browser_view_cdp` (WebView2 `CallDevToolsProtocolMethod`
   on Windows; explicit `browser_view_cdp_unsupported` on macOS/Linux) + the
   `ShellBrowserPort` → Rust host `Browser` tool path is the Tauri
@@ -201,6 +208,7 @@ packaged-app smoke (window navigates to `http://127.0.0.1:<port>/`).
 Owner: `packages/desktop` (Electron main) + Rust (`nc_code_app::build`).
 
 Product rules:
+
 - Per-window host: replace `utilityProcess.fork()` TS host
   (`packages/desktop/src/host/index.ts`) with a Rust `zcode-host` stdio spawn
   (same workspace/data-dir/provider-handoff contract as `main.rs` today).
@@ -233,7 +241,7 @@ invent-from-scratch implementations where no Rust code existed.
   **required** `target.remotePort`; runs the tunnel on a blocking worker and
   opens a real WS facade) and `ws` (`target.wsUrl` pre-forwarded endpoint);
   `wsl`/`docker` and unknown kinds fail closed (`"bind-based ... register via
-  /api/remote/bind"`), never guessed. Registry `-L` forward target fixed to
+/api/remote/bind"`), never guessed. Registry `-L` forward target fixed to
   `127.0.0.1` so `user@host` destinations work. `capabilities.remoteAccess`
   advertised in `/api/server-info`.
   Evidence: `nc-code-server/tests/remote_api.rs` 4 passed (validation
@@ -267,6 +275,6 @@ invent-from-scratch implementations where no Rust code existed.
   `packages/desktop/src/host/index.ts` stay in place and the fork gate
   (`ZCODE_NATIVE_HOST=1`) keeps falling back to TS.
 - Regressions this turn: `nc-code-host --lib` 585 passed, `nc-code-services-client
-  --lib` 27 passed, `nc-code-server --tests` (router 10, remote_api 4, ws
+--lib` 27 passed, `nc-code-server --tests` (router 10, remote_api 4, ws
   1, e2e 1, lib 6), `nc-code-shell --test config_smoke` 3 passed; all edited
   files <400 lines.

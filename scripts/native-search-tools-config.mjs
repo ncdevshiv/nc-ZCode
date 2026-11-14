@@ -3,10 +3,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const NATIVE_SEARCH_DEPENDENCIES_DIR = join(
-  repoRoot,
-  "apps/zcode-cli/dependencies/native-search",
-);
+// 顶级 dependencies/ 目录：apps/zcode-cli 已退役，native search 工具的构建产物
+// 不再落在退役 CLI 的目录里。
+export const NATIVE_SEARCH_DEPENDENCIES_DIR = join(repoRoot, "dependencies/native-search");
 
 export const MACOS_NATIVE_SEARCH_DEPLOYMENT_TARGET = "12.0";
 export const LINUX_NATIVE_SEARCH_GLIBC_BASELINE = "2.28";
@@ -189,7 +188,7 @@ function resolveNativeSearchArchiveTarget(platform, arch) {
   }
 }
 
-// 只有完成对应构建与发布校验的 platform key 才能进入 desktop 发行链路。
+// åªæœ‰å®Œæˆå¯¹åº”æž„å»ºä¸Žå‘å¸ƒæ ¡éªŒçš„ platform key æ‰èƒ½è¿›å…¥ desktop å‘è¡Œé“¾è·¯ã€‚
 const ENABLED_NATIVE_SEARCH_PLATFORM_KEYS = Object.freeze([
   "darwin-arm64",
   "darwin-x64",
@@ -323,7 +322,7 @@ export function resolveNativeSearchBuildPlan({
   const normalizedArch = normalizeNativeSearchArch(arch);
   const platformKey = `${normalizedPlatform}-${normalizedArch}`;
   const resolvedOutputDir = resolve(
-    outputDir ?? join(repoRoot, "packages/desktop/bundled-tools", platformKey),
+    outputDir ?? join(repoRoot, "dependencies/native-search", platformKey),
   );
   const runtimeToolIds = getNativeSearchRuntimeToolIdsForPlatform(normalizedPlatform);
   const producerOutputIds = getNativeSearchProducerOutputIds({

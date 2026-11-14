@@ -144,9 +144,7 @@ export function AgentsTab({
                 >
                   <option value="">choose an idle agent…</option>
                   {agents
-                    .filter(
-                      (candidate) => candidate.id !== agent.id && candidate.taskId === null,
-                    )
+                    .filter((candidate) => candidate.id !== agent.id && candidate.taskId === null)
                     .map((candidate) => (
                       <option key={candidate.id} value={candidate.id}>
                         {candidate.role} · {candidate.id.slice(0, 12)}

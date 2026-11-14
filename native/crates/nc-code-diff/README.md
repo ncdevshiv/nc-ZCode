@@ -6,12 +6,12 @@
 
 Ready 帧：`{"sidecar":"zcode-diff","proto":1}`。四个方法（参数校验失败返回 400，未知方法返回 404）：
 
-| 方法              | 参数（`?` 可选）                                                                    | 结果                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `diff.unified`    | `old`、`new`、`oldLabel?`、`newLabel?`、`context?`(default 4),`timeoutMs?`(default 5000) |`{"patch": string \| null}`; timeout is`null`                                                                             |
-| `structuredPatch`| Same`diff.unified`, plus`oldHeader?`、`newHeader?`| StructuredPatch object (`oldFileName`→`newFileName`→`oldHeader`→`newHeader`→`hunks`, undefined key omitted) or`null`（超时） |
-| `diff.lines`      | `old`、`new`                                                                        | `{"chunks": [{count, added, removed, value}]}`                                                                         |
-| `diff.applyPatch` | `source`、`hunks`(UnifiedPatch object or array thereof),`fuzzFactor?`(default 0) |`{"applied": true, "result": string}` or `{"applied": false}`                                                          |
+| 方法              | 参数（`?` 可选）                                                                         | 结果                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `diff.unified`    | `old`、`new`、`oldLabel?`、`newLabel?`、`context?`(default 4),`timeoutMs?`(default 5000) | `{"patch": string \| null}`; timeout is`null`                                                                                |
+| `structuredPatch` | Same`diff.unified`, plus`oldHeader?`、`newHeader?`                                       | StructuredPatch object (`oldFileName`→`newFileName`→`oldHeader`→`newHeader`→`hunks`, undefined key omitted) or`null`（超时） |
+| `diff.lines`      | `old`、`new`                                                                             | `{"chunks": [{count, added, removed, value}]}`                                                                               |
+| `diff.applyPatch` | `source`、`hunks`(UnifiedPatch object or array thereof),`fuzzFactor?`(default 0)         | `{"applied": true, "result": string}` or `{"applied": false}`                                                                |
 
 `diff.unified`of`oldLabel`/`newLabel`only enter`---`/`+++`header, structured hunk does not carry header (with TS`diff.ts`Consistent: label is not passed to`structuredPatch`）。`diff.applyPatch`of`fuzzFactor`Only integer 0 is allowed (caller fixed`fuzzFactor:0`），非 0/非整数返回 400。
 

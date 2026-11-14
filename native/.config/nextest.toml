@@ -1,0 +1,79 @@
+# cargo-nextest profiles for the native workspace.
+# Spec: specs/native-test-architecture.md
+# Install: cargo install cargo-nextest --locked
+#
+# The workspace root is native/, so this file must stay at native/.config/nextest.toml.
+# Tier commands are exposed through package.json (`bun run native:test:fast`, etc.).
+
+[profile.default]
+fail-fast = true
+retries = 0
+# 120 s x 3 = 360 s. The slowest known test is the 147.56 s orchestrator
+# `e2e_scenarios` target, so the default must not terminate it.
+slow-timeout = { period = "120s", terminate-after = 3 }
+
+[profile.fast]
+inherits = "default"
+fail-fast = true
+retries = 0
+# 30 s x 2 = 60 s. Every measured non-E2E target is below this.
+slow-timeout = { period = "30s", terminate-after = 2 }
+# Unit tier: lib and bin test harnesses only.
+default-filter = 'kind(lib) or kind(bin)'
+
+[profile.component]
+inherits = "default"
+fail-fast = true
+retries = 0
+# 60 s x 2 = 120 s for in-process integration tests.
+slow-timeout = { period = "60s", terminate-after = 2 }
+# Integration-test targets only, excluding the real-server/external suites.
+default-filter = 'kind(test) and not (binary(/e2e|ws_channel_live|wsl|docker|tauri|live_provider|real_provider/) | test(/e2e|ws_channel_live|wsl|docker|tauri|live_provider|real_provider/))'
+
+[profile.e2e]
+inherits = "default"
+fail-fast = false
+retries = 0
+# 120 s x 3 = 360 s: above the measured 147.56 s orchestrator target.
+slow-timeout = { period = "120s", terminate-after = 3 }
+# Integration-test targets with a real process/socket boundary, excluding the
+# environment-bound external suites.
+default-filter = 'kind(test) and (binary(/e2e|ws_channel_live/) | test(/e2e|ws_channel_live/)) and not (binary(/wsl|docker|tauri|live_provider|real_provider/) | test(/wsl|docker|tauri|live_provider|real_provider/))'
+
+# ConPTY/PTY 测试同机并行 spawn 多个 shell + 光标查询应答会互相抢占控制台资源
+# （单跑 ~117s，并行时飙到 360s 超时）。限定同组串行；总时长仍远低于历史全量档。
+[test-groups.pty]
+max-threads = 1
+
+# 每个 e2e 测试都 spawn 真 zcode-host/shell；同机满并发会互相抢占 CPU/控制台资源，
+# 单测 ~1s 的用例会拖到 360s 超时。非 PTY 的 e2e 也压到 2 路并发。
+[test-groups.e2e-host]
+max-threads = 2
+
+# 真壳测试（ConPTY + pwsh 启动）在本机高负载下单测可达 200-300s；放宽到 600s×1。
+[[profile.e2e.overrides]]
+filter = 'package(nc-code-services-terminal)'
+test-group = "pty"
+slow-timeout = { period = "600s", terminate-after = 1 }
+
+[[profile.e2e.overrides]]
+filter = 'all()'
+test-group = "e2e-host"
+
+[profile.external]
+inherits = "e2e"
+fail-fast = false
+retries = 1
+# WSL/Docker/Tauri/live-provider tests are environment-bound; allow a long
+# timeout and one retry, and serialise them through the test group below.
+slow-timeout = { period = "300s", terminate-after = 2 }
+# `--run-ignored only` does the real selection; this filter only keeps the
+# ignored lib/bin/integration tests that the tier is allowed to see.
+default-filter = 'kind(lib) or kind(bin) or kind(test)'
+
+[test-groups.external]
+max-threads = 1
+
+[[profile.external.overrides]]
+filter = 'kind(lib) or kind(bin) or kind(test)'
+test-group = "external"

@@ -3,19 +3,17 @@ import { loadEndpointEnv } from "./load-endpoint-env.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 
-import {
-  copyRuntimeNodeModules,
-  patchNodePtyPrebuilds,
-  stageTuiRuntime,
-} from "./zcode-distribution/assets.mjs";
 import { installScriptSource } from "./zcode-distribution/installer.mjs";
-
 const root = resolve(import.meta.dirname, "..");
 const defaultOutDir = resolve(root, "dist", "zcode");
 const defaultBaseUrl = (await loadEndpointEnv()).ZCODE_DIST_BASE_URL?.trim() || "";
 const packageDirName = "zcode";
+const rustServerFileName = process.platform === "win32" ? "zcode-server.exe" : "zcode-server";
+const rustServerPath =
+  process.env.ZCODE_RUST_SERVER_PATH?.trim() ||
+  resolve(root, "native", "target", "release", rustServerFileName);
 const usage = `Usage:
   bun run build:zcode
   node scripts/build-zcode.mjs --skip-build
@@ -145,27 +143,24 @@ async function buildOutputs(skipBuild) {
     return;
   }
 
-  run("bun", ["run", "--filter", "@zcode/cli...", "build"]);
-  await rm(resolve(root, "packages", "server", "dist"), {
-    force: true,
-    recursive: true,
-  });
-  run("bun", ["run", "--filter", "@zcode/server", "build"]);
+  run("cargo", [
+    "build",
+    "--release",
+    "--manifest-path",
+    "native/Cargo.toml",
+    "-p",
+    "nc-code-server",
+    "--bin",
+    "zcode-server",
+  ]);
   run("bun", ["run", "--filter", "@zcode/web", "build"]);
 }
 
 async function stageZCodePackage({ packageRoot, version }) {
   const webDist = resolve(root, "packages", "web", "dist");
-  const serverDist = resolve(root, "packages", "server", "dist");
-  const agentBundle = resolve(root, "apps", "zcode-cli", "packages", "cli", "dist", "zcode.cjs");
-  const agentProvider = resolve(root, "apps/zcode-cli/packages/cli/dist/provider");
 
   await assertDirectory(webDist, "web dist");
-  await assertDirectory(serverDist, "server dist");
-  await assertFile(resolve(serverDist, "entry-http.js"), "server HTTP entry");
-  await assertFile(agentBundle, "agent app-server bundle");
-  await assertFile(resolve(agentProvider, "zcode-builtin.json"), "Agent provider config");
-
+  await assertFile(rustServerPath, "Rust server binary");
   await rm(packageRoot, {
     force: true,
     recursive: true,
@@ -177,25 +172,13 @@ async function stageZCodePackage({ packageRoot, version }) {
   await cp(webDist, resolve(packageRoot, "web"), {
     recursive: true,
   });
-  await cp(serverDist, resolve(packageRoot, "server"), {
+  await mkdir(resolve(packageRoot, "server"), {
     recursive: true,
   });
-  await mkdir(resolve(packageRoot, "agent"), {
-    recursive: true,
-  });
-  await cp(agentBundle, resolve(packageRoot, "agent", "zcode.cjs"));
-  // TUI 入口通过真正的 CLI 路径定位伴随配置；只复制 JS 会在仓库外启动失败。
-  await cp(agentProvider, resolve(packageRoot, "agent/provider"), { recursive: true });
-  await cp(
-    resolve(root, "apps/zcode-cli/packages/cli/dist/THIRD-PARTY-NOTICES.md"),
-    resolve(packageRoot, "agent/THIRD-PARTY-NOTICES.md"),
-  );
-  await chmod(resolve(packageRoot, "agent", "zcode.cjs"), 0o755);
-
-  await stageTuiRuntime(packageRoot);
-  await copyRuntimeNodeModules(packageRoot);
-  await patchNodePtyPrebuilds(packageRoot);
-
+  await cp(rustServerPath, resolve(packageRoot, "server", rustServerFileName));
+  if (process.platform !== "win32") {
+    await chmod(resolve(packageRoot, "server", rustServerFileName), 0o755);
+  }
   await mkdir(resolve(packageRoot, "bin"), {
     recursive: true,
   });
@@ -226,7 +209,10 @@ async function createTarball({ packageParent, releaseDir, tarballName }) {
   await rm(tarball, {
     force: true,
   });
-  run("tar", ["-czf", tarball, "-C", packageParent, packageDirName]);
+  // Windows 的 GNU tar 会把 "-czf G:\..." 的盘符当远程主机（Cannot connect to G:）。
+  // 传相对 cwd（repo root）的正斜杠路径，绕开盘符歧义。
+  const tarballArg = relative(root, tarball).split(sep).join("/");
+  run("tar", ["-czf", tarballArg, "-C", packageParent, packageDirName]);
   return tarball;
 }
 

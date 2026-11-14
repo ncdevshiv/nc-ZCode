@@ -1,0 +1,106 @@
+# Native workspace test tiers.
+#
+# Spec: specs/native-test-architecture.md
+#
+# PRs run the unit and component tiers. Pushes to main and the nightly schedule
+# run the E2E tier. The external tier (WSL/live providers) needs a self-hosted
+# Windows runner with WSL and is manual-only.
+name: Native tests
+
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - ".cargo/**"
+      - ".github/workflows/native-tests.yml"
+      - "rust-toolchain.toml"
+      - "scripts/native-*.mjs"
+      - "specs/native-test-architecture.md"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  fast:
+    name: Unit (fast)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> native/target
+          cache-on-failure: true
+      - name: Unit tests
+        run: node scripts/native-test-ci.mjs --lld --profile fast
+      - name: Doctests
+        run: cargo test --manifest-path native/Cargo.toml --workspace --doc
+
+  component:
+    name: Component
+    needs: fast
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> native/target
+          cache-on-failure: true
+      - name: Component tests
+        run: node scripts/native-test-ci.mjs --lld --profile component
+
+  e2e:
+    name: E2E
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> native/target
+          cache-on-failure: true
+      - name: E2E tests
+        run: node scripts/native-test-ci.mjs --lld --profile e2e
+
+  external:
+    name: External (WSL/live)
+    if: github.event_name == 'workflow_dispatch'
+    # Requires a self-hosted Windows runner with WSL configured. The four WSL
+    # tests and the live web-search test are #[ignore]d in the source.
+    runs-on: [self-hosted, windows, wsl]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: taiki-e/install-action@nextest
+      - name: External tests
+        run: node scripts/native-test-ci.mjs --lld --profile external

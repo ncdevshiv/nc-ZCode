@@ -37,6 +37,10 @@ export default defineConfig(({ mode }) => {
   const zaiOAuthOrigin = resolveZaiOAuthOrigin(endpointEnv);
   // ZAI OAuth client_id 是公开标识，允许注入浏览器包；secret/token 不得走 VITE_。
   const zaiOAuthClientId = resolveZaiOAuthClientId(endpointEnv);
+  // Dev backend location: `scripts/dev-web.mjs` may pick a non-default API port,
+  // so the proxy must follow it instead of assuming 3073.
+  const devApiHost = env.ZCODE_DEV_API_HOST?.trim() || "localhost";
+  const devApiPort = env.ZCODE_DEV_API_PORT?.trim() || "3073";
 
   return {
     plugins: [pdfJsCMapsPlugin(), react(), tailwindcss(), thirdPartyNoticesVitePlugin()],
@@ -54,7 +58,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      port: 5173,
+      port: 5273,
       proxy: {
         // Web 登录本地调试时，OAuth token 交换必须先命中线上同源接口。
         // 该专用代理放在 `/api` 通配代理之前，避免被转发到本地 server 导致 404。
@@ -63,9 +67,9 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: true,
         },
-        // 将 /ws 和 /api 请求代理到 server（默认 3030 端口）
-        "/ws": { target: "ws://localhost:3030", ws: true },
-        "/api": { target: "http://localhost:3030" },
+        // 将 /ws 和 /api 请求代理到 server（默认 3073 端口）
+        "/ws": { target: `ws://${devApiHost}:${devApiPort}`, ws: true },
+        "/api": { target: `http://${devApiHost}:${devApiPort}` },
       },
     },
     optimizeDeps: {

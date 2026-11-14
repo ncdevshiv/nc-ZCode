@@ -143,6 +143,24 @@ pub fn tool_use_sse(name: &str, input: &Value) -> String {
     tool_use_sse_with_id("toolu_e2e", name, input)
 }
 
+/// 隔离的 host 子进程命令构造器。
+///
+/// 桌面组合根会把真实 provider store 经 `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` /
+/// `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` 注入 spawn 环境；在桌面 App 内（或任何
+/// 带注入的环境）跑测试时，这些变量会穿透到测试子进程，让「无 provider」
+/// 「fail-closed」「无凭据」类断言拿到真实凭据而假成功或挂在真实网络请求上。
+/// 这里统一移除注入变量与缺省数据根（`--data-dir`/`--provider-config` 均由各
+/// 用例显式给出）；需要模拟桌面注入的用例拿到 Command 后显式 `.env(...)`。
+pub fn host_command() -> Command {
+    let bin = env!("CARGO_BIN_EXE_zcode-host");
+    let mut command = Command::new(bin);
+    command
+        .env_remove(nc_code_host::provider_handoff::BUILTIN_PROVIDER_CONFIG_ENV)
+        .env_remove(nc_code_host::provider_handoff::PERSONAL_PROVIDER_CONFIG_ENV)
+        .env_remove("ZCODE_DATA_BASE_DIR");
+    command
+}
+
 /// Run the headless entry point and return its process output.
 pub fn run_headless(
     workspace: &Path,
@@ -151,8 +169,7 @@ pub fn run_headless(
     full_access: bool,
     prompt: &str,
 ) -> std::process::Output {
-    let bin = env!("CARGO_BIN_EXE_zcode-host");
-    let mut command = Command::new(bin);
+    let mut command = host_command();
     command
         .arg("--workspace")
         .arg(workspace)
@@ -354,8 +371,7 @@ impl HostProcess {
         full_access: bool,
         env: &[(&str, &str)],
     ) -> Self {
-        let bin = env!("CARGO_BIN_EXE_zcode-host");
-        let mut command = Command::new(bin);
+        let mut command = host_command();
         command
             .arg("--workspace")
             .arg(workspace)

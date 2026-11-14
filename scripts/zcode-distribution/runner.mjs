@@ -5,13 +5,16 @@ import { access, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-const serverEntry = join(root, "server", "entry-http.js");
+const serverEntry = join(
+  root,
+  "server",
+  process.platform === "win32" ? "zcode-server.exe" : "zcode-server",
+);
 const webRoot = join(root, "web");
-const agentEntry = join(root, "agent", "zcode.cjs");
 
 function usage() {
   return `Usage:
@@ -160,7 +163,7 @@ function openBrowser(url) {
 }
 
 async function assertRuntimeFiles() {
-  for (const file of [serverEntry, agentEntry, webRoot]) {
+  for (const file of [serverEntry, webRoot]) {
     await access(file).catch((cause) => {
       throw new Error(`Missing runtime file: ${file}`, { cause });
     });
@@ -175,19 +178,20 @@ async function serve(options) {
   const open = options.open ?? isLocalHost(options.host);
   const localUrl = formatUrl(options.host, port, token);
 
-  const child = spawn(process.execPath, [serverEntry], {
+  const serverArgs = [
+    "--host",
+    options.host,
+    "--port",
+    String(port),
+    "--workspace",
+    options.workspace,
+    "--static-dir",
+    webRoot,
+  ];
+  if (token) serverArgs.push("--token", token);
+  const child = spawn(serverEntry, serverArgs, {
     cwd: options.workspace,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      ZCODE_AGENT_SERVER_ARGS_JSON: JSON.stringify([agentEntry, "app-server", "--stdio"]),
-      ZCODE_AGENT_SERVER_COMMAND: process.execPath,
-      ZCODE_SERVER_HOST: options.host,
-      ZCODE_SERVER_WORKSPACE: options.workspace,
-      ZCODE_WEB_STATIC_ROOT: webRoot,
-      // 显式关闭 token 时必须清空继承值，否则 --no-token 仍会开启后端鉴权。
-      ZCODE_SERVER_AUTH_TOKEN: token,
-    },
+    env: { ...process.env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let shuttingDown = false;
@@ -262,9 +266,14 @@ try {
     if (argv.length === 1 && ["--help", "-h"].includes(argv[0])) {
       console.log("Web mode: zcode --web [options] (zcode --web --help for details)\n");
     }
-    // CLI 自启动子进程依赖 argv[1]；统一指向真正的 Agent 入口，保留 TTY 与所有原始参数。
-    process.argv[1] = agentEntry;
-    await import(pathToFileURL(agentEntry).href);
+    // Web-only distribution：交互式 TUI/CLI 已退役并入 legacy。未知命令不再委托
+    // Node CLI（agent/zcode.cjs 已不再打包），只提示唯一的受支持入口 `zcode --web`。
+    console.error(
+      argv.length === 0
+        ? "No command given. The interactive CLI/TUI is no longer bundled; use `zcode --web` to run the web app."
+        : `Unknown command "${argv.join(" ")}". The interactive CLI/TUI is no longer bundled; use \`zcode --web\` to run the web app.`,
+    );
+    process.exit(1);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

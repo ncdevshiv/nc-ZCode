@@ -10,12 +10,7 @@
     "@zcode/provider",
     "@zcode/provider-node"
   ],
-  "rustAvailable": [
-    "zcode-server",
-    "zcode-app",
-    "zcode-host",
-    "zcode-provider"
-  ],
+  "rustAvailable": ["zcode-server", "zcode-app", "zcode-host", "zcode-provider"],
   "missingInRustProduction": [
     "desktop host process wiring",
     "database ownership transfer",

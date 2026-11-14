@@ -15,10 +15,10 @@
     workspace channels and the automation scheduler in one process.
 
 .PARAMETER ApiPort
-    Rust backend port; Vite proxies /api and /ws here (default 3030).
+    Rust backend port; Vite proxies /api and /ws here (default 3073).
 
 .PARAMETER WebPort
-    Vite dev server port with HMR (default 5173).
+    Vite dev server port with HMR (default 5273).
 
 .PARAMETER WorkspacePath
     Workspace opened by the backend (defaults to the repository root).
@@ -50,8 +50,8 @@
 #>
 [CmdletBinding()]
 param(
-    [int]$ApiPort = 3030,
-    [int]$WebPort = 5173,
+    [int]$ApiPort = 3073,
+    [int]$WebPort = 5273,
     [string]$WorkspacePath = '',
     [ValidateSet('', 'test', 'production')]
     [string]$ZCodeEnv = '',

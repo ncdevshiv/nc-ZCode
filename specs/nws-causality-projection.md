@@ -50,18 +50,18 @@ projection and its own spec change.
 `report`, artifact declaration and artifact publication are real sites with real journal keys,
 but they are not steps — they shape lanes and cards, which is what the TypeScript path does too.
 
-| field | NWS rule |
-| --- | --- |
-| `id` | the site id (`ask#3`, `world-read#1`) — the same key the runtime reports, so the live overlay joins on it |
-| `label` | ask: the instruction literal (a template's hole-free prefix otherwise); world-read: the op with its first literal argument |
-| `loc` | the site's span, 1-based line and column |
-| `lane` | the actor lane the receiver resolves to, `workspace` for a world read, `unknown` when the receiver is not provably one actor |
-| `lanes` | only on a may-set: the candidate actor lanes, `lane` = `lanes[0]` |
-| `source` | only on a may-set copy: the site id the runtime actually reports |
-| `region` | innermost enclosing region |
-| `certainty` | `always`, or `maybe` inside an `if` arm, a loop body, or a `try`/`catch` arm. `parallel` strands are unconditional, so they do not make a step `maybe` |
-| `phase` | when the script declares any phase: the innermost marker visible at that point, else `unphased`. Every step carries one |
-| `repeat` | inside a repeating region: `stack` when a `parallel` block encloses it (instances coexist), else `serial` (an await barrier or one actor's mailbox orders the rounds) |
+| field       | NWS rule                                                                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | the site id (`ask#3`, `world-read#1`) — the same key the runtime reports, so the live overlay joins on it                                                             |
+| `label`     | ask: the instruction literal (a template's hole-free prefix otherwise); world-read: the op with its first literal argument                                            |
+| `loc`       | the site's span, 1-based line and column                                                                                                                              |
+| `lane`      | the actor lane the receiver resolves to, `workspace` for a world read, `unknown` when the receiver is not provably one actor                                          |
+| `lanes`     | only on a may-set: the candidate actor lanes, `lane` = `lanes[0]`                                                                                                     |
+| `source`    | only on a may-set copy: the site id the runtime actually reports                                                                                                      |
+| `region`    | innermost enclosing region                                                                                                                                            |
+| `certainty` | `always`, or `maybe` inside an `if` arm, a loop body, or a `try`/`catch` arm. `parallel` strands are unconditional, so they do not make a step `maybe`                |
+| `phase`     | when the script declares any phase: the innermost marker visible at that point, else `unphased`. Every step carries one                                               |
+| `repeat`    | inside a repeating region: `stack` when a `parallel` block encloses it (instances coexist), else `serial` (an await barrier or one actor's mailbox orders the rounds) |
 
 **Multi-phase steps.** A step can be reached under two different markers — one `phase` in each arm
 of an `if`, both before a step after the block. Then it is emitted once per phase, sharing the
@@ -72,13 +72,13 @@ and the overlay join stays valid because it keys on `source ?? id` narrowed by l
 
 `RegionKind` stays the public union: `seq | parallel | loop | fanout | branch | shared`.
 
-| construct | kind | id |
-| --- | --- | --- |
-| workflow body | `seq` | `root` |
-| `if` / `else if` / `else`, `try` / `catch` | `branch` | `branch#k` |
-| `while` | `loop` | `loop#k` |
-| `for (const x of …)` | `loop`, or `fanout` when its body creates an actor | `loop#k` / `fanout#k` |
-| `parallel` | `parallel` | `parallel#k` |
+| construct                                  | kind                                               | id                    |
+| ------------------------------------------ | -------------------------------------------------- | --------------------- |
+| workflow body                              | `seq`                                              | `root`                |
+| `if` / `else if` / `else`, `try` / `catch` | `branch`                                           | `branch#k`            |
+| `while`                                    | `loop`                                             | `loop#k`              |
+| `for (const x of …)`                       | `loop`, or `fanout` when its body creates an actor | `loop#k` / `fanout#k` |
+| `parallel`                                 | `parallel`                                         | `parallel#k`          |
 
 `k` counts per kind in first-visit order. `{ … }` blocks introduce a scope, not a region: they
 change nothing about whether a step runs.
@@ -97,8 +97,8 @@ two it does not produce are a fact about the language, not a gap in the projecti
   artifact publication `ref`.
 - `control` — a step that produced a value used in an `if`/`while` condition precedes every step
   of the construct that condition guards.
-- **no `carry`** — a loop-carried data edge needs a value written in round *k* and read in round
-  *k+1*. NWS slots are write-once per round and a body-local `let` is not visible outside its
+- **no `carry`** — a loop-carried data edge needs a value written in round _k_ and read in round
+  _k+1_. NWS slots are write-once per round and a body-local `let` is not visible outside its
   round, so that dependency cannot be expressed. Round-to-round ordering is carried by the
   control-flow `loop` edge instead.
 - **no `fifo`** — first-in-first-out interleaving of a shared mailbox is not derivable lexically,
@@ -132,8 +132,8 @@ two it does not produce are a fact about the language, not a gap in the projecti
 ## Id alignment with the run payload
 
 `phase#N` numbering is first-reach order, which is the same order as the declared `phaseNames`
-table the `run-launched` row carries. A test pins that: the graph's *N*-th phase must be the
-table's *N*-th name, and the graph's `alongside` row *N* must equal `phaseAlongside[N]`.
+table the `run-launched` row carries. A test pins that: the graph's _N_-th phase must be the
+table's _N_-th name, and the graph's `alongside` row _N_ must equal `phaseAlongside[N]`.
 
 ## Non-goals
 

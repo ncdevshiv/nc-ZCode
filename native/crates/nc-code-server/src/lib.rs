@@ -12,10 +12,12 @@
 //! 存活、后端未接线」），[`InMemoryHost`] 仅用于 `tests/` 的测试替身，两者都
 //! 不写入产品路径，详见 crate README。
 
+pub mod auth;
 pub mod host_capability;
 pub mod info;
 pub mod remote_api;
 pub mod static_files;
+pub mod stdio;
 pub mod ws;
 
 use std::path::PathBuf;
@@ -27,12 +29,13 @@ use nc_code_channels::{ChannelRegistry, ClientMode};
 use tokio::net::TcpListener;
 
 use async_trait::async_trait;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::Json;
 use axum::routing::{any, get};
 use axum::Router;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -202,6 +205,14 @@ impl WorkspaceInfo {
     }
 }
 
+/// Task-activity fact for the server supervisor: an update/uninstall must not
+/// proceed while a task is running (TS `TaskActivityTracker`). Implemented by the
+/// composition root over the in-process agent runtimes.
+#[async_trait::async_trait]
+pub trait TaskActivity: Send + Sync {
+    async fn running_task_count(&self) -> usize;
+}
+
 /// Embedded-server options used by the Tauri shell and the standalone binary.
 #[derive(Clone)]
 pub struct ServerOptions {
@@ -217,6 +228,9 @@ pub struct ServerOptions {
     /// NC-AG orchestration platform (specs/nc-ag-orchestration.md). `None` disables
     /// `/api/nc-ag/*`; the paths then answer JSON 404 like other unknown API routes.
     pub ncag: Option<Arc<nc_code_orchestrator::NcagRuntime>>,
+    /// Running-task count for `/api/server-status` (supervisor readiness/update
+    /// safety). `None` reports 0, which is only valid for a server without an agent.
+    pub task_activity: Option<Arc<dyn TaskActivity>>,
 }
 
 impl Default for ServerOptions {
@@ -230,6 +244,7 @@ impl Default for ServerOptions {
             workspaces: Vec::new(),
             remote: None,
             ncag: None,
+            task_activity: None,
         }
     }
 }
@@ -248,6 +263,7 @@ impl std::fmt::Debug for ServerOptions {
             .field("workspaces", &self.workspaces)
             .field("remote", &self.remote.is_some())
             .field("ncag", &self.ncag.is_some())
+            .field("task_activity", &self.task_activity.is_some())
             .finish()
     }
 }
@@ -256,6 +272,9 @@ impl std::fmt::Debug for ServerOptions {
 pub struct ChannelState {
     registry: Arc<ChannelRegistry>,
     options: Arc<ServerOptions>,
+    /// Single-use capabilities for the trusted-host WebSocket (`/ws/host`), mirroring TS
+    /// `packages/server/src/hostCapability.ts` + the `/api/rpc-host-capability` route.
+    host_capabilities: Arc<host_capability::HostCapabilityStore>,
 }
 
 impl ChannelState {
@@ -270,8 +289,26 @@ pub async fn serve(
     registry: Arc<ChannelRegistry>,
     options: ServerOptions,
 ) -> std::io::Result<()> {
+    serve_with_shutdown(listener, registry, options, std::future::pending()).await
+}
+
+/// [`serve`] with a graceful shutdown trigger (Ctrl-C, SIGTERM, or the
+/// supervisor's stdin pipe closing). The TS core did the same through
+/// `shutdown()`; without it a killed supervisor would leave the server holding
+/// the data-root lock.
+pub async fn serve_with_shutdown<F>(
+    listener: TcpListener,
+    registry: Arc<ChannelRegistry>,
+    options: ServerOptions,
+    shutdown: F,
+) -> std::io::Result<()>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
     let router = channel_router(registry, options);
-    axum::serve(listener, router).await
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown)
+        .await
 }
 
 /// Build the full channel router (used by handler tests via oneshot).
@@ -283,6 +320,7 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
     let static_dir = options.static_dir.clone();
     let spa = options.spa_fallback;
     let has_remote = options.remote.is_some();
+    let auth_token = options.auth_token.clone();
     // NC-AG is mounted before the state is moved into ChannelState: its router owns its
     // own state (orchestrator/store/hub) and must not share the channel state type.
     let ncag_router = options
@@ -292,11 +330,20 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
     let state = ChannelState {
         registry,
         options: Arc::new(options),
+        host_capabilities: Arc::new(host_capability::HostCapabilityStore::default()),
     };
     let mut router = Router::new()
         .route("/healthz", get(channel_healthz))
         .route("/api/version", get(channel_version))
         .route("/api/server-info", get(server_info))
+        .route("/api/server-status", get(server_status))
+        // Trusted-host link: issue a single-use capability, then accept `/ws/host` only
+        // with it (TS `hostCapability.ts`; replayed/expired/missing tickets are 401).
+        .route(
+            "/api/rpc-host-capability",
+            axum::routing::post(host_capability_issue),
+        )
+        .route("/ws/host", get(ws_host_upgrade))
         .route("/ws", get(ws_upgrade));
     if has_remote {
         router = remote_api::register(router);
@@ -311,24 +358,55 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
         Some(ncag) => router.merge(ncag),
         None => router,
     };
-    if let Some(dir) = static_dir {
+    let router = if let Some(dir) = static_dir {
         let index = dir.join("index.html");
         let service = ServeDir::new(&dir).fallback(ServeFile::new(index));
-        return if spa {
+        if spa {
             router.fallback_service(service)
         } else {
             router.fallback_service(ServeDir::new(dir))
-        };
+        }
+    } else {
+        router
+    };
+    if let Some(token) = auth_token {
+        router.layer(middleware::from_fn_with_state(
+            auth::AuthState::new(token),
+            auth::require_token,
+        ))
+    } else {
+        router
     }
-    router
 }
 
-async fn channel_healthz() -> (StatusCode, Json<Value>) {
-    (StatusCode::OK, Json(json!({ "status": "ok" })))
+async fn channel_healthz(State(state): State<ChannelState>) -> (StatusCode, Json<Value>) {
+    // `scripts/dev-web.mjs` and `scripts/prod-web.mjs` gate on `channels > 0` so a
+    // server that booted without the service registry is never treated as healthy.
+    (
+        StatusCode::OK,
+        Json(json!({ "status": "ok", "channels": state.registry.len() })),
+    )
 }
 
 async fn channel_version() -> (StatusCode, Json<Value>) {
     (StatusCode::OK, Json(json!({ "version": APP_VERSION })))
+}
+
+/// Supervisor contract (`zcode-server-cli`): readiness + task activity without
+/// the Node IPC channel. `runningTaskCount` gates update/uninstall.
+async fn server_status(State(state): State<ChannelState>) -> (StatusCode, Json<Value>) {
+    let running = match &state.options.task_activity {
+        Some(activity) => activity.running_task_count().await,
+        None => 0,
+    };
+    (
+        StatusCode::OK,
+        Json(json!({
+            "pid": std::process::id(),
+            "version": APP_VERSION,
+            "runningTaskCount": running,
+        })),
+    )
 }
 
 async fn server_info(State(state): State<ChannelState>) -> (StatusCode, Json<Value>) {
@@ -343,13 +421,135 @@ async fn server_info(State(state): State<ChannelState>) -> (StatusCode, Json<Val
     )
 }
 
-async fn ws_upgrade(ws: WebSocketUpgrade, State(state): State<ChannelState>) -> impl IntoResponse {
+#[derive(Debug, Default, Deserialize)]
+struct WsQuery {
+    client_mode: Option<String>,
+    #[serde(alias = "clientMode")]
+    mode: Option<String>,
+    /// Per-connection remote scope (Electron scoped service port parity):
+    /// every channel on this connection is proxied to that remote host.
+    #[serde(alias = "remoteSessionId")]
+    remote_session_id: Option<String>,
+    #[serde(alias = "workspacePath")]
+    workspace_path: Option<String>,
+    #[serde(alias = "workspaceIdentity")]
+    workspace_identity: Option<String>,
+}
+
+async fn ws_upgrade(
+    ws: WebSocketUpgrade,
+    State(state): State<ChannelState>,
+    Query(query): Query<WsQuery>,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    // `/ws` is the browser/web-remote surface in the TS server
+    // (`web-remote-replayable`). The trusted desktop shell asks for
+    // `desktop-continuous` explicitly via `?client_mode=desktop-continuous` (the
+    // web client adds it only when running under Tauri). `/ws/host` stays
+    // desktop-only below.
+    let requested = query
+        .client_mode
+        .or(query.mode)
+        .or_else(|| {
+            headers
+                .get("x-zcode-client-mode")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    let client_mode = match requested.as_str() {
+        "desktop-continuous" => ClientMode::DesktopContinuous,
+        _ => ClientMode::WebRemoteReplayable,
+    };
+
+    // Scoped connection: the Electron window host attaches a MessagePort per
+    // remote workspace; that port is bridged to this WS and every channel must
+    // hit the remote host. Validate before upgrading — a bad/stale scope never
+    // silently serves local services.
+    let registry = match query.remote_session_id.as_deref() {
+        None => Arc::clone(&state.registry),
+        Some(remote_session_id) => {
+            let Some(remote) = state.remote() else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": "remote scope is not configured" })),
+                )
+                    .into_response();
+            };
+            let Some(workspace_path) = query.workspace_path.as_deref() else {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "workspacePath is required for a remote scope" })),
+                )
+                    .into_response();
+            };
+            let Some(workspace_identity) = query.workspace_identity.as_deref() else {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "workspaceIdentity is required for a remote scope" })),
+                )
+                    .into_response();
+            };
+            let transport = match remote.scoped_transport(
+                remote_session_id,
+                workspace_path,
+                workspace_identity,
+            ) {
+                Ok(transport) => transport,
+                Err(error) => {
+                    return (
+                        StatusCode::CONFLICT,
+                        Json(json!({ "error": error.to_string() })),
+                    )
+                        .into_response();
+                }
+            };
+            match nc_code_services_client::scoped_registry(&state.registry, transport) {
+                Ok(registry) => registry,
+                Err(error) => {
+                    return (
+                        StatusCode::CONFLICT,
+                        Json(json!({ "error": error.to_string() })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    };
     ws.on_upgrade(move |socket| {
+        ws::handle_socket(
+            socket,
+            registry,
+            client_mode,
+            ws::next_connection_id("conn"),
+        )
+    })
+}
+
+/// Issue a single-use trusted-host capability (TS `/api/rpc-host-capability`).
+async fn host_capability_issue(State(state): State<ChannelState>) -> (StatusCode, Json<Value>) {
+    (StatusCode::OK, Json(state.host_capabilities.issue()))
+}
+
+/// `/ws/host`: the upgrade is accepted only with an unexpired, unused capability. A
+/// missing/replayed/expired ticket is 401 before any frame is exchanged.
+async fn ws_host_upgrade(
+    ws: WebSocketUpgrade,
+    State(state): State<ChannelState>,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, StatusCode> {
+    let capability = headers
+        .get(host_capability::HOST_CAPABILITY_HEADER)
+        .and_then(|value| value.to_str().ok());
+    if !state.host_capabilities.consume(capability) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(ws.on_upgrade(move |socket| {
         ws::handle_socket(
             socket,
             Arc::clone(&state.registry),
             ClientMode::DesktopContinuous,
-            ws::next_connection_id("conn"),
+            ws::next_connection_id("host"),
         )
-    })
+    }))
 }

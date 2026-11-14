@@ -26,7 +26,7 @@ esbuild.buildSync({
     loader: "ts",
   },
   bundle: true,
-format: "cjs",
+  format: "cjs",
   platform: "node",
   outfile: bundlePath,
   logLevel: "silent",
@@ -42,7 +42,9 @@ const vectors = values.map((plaintext) => ({
 }));
 
 const fixture = {
-  generator: "native/tools/generate-credential-fixture.mjs", secret, format: "enc:v1:<iv>.<authTag>.<ciphertext> (base64url, no padding, AES-256-GCM)",
+  generator: "native/tools/generate-credential-fixture.mjs",
+  secret,
+  format: "enc:v1:<iv>.<authTag>.<ciphertext> (base64url, no padding, AES-256-GCM)",
   vectors,
 };
 writeFileSync(

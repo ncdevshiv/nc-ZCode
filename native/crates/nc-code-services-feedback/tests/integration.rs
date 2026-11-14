@@ -1,12 +1,11 @@
-//! Feedback is a **removed upload surface** (claim boundary): `create` answers the honest
-//! "not available in this backend" union and `list` reads the real local ticket store.
-//! There is nothing to upload, so this test pins the removed-surface contract plus the
-//! store's read path — never a fabricated ticket.
+//! Feedback is local-only after the cloud surface was removed, but `create` is a real
+//! persisted ticket: an empty/unsupported id made the renderer report success for a
+//! ticket that did not exist.
 
 use serde_json::json;
 
 #[tokio::test]
-async fn removed_surface_is_honest_and_list_reads_the_local_store() {
+async fn create_persists_a_ticket_and_list_reads_it_back() {
     use nc_code_channels::{CancelToken, Channel, ChannelContext, ClientMode};
     use nc_code_rpc::WireValue;
 
@@ -20,7 +19,11 @@ async fn removed_surface_is_honest_and_list_reads_the_local_store() {
         .call(
             &ctx,
             "create",
-            vec![WireValue::Json(json!({"kind": "bug", "message": "x"}))],
+            vec![WireValue::Json(json!({
+                "title": "Crash on launch",
+                "description": "details",
+                "type": "bug"
+            }))],
             CancelToken::new(),
         )
         .await
@@ -28,14 +31,9 @@ async fn removed_surface_is_honest_and_list_reads_the_local_store() {
     let WireValue::Json(created) = created else {
         panic!("create JSON");
     };
-    assert_eq!(created["status"], json!("unsupported"), "{created}");
-    assert!(
-        created["message"]
-            .as_str()
-            .unwrap_or("")
-            .contains("not available"),
-        "{created}"
-    );
+    let id = created["id"].as_str().expect("id");
+    assert!(!id.is_empty(), "create must return a real ticket id");
+    assert_eq!(created["title"], "Crash on launch");
 
     let listed = service
         .call(
@@ -49,11 +47,7 @@ async fn removed_surface_is_honest_and_list_reads_the_local_store() {
     let WireValue::Json(listed) = listed else {
         panic!("list JSON");
     };
-    assert!(listed["items"].is_array(), "{listed}");
-    assert_eq!(
-        listed["total"],
-        json!(0),
-        "no ticket may be fabricated: {listed}"
-    );
+    assert_eq!(listed["total"], 1, "{listed}");
+    assert_eq!(listed["items"][0]["id"], id);
     let _ = std::fs::remove_dir_all(&root);
 }

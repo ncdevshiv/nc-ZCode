@@ -1,16 +1,17 @@
-//! The `nc-code-session` channel — the session application-service surface of TS `packages/services/src/nc-code-session/`.
+//! The `nc-code-session` channel ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the session application-service surface of TS `packages/services/src/nc-code-session/`.
 //!
 //! On the TS side `zcodeSessionService.ts` is a facade over the agent service (it forwards method by method to `agentService.*`,
 //! see the comment at zcodeSession.ts:155), so the Rust side likewise only does parameter parsing and failure semantics, while all behaviour
 //! reuses the shared implementation of `AgentService`: snapshot construction, session configuration commands and message reading each have exactly one write path
 //! (the AGENTS.md single-owner rule), with no second copy here.
 //!
-//! Unwired members of this channel (see `specs/rust-backend-replacement.md` §4.4.1):
-//! `readSessionEvents` (host has no event-log subsystem), `promoteDeferredDraftSession` /
-//! `closeDeferredDraftSession` (the deferred draft registry is TS in-process state).
-//! They fall through to the default `Method not found` (fail-fast), instead of forging an empty result.
+//! `readSessionEvents` reads the host's persisted event ledger. The remaining
+//! unwired members (see `specs/rust-backend-replacement.md` section 4.4.1) are
+//! `promoteDeferredDraftSession` / `closeDeferredDraftSession` (the deferred draft
+//! registry is TS in-process state). They fall through to the default
+//! `Method not found` (fail-fast), instead of forging an empty result.
 //! `readWorkspacePresentation` is wired: the slash-command directory is injected by the
-//! composition root (`commands` channel) — one discovery path, no second scanner.
+//! composition root (`commands` channel) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â one discovery path, no second scanner.
 
 use std::sync::Arc;
 
@@ -131,6 +132,26 @@ impl Channel for SessionService {
                 Ok(WireValue::Json(
                     self.agent.read_session_messages(&params).await?,
                 ))
+            }
+            "readSessionEvents" => {
+                let params = args.required_json(0, "params")?;
+                Self::session_id(&params)?;
+                Ok(WireValue::Json(
+                    self.agent.read_session_events(&params).await?,
+                ))
+            }
+            "promoteDeferredDraftSession" => {
+                let params = args.required_json(0, "params")?;
+                Self::session_id(&params)?;
+                self.agent.promote_deferred_draft_session(&params)?;
+                Ok(WireValue::Undefined)
+            }
+            "closeDeferredDraftSession" => {
+                let params = args.required_json(0, "params")?;
+                Self::session_id(&params)?;
+                Ok(WireValue::Json(json!(
+                    self.agent.close_deferred_draft_session(&params).await?
+                )))
             }
             "closeSession" => {
                 let params = args.required_json(0, "params")?;
@@ -404,7 +425,7 @@ mod tests {
         assert_eq!(
             messages,
             json!([]),
-            "New session has no transcribed lines → empty array is fact"
+            "New session has no transcribed lines ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ empty array is fact"
         );
 
         // A session that does not exist must error; falling back to an empty snapshot/empty messages is not allowed (that is exactly how the old stub forged it).
@@ -460,33 +481,187 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn undocumented_members_fail_fast_with_the_named_method() {
-        let (service, root) = configured_service("fail-closed").await;
+    async fn deferred_drafts_promote_and_close_follow_the_ts_registry() {
+        let (service, root) = configured_service("drafts").await;
         let target = workspace(&root).await;
-        for method in [
-            "readSessionEvents",
-            "promoteDeferredDraftSession",
-            "closeDeferredDraftSession",
-        ] {
-            // The missing subsystems of these four members are recorded in specs/rust-backend-replacement.md §4.4.1;
-            // unwired → the default `Method not found` (fail-fast), never an empty result.
-            let outcome = service
-                .call(
-                    &context(),
-                    method,
-                    vec![WireValue::Json(target.clone())],
-                    CancelToken::new(),
-                )
-                .await;
-            let error = outcome.expect_err("missing subsystem must fail closed");
-            assert!(
-                error.to_string().contains("Method not found"),
-                "{method}: {error:?}",
-            );
+        let mut deferred = target.clone();
+        deferred["persistence"] = json!("deferred");
+        let created = service
+            .call(
+                &context(),
+                "createSession",
+                vec![WireValue::Json(deferred.clone())],
+                CancelToken::new(),
+            )
+            .await
+            .expect("create draft");
+        let created = created.as_json().expect("json");
+        fn find_session_id(value: &Value) -> Option<String> {
+            match value {
+                Value::Object(map) => {
+                    if let Some(id) = map.get("sessionId").and_then(Value::as_str) {
+                        return Some(id.to_string());
+                    }
+                    map.values().find_map(find_session_id)
+                }
+                Value::Array(items) => items.iter().find_map(find_session_id),
+                _ => None,
+            }
         }
+        let session_id = find_session_id(created).expect("sessionId");
+
+        let mut close_params = target.clone();
+        close_params["sessionId"] = json!(session_id);
+        let closed = service
+            .call(
+                &context(),
+                "closeDeferredDraftSession",
+                vec![WireValue::Json(close_params.clone())],
+                CancelToken::new(),
+            )
+            .await
+            .expect("close draft");
+        assert_eq!(closed.as_json().expect("json"), &json!(true));
+        let again = service
+            .call(
+                &context(),
+                "closeDeferredDraftSession",
+                vec![WireValue::Json(close_params)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("close draft again");
+        assert_eq!(again.as_json().expect("json"), &json!(false));
+
+        // promote: a draft is forgotten, the session stays alive, and a later
+        // closeDeferredDraftSession reports false (it is a real task now).
+        let created = service
+            .call(
+                &context(),
+                "createSession",
+                vec![WireValue::Json(deferred)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("create second draft");
+        let session_id = find_session_id(created.as_json().expect("json")).expect("sessionId");
+        let mut promote_params = target.clone();
+        promote_params["sessionId"] = json!(session_id);
+        service
+            .call(
+                &context(),
+                "promoteDeferredDraftSession",
+                vec![WireValue::Json(promote_params)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("promote draft");
+        let mut close_params = target.clone();
+        close_params["sessionId"] = json!(session_id);
+        let closed = service
+            .call(
+                &context(),
+                "closeDeferredDraftSession",
+                vec![WireValue::Json(close_params)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("close promoted");
+        assert_eq!(closed.as_json().expect("json"), &json!(false));
     }
 
-    /// `readWorkspacePresentation` — the protocol directory is the builtin set plus the custom
+    #[tokio::test]
+    async fn read_session_events_returns_the_real_ledger_and_paginates() {
+        let (service, root) = configured_service("events").await;
+        let target = workspace(&root).await;
+        let created = service
+            .call(
+                &context(),
+                "createSession",
+                vec![WireValue::Json(target.clone())],
+                CancelToken::new(),
+            )
+            .await
+            .expect("create session");
+        let created = created.as_json().expect("json");
+        // The snapshot nests the id; do not hardcode the wrapper shape.
+        fn find_session_id(value: &Value) -> Option<String> {
+            match value {
+                Value::Object(map) => {
+                    if let Some(id) = map.get("sessionId").and_then(Value::as_str) {
+                        return Some(id.to_string());
+                    }
+                    map.values().find_map(find_session_id)
+                }
+                Value::Array(items) => items.iter().find_map(find_session_id),
+                _ => None,
+            }
+        }
+        let session_id = find_session_id(created).expect("sessionId");
+        let mut params = target.clone();
+        params["sessionId"] = json!(session_id);
+
+        let full = service
+            .call(
+                &context(),
+                "readSessionEvents",
+                vec![WireValue::Json(params.clone())],
+                CancelToken::new(),
+            )
+            .await
+            .expect("read events");
+        let events = full
+            .as_json()
+            .expect("json")
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !events.is_empty(),
+            "a created session has at least one event"
+        );
+        assert_eq!(events[0]["type"], "session.created");
+        let last_seq = events.last().unwrap()["seq"].as_u64().unwrap();
+        assert_eq!(last_seq, events.len() as u64, "the ledger starts at seq 1");
+
+        params["afterSeq"] = json!(last_seq);
+        let after = service
+            .call(
+                &context(),
+                "readSessionEvents",
+                vec![WireValue::Json(params.clone())],
+                CancelToken::new(),
+            )
+            .await
+            .expect("after seq");
+        assert_eq!(
+            after.as_json().expect("json").as_array().map(Vec::len),
+            Some(0)
+        );
+
+        let mut limited = target.clone();
+        limited["sessionId"] = json!(session_id);
+        limited["limit"] = json!(1);
+        let limited = service
+            .call(
+                &context(),
+                "readSessionEvents",
+                vec![WireValue::Json(limited)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("limit");
+        let limited = limited
+            .as_json()
+            .expect("json")
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0]["seq"], last_seq);
+    }
+
+    /// `readWorkspacePresentation` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the protocol directory is the builtin set plus the custom
     /// commands minus reserved names and `disable-noninteractive` entries; a workspace ref
     /// without `workspaceKey` derives it from the path (AGENTS.md identity ?? path rule).
     #[tokio::test]

@@ -1,18 +1,18 @@
-//! `nc-code-shell`：S4 Tauri 2 桌面壳脚手架。
+//! `nc-code-shell`ï¼šS4 Tauri 2 æ¡Œé¢å£³è„šæ‰‹æž¶ã€‚
 //!
-//! 交付面（spec `specs/rust-native-crates.md` S4 验收）：
-//! - 编译通过（`cargo check` / `cargo build`），映射 `IPlatformService`
-//!   （`packages/shared/src/platform.ts`）的**已声明子集**——完整成员映射与
-//!   延迟项见 crate README 的 R4 对照表；
-//! - tray 菜单 Show/Quit，图标为运行期程序生成的 16x16 RGBA（不携带二进制图标）；
-//! - UI 资源经 `build.rs` staged 到 `$OUT_DIR/web`（dev）与 `bundle.resources`
-//!   （packaged，`../../../packages/web/dist` → `web`）；`backend.rs` 按
-//!   `ZCODE_WEB_DIST` → staged → resource → checkout fallback 解析。
+//! äº¤ä»˜é¢ï¼ˆspec `specs/rust-native-crates.md` S4 éªŒæ”¶ï¼‰ï¼š
+//! - ç¼–è¯‘é€šè¿‡ï¼ˆ`cargo check` / `cargo build`ï¼‰ï¼Œæ˜ å°„ `IPlatformService`
+//!   ï¼ˆ`packages/shared/src/platform.ts`ï¼‰çš„**å·²å£°æ˜Žå­é›†**â€”â€”å®Œæ•´æˆå‘˜æ˜ å°„ä¸Ž
+//!   å»¶è¿Ÿé¡¹è§ crate README çš„ R4 å¯¹ç…§è¡¨ï¼›
+//! - tray èœå• Show/Quitï¼Œå›¾æ ‡ä¸ºè¿è¡ŒæœŸç¨‹åºç”Ÿæˆçš„ 16x16 RGBAï¼ˆä¸æºå¸¦äºŒè¿›åˆ¶å›¾æ ‡ï¼‰ï¼›
+//! - UI èµ„æºç» `build.rs` staged åˆ° `$OUT_DIR/web`ï¼ˆdevï¼‰ä¸Ž `bundle.resources`
+//!   ï¼ˆpackagedï¼Œ`../../../packages/web/dist` â†’ `web`ï¼‰ï¼›`backend.rs` æŒ‰
+//!   `ZCODE_WEB_DIST` â†’ staged â†’ resource â†’ checkout fallback è§£æžã€‚
 //!
-//! CDP 桥：Windows 经 `browser_view_cdp` → `ShellBrowserPort` → Rust host
-//! `Browser` 工具（`--browser-selftest` 真实 WebView2 验证，2026-11-04 PASS）；
-//! macOS/Linux 无 WebView2 CDP，显式 `not-webview` / `browser_view_cdp_unsupported`，
-//! 绝不伪装成功。窗口后端自检：`--window-selftest`（headless HTTP 验证）。
+//! CDP æ¡¥ï¼šWindows ç» `browser_view_cdp` â†’ `ShellBrowserPort` â†’ Rust host
+//! `Browser` å·¥å…·ï¼ˆ`--browser-selftest` çœŸå®ž WebView2 éªŒè¯ï¼Œ2026-11-04 PASSï¼‰ï¼›
+//! macOS/Linux æ—  WebView2 CDPï¼Œæ˜¾å¼ `not-webview` / `browser_view_cdp_unsupported`ï¼Œ
+//! ç»ä¸ä¼ªè£…æˆåŠŸã€‚çª—å£åŽç«¯è‡ªæ£€ï¼š`--window-selftest`ï¼ˆheadless HTTP éªŒè¯ï¼‰ã€‚
 
 mod app_menu;
 mod backend;
@@ -59,7 +59,8 @@ use resource_manager::{resource_manager_snapshot, ResourceManagerState};
 use temp_attachment::create_temp_text_attachment;
 use updater::{
     acknowledge_post_update_release_notes, cancel_update_download, check_for_updates,
-    download_update, get_update_state, quit_and_install_update, skip_update_version, UpdaterState,
+    download_update, get_post_update_release_notes, get_update_state, quit_and_install_update,
+    skip_update_version, UpdaterState,
 };
 use window_screenshot::capture_window_screenshot;
 use window_sync::{
@@ -90,36 +91,36 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 
-/// 平台信息（os/arch）；`IPlatformService` 无同名成员，renderer 现走 navigator，
-/// 此命令为壳层显式能力，供 Tauri adapter 未来统一读取。
+/// å¹³å°ä¿¡æ¯ï¼ˆos/archï¼‰ï¼›`IPlatformService` æ— åŒåæˆå‘˜ï¼Œrenderer çŽ°èµ° navigatorï¼Œ
+/// æ­¤å‘½ä»¤ä¸ºå£³å±‚æ˜¾å¼èƒ½åŠ›ï¼Œä¾› Tauri adapter æœªæ¥ç»Ÿä¸€è¯»å–ã€‚
 #[derive(serde::Serialize)]
 struct PlatformInfo {
     os: &'static str,
     arch: &'static str,
 }
 
-/// 应用版本（= `tauri.conf.json` version = 仓库根 `package.json` version，测试守护）。
-/// `IPlatformService` 更新族成员（`onUpdateReady` 等）的 version 载荷来源之一；
-/// 完整自动更新是 deferred（tauri-plugin-updater + port，§7 R4）。
+/// åº”ç”¨ç‰ˆæœ¬ï¼ˆ= `tauri.conf.json` version = ä»“åº“æ ¹ `package.json` versionï¼Œæµ‹è¯•å®ˆæŠ¤ï¼‰ã€‚
+/// `IPlatformService` æ›´æ–°æ—æˆå‘˜ï¼ˆ`onUpdateReady` ç­‰ï¼‰çš„ version è½½è·æ¥æºä¹‹ä¸€ï¼›
+/// å®Œæ•´è‡ªåŠ¨æ›´æ–°æ˜¯ deferredï¼ˆtauri-plugin-updater + portï¼ŒÂ§7 R4ï¼‰ã€‚
 #[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// `IPlatformService.openExternal`：用系统默认应用打开 URL（OAuth 跳浏览器同路径）。
+/// `IPlatformService.openExternal`ï¼šç”¨ç³»ç»Ÿé»˜è®¤åº”ç”¨æ‰“å¼€ URLï¼ˆOAuth è·³æµè§ˆå™¨åŒè·¯å¾„ï¼‰ã€‚
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// `IPlatformService.openExternalFile`：用系统默认应用打开本地路径。
+/// `IPlatformService.openExternalFile`ï¼šç”¨ç³»ç»Ÿé»˜è®¤åº”ç”¨æ‰“å¼€æœ¬åœ°è·¯å¾„ã€‚
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Reveal a file (or open a directory) in the OS file manager, selecting the file when
-/// the platform supports it — Electron parity for `openInFileManager` (`explorer
+/// the platform supports it â€” Electron parity for `openInFileManager` (`explorer
 /// /select,` on Windows, `open -R` on macOS, `xdg-open` on Linux).
 #[tauri::command]
 fn reveal_path(path: String) -> Result<(), String> {
@@ -160,17 +161,17 @@ fn reveal_command_for(platform: &str, path: &std::path::Path) -> (String, Vec<St
     }
 }
 
-/// `IPlatformService.executeDesktopCommand("minimizeWindow")`。
+/// `IPlatformService.executeDesktopCommand("minimizeWindow")`ã€‚
 #[tauri::command]
 fn window_minimize(window: WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
 }
 
-/// `IPlatformService.executeDesktopCommand("toggleMaximizeWindow")`。
+/// `IPlatformService.executeDesktopCommand("toggleMaximizeWindow")`ã€‚
 #[tauri::command]
 fn window_toggle_maximize(window: WebviewWindow) -> Result<(), String> {
-    // tauri 2 核心窗口没有 toggle_maximize 方法（只有 JS 插件命令），
-    // 按 is_maximized 手动切换以对齐 Electron 的 toggle 语义。
+    // tauri 2 æ ¸å¿ƒçª—å£æ²¡æœ‰ toggle_maximize æ–¹æ³•ï¼ˆåªæœ‰ JS æ’ä»¶å‘½ä»¤ï¼‰ï¼Œ
+    // æŒ‰ is_maximized æ‰‹åŠ¨åˆ‡æ¢ä»¥å¯¹é½ Electron çš„ toggle è¯­ä¹‰ã€‚
     if window.is_maximized().map_err(|e| e.to_string())? {
         window.unmaximize().map_err(|e| e.to_string())
     } else {
@@ -178,19 +179,19 @@ fn window_toggle_maximize(window: WebviewWindow) -> Result<(), String> {
     }
 }
 
-/// `IPlatformService.executeDesktopCommand("closeWindow")`。
+/// `IPlatformService.executeDesktopCommand("closeWindow")`ã€‚
 #[tauri::command]
 fn window_close(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
 }
 
-/// 壳层能力（tray 需要）：隐藏窗口；`IPlatformService` 无对应成员。
+/// å£³å±‚èƒ½åŠ›ï¼ˆtray éœ€è¦ï¼‰ï¼šéšè—çª—å£ï¼›`IPlatformService` æ— å¯¹åº”æˆå‘˜ã€‚
 #[tauri::command]
 fn window_hide(window: WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|e| e.to_string())
 }
 
-/// 壳层能力（tray "Show"）：还原并聚焦窗口；`IPlatformService` 无对应成员。
+/// å£³å±‚èƒ½åŠ›ï¼ˆtray "Show"ï¼‰ï¼šè¿˜åŽŸå¹¶èšç„¦çª—å£ï¼›`IPlatformService` æ— å¯¹åº”æˆå‘˜ã€‚
 #[tauri::command]
 fn window_show(window: WebviewWindow) -> Result<(), String> {
     window
@@ -200,7 +201,7 @@ fn window_show(window: WebviewWindow) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// `IPlatformService` 无同名成员；见结构体注释。
+/// `IPlatformService` æ— åŒåæˆå‘˜ï¼›è§ç»“æž„ä½“æ³¨é‡Šã€‚
 #[tauri::command]
 fn platform_info() -> PlatformInfo {
     PlatformInfo {
@@ -211,7 +212,7 @@ fn platform_info() -> PlatformInfo {
 
 /// `IPlatformService.getSystemLocale`: the OS language, mapped to the two supported
 /// locales exactly like Electron's `resolveSystemApplicationLocale`
-/// (`preferredSystemLanguages[0]`, `zh*` → `zh-CN`, everything else → `en-US`).
+/// (`preferredSystemLanguages[0]`, `zh*` â†’ `zh-CN`, everything else â†’ `en-US`).
 #[tauri::command]
 fn system_locale() -> String {
     normalize_system_locale(sys_locale::get_locale().as_deref())
@@ -226,8 +227,8 @@ fn normalize_system_locale(tag: Option<&str>) -> String {
     }
 }
 
-/// 程序生成的 16x16 tray 图标：透明外圈 + 蓝底白色 X 形，避免仓库携带
-/// `.ico`/`.png` 二进制资产；与 electron 正式图标的对等验证属开放项（见 README）。
+/// ç¨‹åºç”Ÿæˆçš„ 16x16 tray å›¾æ ‡ï¼šé€æ˜Žå¤–åœˆ + è“åº•ç™½è‰² X å½¢ï¼Œé¿å…ä»“åº“æºå¸¦
+/// `.ico`/`.png` äºŒè¿›åˆ¶èµ„äº§ï¼›ä¸Ž electron æ­£å¼å›¾æ ‡çš„å¯¹ç­‰éªŒè¯å±žå¼€æ”¾é¡¹ï¼ˆè§ READMEï¼‰ã€‚
 fn generate_tray_rgba() -> Vec<u8> {
     let mut pixels = Vec::with_capacity(16 * 16 * 4);
     for y in 0..16u32 {
@@ -235,7 +236,7 @@ fn generate_tray_rgba() -> Vec<u8> {
             let edge = x == 0 || y == 0 || x == 15 || y == 15;
             let diagonal = x == y || x + y == 15;
             let rgba: [u8; 4] = if edge {
-                [0, 0, 0, 0] // 外圈透明，托盘视觉更干净
+                [0, 0, 0, 0] // å¤–åœˆé€æ˜Žï¼Œæ‰˜ç›˜è§†è§‰æ›´å¹²å‡€
             } else if diagonal {
                 [255, 255, 255, 255]
             } else {
@@ -247,7 +248,7 @@ fn generate_tray_rgba() -> Vec<u8> {
     pixels
 }
 
-/// 注册 tray：菜单 Show（还原并聚焦主窗口）/ Quit（退出进程）。
+/// æ³¨å†Œ trayï¼šèœå• Showï¼ˆè¿˜åŽŸå¹¶èšç„¦ä¸»çª—å£ï¼‰/ Quitï¼ˆé€€å‡ºè¿›ç¨‹ï¼‰ã€‚
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -260,7 +261,7 @@ fn emit_desktop_command(app: &tauri::AppHandle, command: &str) {
     let _ = app.emit("zcode:desktop-command", command);
 }
 
-/// Deep links carried by a second instance's argv (`zcode://…`). The launcher may pass
+/// Deep links carried by a second instance's argv (`zcode://â€¦`). The launcher may pass
 /// other arguments; only the scheme the app registers is forwarded, so a random argv
 /// value can never be mistaken for an app route.
 fn deep_links_from_argv(argv: &[String]) -> Vec<String> {
@@ -294,8 +295,8 @@ fn set_app_user_model_id(identifier: &str) {
 #[cfg(not(windows))]
 fn set_app_user_model_id(_identifier: &str) {}
 
-/// 注册 tray：与 Electron 托盘一致的入口（Open / New Task / Open Workspace /
-/// About / Clear All Data / Quit）。菜单命令发到 renderer，窗口动作留在壳层。
+/// æ³¨å†Œ trayï¼šä¸Ž Electron æ‰˜ç›˜ä¸€è‡´çš„å…¥å£ï¼ˆOpen / New Task / Open Workspace /
+/// About / Clear All Data / Quitï¼‰ã€‚èœå•å‘½ä»¤å‘åˆ° rendererï¼Œçª—å£åŠ¨ä½œç•™åœ¨å£³å±‚ã€‚
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open NC-Code", true, None::<&str>)?;
     let new_task = MenuItem::with_id(app, "new-task", "New Task", true, None::<&str>)?;
@@ -479,37 +480,172 @@ fn get_desktop_zoom_level() -> serde_json::Value {
     serde_json::json!({ "zoomLevel": DESKTOP_ZOOM_LEVEL.load(Ordering::SeqCst) })
 }
 
+/// CUA helper OS gate: macOS 12 is the helper's launch floor; other platforms are
+/// explicitly `not-applicable` (the renderer only asks on a local macOS workspace).
+fn cua_os_support() -> serde_json::Value {
+    if !cfg!(target_os = "macos") {
+        return serde_json::json!({ "kind": "not-applicable" });
+    }
+    let output = std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output();
+    let version = output
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_default();
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
+    if major >= 12 {
+        serde_json::json!({ "kind": "supported" })
+    } else {
+        serde_json::json!({
+            "kind": "macos-below-minimum",
+            "minimumMacOs": "12.0",
+            "currentMacOs": version
+        })
+    }
+}
+
 /// `IPlatformService.executeDesktopCommand`: window/zoom commands the shell owns.
 #[tauri::command]
-fn desktop_command(window: WebviewWindow, command: String) -> Result<(), String> {
+fn desktop_command(window: WebviewWindow, command: String) -> Result<serde_json::Value, String> {
     match command.as_str() {
-        "minimizeWindow" => window.minimize().map_err(|error| error.to_string()),
+        "minimizeWindow" => window
+            .minimize()
+            .map(|_| serde_json::Value::Null)
+            .map_err(|error| error.to_string()),
         "toggleMaximizeWindow" => {
             if window.is_maximized().map_err(|error| error.to_string())? {
-                window.unmaximize().map_err(|error| error.to_string())
+                window.unmaximize().map_err(|error| error.to_string())?;
             } else {
-                window.maximize().map_err(|error| error.to_string())
+                window.maximize().map_err(|error| error.to_string())?;
             }
+            Ok(serde_json::Value::Null)
         }
-        "closeWindow" => window.close().map_err(|error| error.to_string()),
+        "closeWindow" => window
+            .close()
+            .map(|_| serde_json::Value::Null)
+            .map_err(|error| error.to_string()),
         "toggleFullScreen" => {
             let fullscreen = window.is_fullscreen().map_err(|error| error.to_string())?;
             window
                 .set_fullscreen(!fullscreen)
+                .map(|_| serde_json::Value::Null)
                 .map_err(|error| error.to_string())
         }
         "resetWindowSize" => {
             window
                 .set_size(tauri::LogicalSize::new(1280.0, 840.0))
                 .map_err(|error| error.to_string())?;
-            window.center().map_err(|error| error.to_string())
+            window
+                .center()
+                .map(|_| serde_json::Value::Null)
+                .map_err(|error| error.to_string())
         }
-        "zoomIn" => apply_desktop_zoom(&window, DESKTOP_ZOOM_LEVEL.load(Ordering::SeqCst) + 1),
-        "zoomOut" => apply_desktop_zoom(&window, DESKTOP_ZOOM_LEVEL.load(Ordering::SeqCst) - 1),
-        "resetZoom" => apply_desktop_zoom(&window, 0),
-        "openResourceManager" => resource_manager::open(window.app_handle()),
-        _ => Ok(()),
+        "zoomIn" => apply_desktop_zoom(&window, DESKTOP_ZOOM_LEVEL.load(Ordering::SeqCst) + 1)
+            .map(|_| serde_json::Value::Null),
+        "zoomOut" => apply_desktop_zoom(&window, DESKTOP_ZOOM_LEVEL.load(Ordering::SeqCst) - 1)
+            .map(|_| serde_json::Value::Null),
+        "resetZoom" => apply_desktop_zoom(&window, 0).map(|_| serde_json::Value::Null),
+        "openResourceManager" => {
+            resource_manager::open(window.app_handle())?;
+            Ok(serde_json::Value::Null)
+        }
+        "showAbout" => {
+            use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+            window
+                .app_handle()
+                .dialog()
+                .message(format!(
+                    "NC-Code {} ({})",
+                    env!("CARGO_PKG_VERSION"),
+                    std::env::consts::OS
+                ))
+                .title("About NC-Code")
+                .kind(MessageDialogKind::Info)
+                .show(|_| {});
+            Ok(serde_json::Value::Null)
+        }
+        "checkForUpdates" => {
+            let app = window.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = updater::check_for_updates(app).await {
+                    eprintln!("[updater] check failed: {error}");
+                }
+            });
+            Ok(serde_json::Value::Null)
+        }
+        "relaunchApp" => {
+            window.app_handle().restart();
+        }
+        "clearCodingPlanWebviewStorage" => {
+            // The Tauri build has no Electron partition. Clear the renderer storage;
+            // the coding-plan page is served in the same webview origin.
+            let _ = window.eval("try { window.localStorage.clear(); } catch (_) {}");
+            Ok(serde_json::Value::Null)
+        }
+        "getCuaOsSupport" => Ok(cua_os_support()),
+        "toggleDevTools" => {
+            if window.is_devtools_open() {
+                window.close_devtools();
+            } else {
+                window.open_devtools();
+            }
+            Ok(serde_json::Value::Null)
+        }
+        _ => Err(format!("unsupported desktop command: {command}")),
     }
+}
+
+/// `IPlatformService.activateOrSetWorkspace` / `onOpenWorkspacePath`.
+///
+/// If the workspace is already a tab in this window, the renderer is told to
+/// focus that tab (`zcode:focus-tab`, the Electron
+/// `focusWorkspaceInExistingWindow` path); otherwise it is opened as a new tab.
+#[tauri::command]
+fn open_workspace_path(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, window_sync::WindowSyncState>,
+    path: String,
+) -> Result<(), String> {
+    let path = path.trim().to_string();
+    if path.is_empty() {
+        return Err("path is required".to_string());
+    }
+    if state.contains_tab(&path) {
+        app.emit("zcode:focus-tab", path)
+            .map_err(|error| error.to_string())
+    } else {
+        app.emit("zcode:open-workspace-path", path)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// `IPlatformService.setApplicationLocale`: rebuild the native menu immediately.
+#[tauri::command]
+fn set_application_locale(
+    app: tauri::AppHandle,
+    menu: tauri::State<'_, app_menu::MenuState>,
+    locale: String,
+) -> Result<(), String> {
+    menu.apply(&app, Some(&locale), None)
+}
+
+/// `IPlatformService.setTitleBarTheme`: native window theme (the renderer paints the
+/// title bar; this keeps the OS controls in the same light/dark family).
+#[tauri::command]
+fn set_title_bar_theme(window: WebviewWindow, theme: String) -> Result<(), String> {
+    use tauri::Theme;
+    let theme = match theme.as_str() {
+        "dark" => Some(Theme::Dark),
+        "light" => Some(Theme::Light),
+        _ => None,
+    };
+    window.set_theme(theme).map_err(|error| error.to_string())
 }
 
 const MAX_SAVE_FILE_BYTES: usize = 50 * 1024 * 1024;
@@ -927,7 +1063,7 @@ fn report_local_ttft_batch(
 
 fn main() {
     // First thing: a panic anywhere after this point leaves a report on disk
-    // (`<data-root>/.zcode/crashes/`) — the native equivalent of Electron Crashpad.
+    // (`<data-root>/.zcode/crashes/`) â€” the native equivalent of Electron Crashpad.
     crash_capture::install(crash_capture::crash_dir(
         &nc_code_service_core::AppPaths::from_env(),
     ));
@@ -1005,6 +1141,9 @@ fn main() {
             sync_window_unread_count,
             sync_active_task_session,
             sync_app_settings,
+            open_workspace_path,
+            set_application_locale,
+            set_title_bar_theme,
             get_desktop_window_chrome_state,
             save_file,
             deep_link_current,
@@ -1039,6 +1178,7 @@ fn main() {
             quit_and_install_update,
             skip_update_version,
             acknowledge_post_update_release_notes,
+            get_post_update_release_notes,
             browser_view_create,
             browser_view_set_bounds,
             browser_view_set_visible,
@@ -1103,7 +1243,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("zcode-shell 启动失败");
+        .expect("zcode-shell å¯åŠ¨å¤±è´¥");
 }
 
 #[cfg(test)]
@@ -1112,7 +1252,7 @@ mod tests {
 
     #[test]
     fn system_locale_matches_electrons_mapping() {
-        // zh* (any region/script) → zh-CN; everything else → en-US, including absence.
+        // zh* (any region/script) â†’ zh-CN; everything else â†’ en-US, including absence.
         assert_eq!(normalize_system_locale(Some("zh-CN")), "zh-CN");
         assert_eq!(normalize_system_locale(Some("zh-Hans")), "zh-CN");
         assert_eq!(normalize_system_locale(Some("ZH-tw")), "zh-CN");

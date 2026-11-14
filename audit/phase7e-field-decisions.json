@@ -1,9 +1,5 @@
 {
-  "implemented": [
-    "session_id",
-    "model_ref",
-    "automation"
-  ],
+  "implemented": ["session_id", "model_ref", "automation"],
   "notImplemented": [
     "tool_call_id",
     "subagent",

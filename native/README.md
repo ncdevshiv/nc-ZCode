@@ -20,9 +20,9 @@ S3 cutover.
   `G:/nc-sdk/nc-tools` (`nc-code-host/Cargo.toml:59-60`).
 - App/server/shell: `nc-code-app` (composition root — real channel registry),
   `nc-code-server` (`channel_router` 8 live routes: 4 base `lib.rs:283-286`
-  + 4 `/api/remote/*` via `remote_api.rs:53-56`), `nc-code-shell` (32 `.rs`
-  files; `src/backend.rs:66` `build_with_ports` + `:93` `serve` = real embedded
-  server on `127.0.0.1:0`).
+  - 4 `/api/remote/*` via `remote_api.rs:53-56`), `nc-code-shell` (32 `.rs`
+    files; `src/backend.rs:66` `build_with_ports` + `:93` `serve` = real embedded
+    server on `127.0.0.1:0`).
 - Services: 35 `nc-code-services-*` crates + `nc-code-service-core` (one per TS
   service domain; see `nc-code-app/src/lib.rs` `build_with_ports` registry).
 - `fixtures/v4-wire/` — **shared golden vectors**, generated from the TS source.

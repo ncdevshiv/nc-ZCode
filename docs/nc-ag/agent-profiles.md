@@ -6,24 +6,24 @@ Profiles are capability contracts. They are registered in
 `native/crates/nc-code-orchestrator/src/profiles.rs` and exposed by
 `GET /api/nc-ag/profiles`. A profile that is not registered can never be spawned.
 
-| id | role | read | write | shell | git.merge | review-capable |
-| --- | --- | --- | --- | --- | --- | --- |
-| `generalist` | general | ✓ | ✓ | — | — | no |
-| `architect` | architecture | ✓ | ✓ | — | — | yes |
-| `backend` | backend | ✓ | ✓ | ✓ | — | no |
-| `frontend` | frontend | ✓ | ✓ | ✓ | — | no |
-| `api` | api | ✓ | ✓ | ✓ | — | no |
-| `database` | database | ✓ | ✓ | ✓ | — | no |
-| `devops` | devops | ✓ | ✓ | ✓ | — | no |
-| `docs` | documentation | ✓ | ✓ | — | — | no |
-| `qa` | qa | ✓ | ✓ | ✓ | — | yes |
-| `e2e` | e2e-test | ✓ | ✓ | ✓ | — | yes |
-| `security` | security | ✓ | — | ✓ | — | yes |
-| `reviewer` | review | ✓ | — | ✓ | — | yes |
-| `critiquer` | critique | ✓ | — | — | — | yes |
-| `integrator` | integration | ✓ | — | ✓ | ✓ | no |
-| `performance` | performance | ✓ | ✓ | ✓ | — | yes |
-| `analyst` | requirements | ✓ | ✓ | — | — | yes |
+| id            | role          | read | write | shell | git.merge | review-capable |
+| ------------- | ------------- | ---- | ----- | ----- | --------- | -------------- |
+| `generalist`  | general       | ✓    | ✓     | —     | —         | no             |
+| `architect`   | architecture  | ✓    | ✓     | —     | —         | yes            |
+| `backend`     | backend       | ✓    | ✓     | ✓     | —         | no             |
+| `frontend`    | frontend      | ✓    | ✓     | ✓     | —         | no             |
+| `api`         | api           | ✓    | ✓     | ✓     | —         | no             |
+| `database`    | database      | ✓    | ✓     | ✓     | —         | no             |
+| `devops`      | devops        | ✓    | ✓     | ✓     | —         | no             |
+| `docs`        | documentation | ✓    | ✓     | —     | —         | no             |
+| `qa`          | qa            | ✓    | ✓     | ✓     | —         | yes            |
+| `e2e`         | e2e-test      | ✓    | ✓     | ✓     | —         | yes            |
+| `security`    | security      | ✓    | —     | ✓     | —         | yes            |
+| `reviewer`    | review        | ✓    | —     | ✓     | —         | yes            |
+| `critiquer`   | critique      | ✓    | —     | —     | —         | yes            |
+| `integrator`  | integration   | ✓    | —     | ✓     | ✓         | no             |
+| `performance` | performance   | ✓    | ✓     | ✓     | —         | yes            |
+| `analyst`     | requirements  | ✓    | ✓     | —     | —         | yes            |
 
 Each profile also carries: `persona` (reasoning/communication style), `expertise`,
 `capabilities` (the tokens the planner matches), `tools`, `restrictions`,
@@ -77,15 +77,15 @@ Transitions are validated by `state.rs`; an illegal transition is an
 
 What each edge means in practice:
 
-| Transition | Trigger |
-| --- | --- |
-| `STARTING → WORKING` | dispatch assigned the task and the worktree exists |
-| `WORKING → REVIEWING` | the agent submitted and pre-review verification passed |
-| `WORKING → WAITING` | user paused the agent (`POST /agents/{id}/pause`) |
-| `WORKING → HELP_REQUESTED` | recovery ladder chose "request help" |
-| `WORKING → HANDOFF_PENDING` | `POST /tasks/{id}/handoff` was accepted |
-| `WORKING → RECOVERING` | startup found an orphaned agent (orchestrator restart) |
-| `* → FAILED` | model failure after the repair budget, or recovery exhausted |
+| Transition                  | Trigger                                                      |
+| --------------------------- | ------------------------------------------------------------ |
+| `STARTING → WORKING`        | dispatch assigned the task and the worktree exists           |
+| `WORKING → REVIEWING`       | the agent submitted and pre-review verification passed       |
+| `WORKING → WAITING`         | user paused the agent (`POST /agents/{id}/pause`)            |
+| `WORKING → HELP_REQUESTED`  | recovery ladder chose "request help"                         |
+| `WORKING → HANDOFF_PENDING` | `POST /tasks/{id}/handoff` was accepted                      |
+| `WORKING → RECOVERING`      | startup found an orphaned agent (orchestrator restart)       |
+| `* → FAILED`                | model failure after the repair budget, or recovery exhausted |
 
 ## 3. Health and stuck detection
 
@@ -98,12 +98,12 @@ What each edge means in practice:
 
 Findings map onto the ladder:
 
-| Ladder step | Condition | Effect |
-| --- | --- | --- |
-| `Nudge` | first recovery | message to the agent, `agent.progress` marker `nudged` |
-| `RequestHelp` | second recovery | `HELP_REQUEST` message, agent → `HELP_REQUESTED` |
-| `Reassign` | third recovery while attempts ≤ retries | agent `FAILED`, task back to `READY`, worktree preserved |
-| `Fail` | recovery exhausted | task `FAILED` with the accumulated reason, escalated |
+| Ladder step   | Condition                               | Effect                                                   |
+| ------------- | --------------------------------------- | -------------------------------------------------------- |
+| `Nudge`       | first recovery                          | message to the agent, `agent.progress` marker `nudged`   |
+| `RequestHelp` | second recovery                         | `HELP_REQUEST` message, agent → `HELP_REQUESTED`         |
+| `Reassign`    | third recovery while attempts ≤ retries | agent `FAILED`, task back to `READY`, worktree preserved |
+| `Fail`        | recovery exhausted                      | task `FAILED` with the accumulated reason, escalated     |
 
 A long-running task is **not** failed for taking longer than expected: the stall
 threshold is configured per project (`stallAfterSecs`) and suppressed by any new artifact.
@@ -122,16 +122,16 @@ files or messages is neutralised before the model sees it.
 
 ## 5. Tools
 
-| Tool | Permission | Notes |
-| --- | --- | --- |
-| `read_file` | `fs.read` | 200KB cap, numbered lines, offset/limit |
-| `list_dir` | `fs.read` | non-recursive, sorted |
-| `grep` | `fs.read` | regex, skips `target/`, `node_modules/`, `.git/` |
-| `write_file` | `fs.write` | 2MB cap, creates parents |
-| `edit_file` | `fs.write` | requires exactly one `old_text` match |
-| `run_command` | `shell.exec` | allowlist prefix match, 900s cap, output truncated |
+| Tool            | Permission     | Notes                                                 |
+| --------------- | -------------- | ----------------------------------------------------- |
+| `read_file`     | `fs.read`      | 200KB cap, numbered lines, offset/limit               |
+| `list_dir`      | `fs.read`      | non-recursive, sorted                                 |
+| `grep`          | `fs.read`      | regex, skips `target/`, `node_modules/`, `.git/`      |
+| `write_file`    | `fs.write`     | 2MB cap, creates parents                              |
+| `edit_file`     | `fs.write`     | requires exactly one `old_text` match                 |
+| `run_command`   | `shell.exec`   | allowlist prefix match, 900s cap, output truncated    |
 | `submit_result` | none (control) | ends the task with summary/files/commands/limitations |
-| `request_help` | none (control) | routed to the helper budget |
+| `request_help`  | none (control) | routed to the helper budget                           |
 
 Every invocation is written to `events` (`agent.tool`) and to `audit`
 (`tool.executed`), attributed to the agent, task and project.

@@ -21,7 +21,10 @@ export interface RemoteConnectResult {
 }
 
 interface FetchLike {
-  (input: string, init?: RequestInit): Promise<{
+  (
+    input: string,
+    init?: RequestInit,
+  ): Promise<{
     ok: boolean;
     status: number;
     text(): Promise<string>;
@@ -45,12 +48,16 @@ function errorMessage(body: unknown, status: number): string {
 export function buildRemoteConnectBody(
   target: RemoteTarget,
   context: ConnectRemoteContext,
+  requestId?: string,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     workspacePath: context.workspacePath,
     target: target as unknown as Record<string, unknown>,
   };
   if (context.workspaceIdentity) body.workspaceIdentity = context.workspaceIdentity;
+  // The Rust remote supervisor echoes this on every connection log entry so the
+  // renderer can correlate progress with its connect call (TS requestId parity).
+  if (requestId) body.requestId = requestId;
   return body;
 }
 
@@ -139,7 +146,7 @@ export function createRemoteWorkspaceClient(
       try {
         const { status, text } = await post(
           "/api/remote/connect",
-          buildRemoteConnectBody(target, context),
+          buildRemoteConnectBody(target, context, requestId),
           requestId,
         );
         return parseRemoteConnectResponse(status, text);

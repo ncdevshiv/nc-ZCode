@@ -45,7 +45,11 @@ export type AgentStatus =
   | "stopped"
   | "failed";
 export type DecisionStatus = "open" | "resolved" | "overridden" | "superseded";
-export type DecisionClass = "autonomous" | "technical_recommendation" | "material" | "user_reserved";
+export type DecisionClass =
+  | "autonomous"
+  | "technical_recommendation"
+  | "material"
+  | "user_reserved";
 
 export interface AcceptanceCheck {
   id: string;

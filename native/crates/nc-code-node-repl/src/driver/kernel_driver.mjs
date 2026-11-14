@@ -32,7 +32,7 @@ const RESET_SUFFIX =
 // node-repl-runtime-helpers.ts:3 - A restricted set of importModule/require replacements for process.
 const PROCESS_MODULE_IDS = new Set(["process", "node:process"]);
 
-const MAX_CAPTURED_LOG_BYTES = 4 * 1024 * 1024;//── CLI input (args array, never go through shell)──────────────────────────────────
+const MAX_CAPTURED_LOG_BYTES = 4 * 1024 * 1024; //── CLI input (args array, never go through shell)──────────────────────────────────
 const argv = process.argv.slice(2);
 const restrictProcess = argv.includes("--restrict-process");
 const extraModuleDirs = [];
@@ -76,7 +76,8 @@ const restrictedFacade = restrictProcess ? createRestrictedProcessFacade() : und
 // node-repl-runtime-helpers.ts:26-40: require facade - process uses restricted objects, and the rest transparently uses require.
 function createReplRequire(baseRequire) {
   if (!restrictedFacade) return baseRequire;
-  const facade = ((specifier) =>PROCESS_MODULE_IDS.has(specifier) ? restrictedFacade : baseRequire(specifier));
+  const facade = (specifier) =>
+    PROCESS_MODULE_IDS.has(specifier) ? restrictedFacade : baseRequire(specifier);
   facade.cache = baseRequire.cache;
   facade.extensions = baseRequire.extensions;
   facade.main = baseRequire.main;
@@ -122,7 +123,8 @@ function stringifyReplResult(value) {
 
 // node-repl-runtime-helpers.ts:59-72: Error of vm realm crosses realm, instanceof is invalid, extracted by field duck.
 function normalizeReplError(error) {
-  if (error && typeof error === "object") {const name = typeof error.name === "string" ? error.name : "Error";
+  if (error && typeof error === "object") {
+    const name = typeof error.name === "string" ? error.name : "Error";
     const message = typeof error.message === "string" ? error.message : String(error);
     const stack = typeof error.stack === "string" ? error.stack : undefined;
     return { name, message, ...(stack === undefined ? {} : { stack }) };
@@ -155,7 +157,9 @@ let currentSink = null;
 function emit(args) {
   if (!currentSink) return;
   const text = args
-    .map((value) => (typeof value === "string" ? value : stringifyReplResult(value) ?? "undefined"))
+    .map((value) =>
+      typeof value === "string" ? value : (stringifyReplResult(value) ?? "undefined"),
+    )
     .join(" ");
   currentSink.write(text);
 }
@@ -164,14 +168,17 @@ function emit(args) {
 function emitImage(image) {
   if (!currentSink) return;
   const directBytes =
-    (ArrayBuffer.isView(image) && !(image instanceof DataView)) || Array.isArray(image) ? image : null;
+    (ArrayBuffer.isView(image) && !(image instanceof DataView)) || Array.isArray(image)
+      ? image
+      : null;
   const record = directBytes !== null ? { bytes: directBytes } : (image ?? {});
   let base64 = null;
   let dataUrlMimeType;
   if (typeof record.dataUrl === "string") {
     const match = /^data:([^;,]+);base64,(.+)$/u.exec(record.dataUrl);
     if (match) {
-      dataUrlMimeType = match[1];base64 = match[2];
+      dataUrlMimeType = match[1];
+      base64 = match[2];
     }
   } else if (typeof record.base64 === "string" && record.base64.length > 0) {
     base64 = record.base64;
@@ -188,7 +195,9 @@ function emitImage(image) {
     );
   }
   const mimeType =
-    typeof record.mimeType === "string" && record.mimeType ? record.mimeType : (dataUrlMimeType ?? "image/png");
+    typeof record.mimeType === "string" && record.mimeType
+      ? record.mimeType
+      : (dataUrlMimeType ?? "image/png");
   currentSink.images.push({ base64, mimeType });
 }
 
@@ -280,7 +289,8 @@ function importModule(specifier) {
 function buildContext() {
   const timeouts = new Set();
   const intervals = new Set();
-  const scopedSetTimeout = (callback, delay, ...rest) => {const handle = setTimeout(() => {
+  const scopedSetTimeout = (callback, delay, ...rest) => {
+    const handle = setTimeout(() => {
       timeouts.delete(handle);
       callback(...rest);
     }, delay);
@@ -340,7 +350,8 @@ function buildContext() {
     clearInterval: scopedClearInterval,
     queueMicrotask,
     structuredClone,
-    require: createReplRequire(baseRequire),importModule: (specifier) => importModule(specifier),
+    require: createReplRequire(baseRequire),
+    importModule: (specifier) => importModule(specifier),
     nodeRepl: api,
     // DEVIATION(1): TS's manifest (node-repl-session.ts:206-229) does not have fetch/AbortController,
     // And R2 explicitly promises that "fetch is consistent with today", so it injects the implementation of real Node. This is an intentional superset.
@@ -415,7 +426,8 @@ const KEYWORDS_BEFORE_REGEX = new Set([
 function significantBefore(code, index) {
   let cursor = index - 1;
   while (cursor >= 0) {
-    const char = code[cursor];if (/\s/.test(char)) {
+    const char = code[cursor];
+    if (/\s/.test(char)) {
       cursor -= 1;
       continue;
     }
@@ -480,7 +492,8 @@ function scanTopLevel(code) {
             else if (code[index] === "}") nested -= 1;
             index += 1;
           }
-          continue;}
+          continue;
+        }
         index += 1;
       }
       last = { word: null, char };
@@ -489,7 +502,9 @@ function scanTopLevel(code) {
     // Regular literal
     if (char === "/") {
       const startsRegex =
-        last.char !== null ? REGEX_PRECEDERS.has(last.char) : KEYWORDS_BEFORE_REGEX.has(last.word ?? "");
+        last.char !== null
+          ? REGEX_PRECEDERS.has(last.char)
+          : KEYWORDS_BEFORE_REGEX.has(last.word ?? "");
       if (startsRegex) {
         index += 1;
         let inClass = false;
@@ -540,7 +555,13 @@ function scanTopLevel(code) {
           last = { word: null, char: ";" };
           continue;
         }
-      }if (depth === 0 && (word === "function" || word === "class" || (word === "async" && /^\s*function/.test(code.slice(end))))) {
+      }
+      if (
+        depth === 0 &&
+        (word === "function" ||
+          word === "class" ||
+          (word === "async" && /^\s*function/.test(code.slice(end))))
+      ) {
         const parsed = scanNamedBody(code, index, word);
         if (parsed) {
           declarations.push({ kind: "named", names: parsed.names, end: parsed.end });
@@ -586,19 +607,32 @@ function scanDeclarators(code, afterKeyword) {
       const prev = code.slice(0, index).match(/(\w|\s|\})$/);
       // Skip keywords and object mode property keys (`{a: b}` only binds b).
       const isKey = /^\s*:/.test(code.slice(read.end));
-      const reserved = new Set(["const", "let", "var", "of", "in", "function", "class", "async"]);if (braceDepth === 0 && !reserved.has(read.name)) names.push(read.name);
-      else if (braceDepth > 0 && !isKey && !reserved.has(read.name) && !prevSourceIsDot(code, index))
+      const reserved = new Set(["const", "let", "var", "of", "in", "function", "class", "async"]);
+      if (braceDepth === 0 && !reserved.has(read.name)) names.push(read.name);
+      else if (
+        braceDepth > 0 &&
+        !isKey &&
+        !reserved.has(read.name) &&
+        !prevSourceIsDot(code, index)
+      )
         names.push(read.name);
       index = read.end;
       continue;
-    } else if ((char === ";" || char === "\n") && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {
+    } else if (
+      (char === ";" || char === "\n") &&
+      braceDepth === 0 &&
+      bracketDepth === 0 &&
+      parenDepth === 0
+    ) {
       if (char === ";") {
         statementEnd = index + 1;
         break;
       }
       // ASI: There is a complete statement before the line break and the next line is not a continuation → end of statement.
       const before = code.slice(0, index).trimEnd();
-      const continues = /[,\+\-\*\/%=?:&|.<([{]$/.test(before) || /\b(const|let|var|of|in|async|function|class|return|typeof)$/.test(before);
+      const continues =
+        /[,\+\-\*\/%=?:&|.<([{]$/.test(before) ||
+        /\b(const|let|var|of|in|async|function|class|return|typeof)$/.test(before);
       if (!continues) {
         statementEnd = index;
         break;
@@ -638,7 +672,8 @@ function scanNamedBody(code, start, keyword) {
   index += bodyStart;
   let depth = 0;
   while (index < code.length) {
-    if (code[index] === "{") depth += 1;else if (code[index] === "}") {
+    if (code[index] === "{") depth += 1;
+    else if (code[index] === "}") {
       depth -= 1;
       if (depth === 0) {
         index += 1;
@@ -663,7 +698,8 @@ function prepare(code) {
     out += rewritten.slice(cursor, declaration.end);
     cursor = declaration.end;
     for (const name of declaration.names) {
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) out += `;try{globalThis.${name}=${name}}catch(e){}`;
+      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
+        out += `;try{globalThis.${name}=${name}}catch(e){}`;
     }
   }
   out += rewritten.slice(cursor);
@@ -684,9 +720,12 @@ function rewriteTrailingExpression(code) {
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const trimmed = lines[index].trim();
     if (!trimmed || trimmed.startsWith("//")) continue;
-    if (/^(return|const|let|var|function|class|if|for|while|switch|throw|try|})/.test(trimmed)) return code;
+    if (/^(return|const|let|var|function|class|if|for|while|switch|throw|try|})/.test(trimmed))
+      return code;
     if (/[;{}]$/.test(trimmed) && !/[;]$/.test(trimmed)) return code;
-    const withoutSemicolon = trimmed.replace(/;$/, "");lines[index] = `${lines[index].slice(0, lines[index].indexOf(withoutSemicolon))}return (${withoutSemicolon});`;
+    const withoutSemicolon = trimmed.replace(/;$/, "");
+    lines[index] =
+      `${lines[index].slice(0, lines[index].indexOf(withoutSemicolon))}return (${withoutSemicolon});`;
     return lines.join("\n");
   }
   return code;
@@ -727,7 +766,8 @@ async function handleEvaluate(frame) {
     // It is still possible to write to the same global, but "stop waiting" will allow the next call to observe the mutation.
     const mustReset =
       normalized.name === "AbortError" ||
-      normalized.name === "TimeoutError" ||normalized.message.includes("Script execution timed out");
+      normalized.name === "TimeoutError" ||
+      normalized.message.includes("Script execution timed out");
     if (mustReset) {
       resetKernel();
       normalized.message = `${normalized.message}${RESET_SUFFIX}`;
@@ -780,14 +820,18 @@ function resetKernel() {
 
 async function handleFrame(frame) {
   if (!frame || typeof frame !== "object") {
-    writeFrame({ ok: false, error: { name: "InvalidRequest", message: "kernel frame must be an object" } });
+    writeFrame({
+      ok: false,
+      error: { name: "InvalidRequest", message: "kernel frame must be an object" },
+    });
     return;
   }
   switch (frame.op) {
     case "evaluate":
       await handleEvaluate(frame);
       return;
-    case "cancel": {const controller = activeRuns.get(frame.id);
+    case "cancel": {
+      const controller = activeRuns.get(frame.id);
       if (!controller) {
         writeFrame({ id: frame.id, kind: "cancel", acknowledged: false });
         return;
@@ -795,7 +839,9 @@ async function handleFrame(frame) {
       // executors.ts:67-73: Keep TimeoutError/AbortError distinction, not rewrite uniformly.
       const reason = frame.reason === "TimeoutError" ? "TimeoutError" : "AbortError";
       controller.abort(
-        Object.assign(new Error(typeof frame.message === "string" ? frame.message : "aborted"), { name: reason }),
+        Object.assign(new Error(typeof frame.message === "string" ? frame.message : "aborted"), {
+          name: reason,
+        }),
       );
       writeFrame({ id: frame.id, kind: "cancel", acknowledged: true });
       return;
@@ -840,7 +886,8 @@ async function handleFrame(frame) {
       if (!moduleDirs.includes(dir)) moduleDirs.push(dir);
       writeFrame({ id: frame.id, kind: "moduleDir", ok: true, dirs: [...moduleDirs] });
       return;
-    }case "shutdown":
+    }
+    case "shutdown":
       writeFrame({ id: frame.id, kind: "shutdown", acknowledged: true });
       process.exit(0);
       return;
@@ -849,7 +896,10 @@ async function handleFrame(frame) {
         id: frame.id,
         kind: "error",
         OK: false,
-        error: { name: "UnknownOperation", message: `unknown kernel operation: ${String(frame.op)}` },
+        error: {
+          name: "UnknownOperation",
+          message: `unknown kernel operation: ${String(frame.op)}`,
+        },
       });
   }
 }
@@ -869,7 +919,11 @@ function readStdin() {
       try {
         frame = JSON.parse(line);
       } catch {
-        writeFrame({ ok: false, kind: "error", error: { name: "InvalidRequest", message: "malformed JSON frame" } });
+        writeFrame({
+          ok: false,
+          kind: "error",
+          error: { name: "InvalidRequest", message: "malformed JSON frame" },
+        });
         continue;
       }
       // evaluate may be pending for a long time, but cancel must still be received - do not block the read loop before awaiting other ops.
@@ -903,7 +957,8 @@ writeFrame({
   event: "ready",
   protocol: KERNEL_PROTOCOL,
   pid: process.pid,
-  node: process.version,execPath: process.execPath,
+  node: process.version,
+  execPath: process.execPath,
   cwd: process.cwd(),
   restrictProcess,
   generation,

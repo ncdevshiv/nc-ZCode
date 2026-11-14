@@ -39,23 +39,23 @@ the **production** executors: TS `createNodeExecutionAdapter` / `createNodeSkill
 `resolveEffectiveBashShellSelection` (really resolving to Git Bash), Rust `BashTool` /
 `SkillTool` (the same resolution order).
 
-| Operation | TS | Rust native | nc-tools | TS/Rust | TS/nc | Result consistency (TS / Rust / nc) |
-| ----------------------------- | -------------------- | ----------------------------------- | --------------------- | -------------------------- | ----- | ------------------------------------------------------------ |
-| read 32 KiB                   | 1.188 ms             | **1.146 ms**                        | 19.297 ms             | 1.04×                      | 0.06× | content / content / content                                  |
-| write 32 KiB (new file)          | 2.658 ms             | **1.053 ms**                        | 20.222 ms             | 2.52×                      | 0.13× | —                                                            |
-| glob `**/*.ts`                | 57.818 ms            | **1.547 ms**                        | 129.302 ms            | 37.4× ⚠                    | 0.45× | **100** / 400 / 400 ⚠                                        |
-| grep 400 files                 | 488.117 ms           | **63.829 ms**                       | 118.493 ms            | 7.65×                      | 4.1×  | 40 / 40 / 80 ⚠                                               |
-| edit (read+edit)             | 6.760 ms             | **2.183 ms**                        | 21.655 ms (patch only) | 3.10×                      | 0.31× | ok / ok / patch only                                           |
-| bash `echo bench-hello`       | 135.590 ms           | **54.831 ms**                       | not comparable (see below)        | 2.47×                      | —     | 1 / 1 / —                                                    |
-| bash `node -e "…"`            | 230.299 ms           | **118.025 ms**                      | not comparable          | 1.95×                      | —     | — / ok / —                                                   |
-| skill load (the same SKILL.md) | 4.965 ms             | **0.452 ms**                        | no such tool              | 10.99×                     | —     | 3 / 3 (output shape aligned)                                      |
-| cron.create                   | 0.631 ms             | **0.218 ms**                        | —                     | 2.89×                      | —     | real service (sqlite), no stand-in                                   |
-| cron.list                     | 0.395 ms             | **0.342 ms**                        | —                     | 1.15×                      | —     | Rust is still slightly slower: the port goes typed→Value→projection                           |
-| cron.update                   | 0.385 ms             | **0.241 ms**                        | —                     | 1.59×                      | —     | —                                                            |
-| cron.delete                   | 0.125 ms             | **0.069 ms**                        | —                     | 1.81×                      | —     | —                                                            |
-| todo.write 4 items (durable storage)   | **0.463 / 0.461 ms** | 0.824 / 0.875 ms                    | —                     | 0.53–0.56× ⚠ Rust is slower     | —     | both sides persist on every write; see the "Todo tools" section                          |
-| todo.read 4 items                | 0.028 ms             | **0.003 / 0.004 ms**                | —                     | 6.5–9.5×                   | —     | ⚠ Rust reads the in-memory mirror, TS reads SQLite (explained in the same section)          |
-| js (node-repl)               | 3.147 ms             | cold 137.329 ms / **warm 0.329 ms** | —                     | cold 0.02× / warm **9.6×** | —     | TS creates a new vm session every time ≈ Rust cold; the peer tier is Rust persistent |
+| Operation                            | TS                   | Rust native                         | nc-tools                   | TS/Rust                     | TS/nc | Result consistency (TS / Rust / nc)                                                  |
+| ------------------------------------ | -------------------- | ----------------------------------- | -------------------------- | --------------------------- | ----- | ------------------------------------------------------------------------------------ |
+| read 32 KiB                          | 1.188 ms             | **1.146 ms**                        | 19.297 ms                  | 1.04×                       | 0.06× | content / content / content                                                          |
+| write 32 KiB (new file)              | 2.658 ms             | **1.053 ms**                        | 20.222 ms                  | 2.52×                       | 0.13× | —                                                                                    |
+| glob `**/*.ts`                       | 57.818 ms            | **1.547 ms**                        | 129.302 ms                 | 37.4× ⚠                     | 0.45× | **100** / 400 / 400 ⚠                                                                |
+| grep 400 files                       | 488.117 ms           | **63.829 ms**                       | 118.493 ms                 | 7.65×                       | 4.1×  | 40 / 40 / 80 ⚠                                                                       |
+| edit (read+edit)                     | 6.760 ms             | **2.183 ms**                        | 21.655 ms (patch only)     | 3.10×                       | 0.31× | ok / ok / patch only                                                                 |
+| bash `echo bench-hello`              | 135.590 ms           | **54.831 ms**                       | not comparable (see below) | 2.47×                       | —     | 1 / 1 / —                                                                            |
+| bash `node -e "…"`                   | 230.299 ms           | **118.025 ms**                      | not comparable             | 1.95×                       | —     | — / ok / —                                                                           |
+| skill load (the same SKILL.md)       | 4.965 ms             | **0.452 ms**                        | no such tool               | 10.99×                      | —     | 3 / 3 (output shape aligned)                                                         |
+| cron.create                          | 0.631 ms             | **0.218 ms**                        | —                          | 2.89×                       | —     | real service (sqlite), no stand-in                                                   |
+| cron.list                            | 0.395 ms             | **0.342 ms**                        | —                          | 1.15×                       | —     | Rust is still slightly slower: the port goes typed→Value→projection                  |
+| cron.update                          | 0.385 ms             | **0.241 ms**                        | —                          | 1.59×                       | —     | —                                                                                    |
+| cron.delete                          | 0.125 ms             | **0.069 ms**                        | —                          | 1.81×                       | —     | —                                                                                    |
+| todo.write 4 items (durable storage) | **0.463 / 0.461 ms** | 0.824 / 0.875 ms                    | —                          | 0.53–0.56× ⚠ Rust is slower | —     | both sides persist on every write; see the "Todo tools" section                      |
+| todo.read 4 items                    | 0.028 ms             | **0.003 / 0.004 ms**                | —                          | 6.5–9.5×                    | —     | ⚠ Rust reads the in-memory mirror, TS reads SQLite (explained in the same section)   |
+| js (node-repl)                       | 3.147 ms             | cold 137.329 ms / **warm 0.329 ms** | —                          | cold 0.02× / warm **9.6×**  | —     | TS creates a new vm session every time ≈ Rust cold; the peer tier is Rust persistent |
 
 **Run-to-run jitter (written as it is, not picking the flattering ones)**: the median of the
 same code on this machine drifts ±40% between times of day. The earlier sequential run the same
@@ -118,16 +118,16 @@ that **the shape of the returned text differs**.
 
 ## Capability/security comparison (more important than performance)
 
-| Dimension | TS built-in tools | Rust native tools | nc-tools |
-| ----------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tool count | 40 (including 15 workflow/off-peak/coordinator-boundary tools) | **26 TS built-in tools are ported** (`pnpm native:tool-parity` reconciliation: the registry has 27 ported rows = 26 TS same-name tools + the Rust-only `ReadImage`, where `Task` is an alias row for `Agent`; 0 gap / 14 boundary, every boundary tool has a spec citation) | **89** (fs/git/proc/net/semantic/code/batch/sys…) |
-| Permission granularity | per tool `readOnly/destructive/needsApproval/sideEffectScope` + project rules + plan/yolo modes | `read_only/destructive/side_effect_scope` + plan gate + full-access/asking | the kernel descriptor provides no capability metadata, so the host falls back to a **read-only allowlist** (`nc_tools.rs::nc_tool_is_read_only`; everything outside the allowlist is non-read-only; unit tests pin that `fs.write`/`patch.apply`/`proc.spawn` must not declare read-only) |
-| read-before-write | **enforced** (TS `Write` refuses an existing file that has not been read) | **enforced for `Read`/`Edit`/`Write` alike** (the `Write` gap was surfaced by this benchmark and filled in ENTRY 127: overwriting an existing file requires a prior read, creating a new one is unrestricted) | none (`patch.apply` has no read state) |
-| Result ceiling | per-tool budget + artifact externalization + display | per-tool `max_output_bytes` + 60/30k truncation | 4 MiB, no display |
-| Auditable | transcript / toolCall rows | transcript / toolCall rows | **ships its own journal** (`.nc-tools/journal.jsonl`, independent of the transcript) |
-| Concurrency | `concurrentSafe` + scheduler | serial (`concurrent_safe` is declaration only) | the Kernel serializes itself |
-| Unique capabilities | workflow engine, CUA, off-peak, subagent coordination | none | **snapshot/rollback, batch.execute, code.symbols/graph, search.semantic, test.run, pkg.list, watch** |
-| Protocol surface | in-process | in-process inside the v4 host | in-process (**no longer MCP**) |
+| Dimension              | TS built-in tools                                                                               | Rust native tools                                                                                                                                                                                                                                                           | nc-tools                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool count             | 40 (including 15 workflow/off-peak/coordinator-boundary tools)                                  | **26 TS built-in tools are ported** (`pnpm native:tool-parity` reconciliation: the registry has 27 ported rows = 26 TS same-name tools + the Rust-only `ReadImage`, where `Task` is an alias row for `Agent`; 0 gap / 14 boundary, every boundary tool has a spec citation) | **89** (fs/git/proc/net/semantic/code/batch/sys…)                                                                                                                                                                                                                                         |
+| Permission granularity | per tool `readOnly/destructive/needsApproval/sideEffectScope` + project rules + plan/yolo modes | `read_only/destructive/side_effect_scope` + plan gate + full-access/asking                                                                                                                                                                                                  | the kernel descriptor provides no capability metadata, so the host falls back to a **read-only allowlist** (`nc_tools.rs::nc_tool_is_read_only`; everything outside the allowlist is non-read-only; unit tests pin that `fs.write`/`patch.apply`/`proc.spawn` must not declare read-only) |
+| read-before-write      | **enforced** (TS `Write` refuses an existing file that has not been read)                       | **enforced for `Read`/`Edit`/`Write` alike** (the `Write` gap was surfaced by this benchmark and filled in ENTRY 127: overwriting an existing file requires a prior read, creating a new one is unrestricted)                                                               | none (`patch.apply` has no read state)                                                                                                                                                                                                                                                    |
+| Result ceiling         | per-tool budget + artifact externalization + display                                            | per-tool `max_output_bytes` + 60/30k truncation                                                                                                                                                                                                                             | 4 MiB, no display                                                                                                                                                                                                                                                                         |
+| Auditable              | transcript / toolCall rows                                                                      | transcript / toolCall rows                                                                                                                                                                                                                                                  | **ships its own journal** (`.nc-tools/journal.jsonl`, independent of the transcript)                                                                                                                                                                                                      |
+| Concurrency            | `concurrentSafe` + scheduler                                                                    | serial (`concurrent_safe` is declaration only)                                                                                                                                                                                                                              | the Kernel serializes itself                                                                                                                                                                                                                                                              |
+| Unique capabilities    | workflow engine, CUA, off-peak, subagent coordination                                           | none                                                                                                                                                                                                                                                                        | **snapshot/rollback, batch.execute, code.symbols/graph, search.semantic, test.run, pkg.list, watch**                                                                                                                                                                                      |
+| Protocol surface       | in-process                                                                                      | in-process inside the v4 host                                                                                                                                                                                                                                               | in-process (**no longer MCP**)                                                                                                                                                                                                                                                            |
 
 ### Key findings (all of them code facts, not inference)
 
@@ -191,12 +191,12 @@ port. Both sides' services have a "keep at most 20" ceiling, so the orchestratio
 19 tasks are pre-seeded for list/update; create deletes the one it just made **outside the
 timing** in every round; delete adds one back **before the timing** in every round.
 
-| Operation (19 tasks) | TS | Rust | TS/Rust |
-| ----------------- | ------------ | ------------ | ------- |
-| cron.create       | 0.382 ms     | **0.176 ms** | 2.17×   |
-| cron.list         | **0.225 ms** | 0.250 ms     | 0.90×   |
-| cron.update       | 0.251 ms     | **0.177 ms** | 1.42×   |
-| cron.delete       | 0.068 ms     | **0.047 ms** | 1.44×   |
+| Operation (19 tasks) | TS           | Rust         | TS/Rust |
+| -------------------- | ------------ | ------------ | ------- |
+| cron.create          | 0.382 ms     | **0.176 ms** | 2.17×   |
+| cron.list            | **0.225 ms** | 0.250 ms     | 0.90×   |
+| cron.update          | 0.251 ms     | **0.177 ms** | 1.42×   |
+| cron.delete          | 0.068 ms     | **0.047 ms** | 1.44×   |
 
 **Why this round flipped from "Rust is slower across the board"** (optimizations driven by real
 numbers):
@@ -224,9 +224,9 @@ benchmark must also create a real session row first; that step is outside the ti
 sides now "persist on every write":
 
 | Operation (median ms) | TS (two independent runs) | Rust (two runs) | Rust in-memory baseline (persistence replaced by a no-op) |
-| ----------------- | ------------------ | ------------- | ------------------------------- |
-| `todo.write` 4 items | 0.463 / 0.461      | 0.824 / 0.875 | 0.0077 / 0.0126                 |
-| `todo.read` 4 items  | 0.028 / 0.030      | 0.003 / 0.004 | 0.0029 / 0.0029                 |
+| --------------------- | ------------------------- | --------------- | --------------------------------------------------------- |
+| `todo.write` 4 items  | 0.463 / 0.461             | 0.824 / 0.875   | 0.0077 / 0.0126                                           |
+| `todo.read` 4 items   | 0.028 / 0.030             | 0.003 / 0.004   | 0.0029 / 0.0029                                           |
 
 The two runs were executed separately, not concurrently (concurrency inflates all the medians
 together; that trap was recorded in ENTRY 130). Ratio ranges: write **0.53–0.56×**, read
@@ -256,13 +256,13 @@ as it is:
 
 ## Local tools (2026-10-30 re-measurement, real adapters/real tools)
 
-| Operation | TS | Rust native | nc-tools | TS/Rust |
-| ---------------------------------------- | ---------- | ------------- | ---------- | ------- |
-| read 32 KiB                              | 0.964 ms   | **0.689 ms**  | 13.691 ms  | 1.40×   |
-| write 32 KiB (new file)                     | 1.944 ms   | **0.737 ms**  | 14.217 ms  | 2.64×   |
+| Operation                                  | TS         | Rust native   | nc-tools   | TS/Rust |
+| ------------------------------------------ | ---------- | ------------- | ---------- | ------- |
+| read 32 KiB                                | 0.964 ms   | **0.689 ms**  | 13.691 ms  | 1.40×   |
+| write 32 KiB (new file)                    | 1.944 ms   | **0.737 ms**  | 14.217 ms  | 2.64×   |
 | glob `**/*.ts` (TS ceiling 100 / Rust 400) | 33.100 ms  | **0.764 ms**  | 111.989 ms | 43.3× ⚠ |
-| grep 400 files                            | 311.525 ms | **42.070 ms** | 98.361 ms  | 7.40×   |
-| edit (read+edit; nc patch only)           | 3.805 ms   | **1.569 ms**  | 18.049 ms  | 2.43×   |
+| grep 400 files                             | 311.525 ms | **42.070 ms** | 98.361 ms  | 7.40×   |
+| edit (read+edit; nc patch only)            | 3.805 ms   | **1.569 ms**  | 18.049 ms  | 2.43×   |
 
 ⚠ glob is still not an equal-volume comparison (TS stops early at 100 entries, Rust returns 400);
 the dominant cost is TS spawning ripgrep on every call, and nc-tools' 13–18 ms is the kernel's
@@ -286,9 +286,9 @@ TS's in-process executor (`node-repl-host/src/server.ts:createInProcessNodeReplE
 a real Node child process every time; the host's default mode is `Persistent` (one kernel reused
 per session).
 
-| Operation | TS (fresh session/call) | Rust `Fresh` (new kernel/call) | Rust `Persistent` (host default) |
-| --------- | ----------------------- | ------------------------------ | -------------------------------- |
-| `js` evaluating `1+1` | **1.01 ms** | 110.70 ms | **0.29 ms** |
+| Operation             | TS (fresh session/call) | Rust `Fresh` (new kernel/call) | Rust `Persistent` (host default) |
+| --------------------- | ----------------------- | ------------------------------ | -------------------------------- |
+| `js` evaluating `1+1` | **1.01 ms**             | 110.70 ms                      | **0.29 ms**                      |
 
 The conclusions must be stated separately and must not be merged into one "who is faster":
 
@@ -352,13 +352,13 @@ restored; the TS numbers in the table are a **frozen baseline** measured inside 
 while the fixture generator and the Rust bench remain reproducible. Do not read this table as "a
 two-sided comparison that can be re-run at any time".
 
-| Row | TS | Rust native | TS/Rust | Definition |
-| ---------------------------------------------------- | -------------------------------- | --------------------------------------------- | --------- | -------------------------------- |
-| `engine_only`(createRun+actor+ask+report+complete) | 0.103 ms (200 iterations)               | **0.046 ms** (200 iterations)                        | **2.24×** | the same host API call sequence, not through the sandbox  |
-| whole run `workflow_linear` (13 events)                  | 75.5 ms                          | 81.9 ms (min 74.3)                           | 0.92×     | includes Node child-process startup; the mins differ by <1% |
-| whole run `workflow_fanout` (23 events)                  | 72.9 ms                          | 79.7 ms (min 72.9)                           | 0.91×     | 4-way concurrent ask; **the mins are exactly the same**   |
-| compile once (production shape, single ts.Program)                  | 56.9 / 69.4 ms                   | 59.1 ms (kernel resident, spawn 389.6 ms counted separately) | ~1.0×     | the same TypeScript compiler on both sides     |
-| journal read (13/23 events, full page + run rows)            | — (TS is an in-process implementation with no equivalent read surface) | 0.009 / 0.012 ms                              | —         | not compared horizontally                           |
+| Row                                                | TS                                                                     | Rust native                                                  | TS/Rust   | Definition                                                  |
+| -------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------ | --------- | ----------------------------------------------------------- |
+| `engine_only`(createRun+actor+ask+report+complete) | 0.103 ms (200 iterations)                                              | **0.046 ms** (200 iterations)                                | **2.24×** | the same host API call sequence, not through the sandbox    |
+| whole run `workflow_linear` (13 events)            | 75.5 ms                                                                | 81.9 ms (min 74.3)                                           | 0.92×     | includes Node child-process startup; the mins differ by <1% |
+| whole run `workflow_fanout` (23 events)            | 72.9 ms                                                                | 79.7 ms (min 72.9)                                           | 0.91×     | 4-way concurrent ask; **the mins are exactly the same**     |
+| compile once (production shape, single ts.Program) | 56.9 / 69.4 ms                                                         | 59.1 ms (kernel resident, spawn 389.6 ms counted separately) | ~1.0×     | the same TypeScript compiler on both sides                  |
+| journal read (13/23 events, full page + run rows)  | — (TS is an in-process implementation with no equivalent read surface) | 0.009 / 0.012 ms                                             | —         | not compared horizontally                                   |
 
 **How to read this honestly**:
 

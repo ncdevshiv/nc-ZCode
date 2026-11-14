@@ -1,4 +1,4 @@
-/* oxlint-disable eslint(max-lines) -- Share 的错误/预检公共契约与跨 RPC 脱敏规则必须保持在同一边界，避免 UI、Host 和 API 各自漂移。 */
+/* oxlint-disable eslint(max-lines) -- Share çš„é”™è¯¯/é¢„æ£€å…¬å…±å¥‘çº¦ä¸Žè·¨ RPC è„±æ•è§„åˆ™å¿…é¡»ä¿æŒåœ¨åŒä¸€è¾¹ç•Œï¼Œé¿å… UIã€Host å’Œ API å„è‡ªæ¼‚ç§»ã€‚ */
 import type {
   ConversationShareAccessMode,
   ConversationShareCapabilities,
@@ -12,7 +12,24 @@ import type { ConversationRow } from "@zcode/shared/zcode-protocol-v4";
 import { Event as RpcEvent, type Event } from "@zcode/rpc";
 
 import { createServiceDescriptor } from "../descriptors.js";
-import type { ConversationShareClientErrorKind } from "./conversationShareHttpClient.js";
+export type ConversationShareClientErrorKind =
+  | "authentication_required"
+  | "feature_disabled"
+  | "invalid_contract"
+  | "invalid_conversation"
+  | "disclosure_required"
+  | "unsafe_structure"
+  | "artifact_not_allowed"
+  | "limit_exceeded"
+  | "upload_incomplete"
+  | "not_found"
+  | "expired"
+  | "import_not_allowed"
+  | "rate_limited"
+  | "network"
+  | "safety_check_pending"
+  | "unsupported_schema_version"
+  | "unknown";
 
 export type ConversationShareSelection =
   | { kind: "all" }
@@ -29,7 +46,7 @@ export interface PublishTextConversationInput {
   selection: ConversationShareSelection;
   clientRequestId: string;
   disclosureAcceptedAt: number;
-  /** 界面语言；决定返回的 share_url 落在中文站还是英文站。缺省不改写服务端下发的链接。 */
+  /** ç•Œé¢è¯­è¨€ï¼›å†³å®šè¿”å›žçš„ share_url è½åœ¨ä¸­æ–‡ç«™è¿˜æ˜¯è‹±æ–‡ç«™ã€‚ç¼ºçœä¸æ”¹å†™æœåŠ¡ç«¯ä¸‹å‘çš„é“¾æŽ¥ã€‚ */
   locale?: Locale;
 }
 
@@ -91,8 +108,8 @@ export type ConversationShareFailureReasonCode =
   | "artifact_outside_workspace"
   | "artifact_changed"
   | "artifact_read_failed"
-  // 已知容量超限：附件真实大小超过服务端 max_artifact_bytes 或通道可搬运上限。
-  // 与 artifact_read_failed（不确定）不同，它在选择阶段就是确定阻断。
+  // å·²çŸ¥å®¹é‡è¶…é™ï¼šé™„ä»¶çœŸå®žå¤§å°è¶…è¿‡æœåŠ¡ç«¯ max_artifact_bytes æˆ–é€šé“å¯æ¬è¿ä¸Šé™ã€‚
+  // ä¸Ž artifact_read_failedï¼ˆä¸ç¡®å®šï¼‰ä¸åŒï¼Œå®ƒåœ¨é€‰æ‹©é˜¶æ®µå°±æ˜¯ç¡®å®šé˜»æ–­ã€‚
   | "artifact_size_limit"
   | "artifact_manifest"
   | "payload_limit"
@@ -116,12 +133,12 @@ export interface ConversationShareFailureIssue {
   rowId?: number;
   turnOrdinal?: number;
   /**
-   * 问题所属的 product turn 身份。
+   * é—®é¢˜æ‰€å±žçš„ product turn èº«ä»½ã€‚
    *
-   * UI 的「取消选择该轮」曾用 turnOrdinal 去索引自己的 per-query 列表，
-   * 而 turnOrdinal 是 service 按全部 turnHeader 编号的序号，两套编号在含系统上下文轮
-   * 或多 steer query 的会话里必然错位，导致取消到别的轮次。轮次定位必须按身份，
-   * turnOrdinal 只用于展示文案。
+   * UI çš„ã€Œå–æ¶ˆé€‰æ‹©è¯¥è½®ã€æ›¾ç”¨ turnOrdinal åŽ»ç´¢å¼•è‡ªå·±çš„ per-query åˆ—è¡¨ï¼Œ
+   * è€Œ turnOrdinal æ˜¯ service æŒ‰å…¨éƒ¨ turnHeader ç¼–å·çš„åºå·ï¼Œä¸¤å¥—ç¼–å·åœ¨å«ç³»ç»Ÿä¸Šä¸‹æ–‡è½®
+   * æˆ–å¤š steer query çš„ä¼šè¯é‡Œå¿…ç„¶é”™ä½ï¼Œå¯¼è‡´å–æ¶ˆåˆ°åˆ«çš„è½®æ¬¡ã€‚è½®æ¬¡å®šä½å¿…é¡»æŒ‰èº«ä»½ï¼Œ
+   * turnOrdinal åªç”¨äºŽå±•ç¤ºæ–‡æ¡ˆã€‚
    */
   productTurnId?: string;
   artifactDisplayName?: string;
@@ -170,8 +187,8 @@ function inferFailureReasonCode(message: string): ConversationShareFailureReason
   if (/extension is missing/iu.test(message)) return "artifact_extension_missing";
   if (/outside the workspace/iu.test(message)) return "artifact_outside_workspace";
   if (/changed after|file changed|size\/mtime/iu.test(message)) return "artifact_changed";
-  // 本地/远程 artifact source 的兜底消息是 "artifact cannot be read"，
-  // 旧正则只覆盖 ended|source|chunk|readable，读失败因此被误判为 invalid_conversation。
+  // æœ¬åœ°/è¿œç¨‹ artifact source çš„å…œåº•æ¶ˆæ¯æ˜¯ "artifact cannot be read"ï¼Œ
+  // æ—§æ­£åˆ™åªè¦†ç›– ended|source|chunk|readableï¼Œè¯»å¤±è´¥å› æ­¤è¢«è¯¯åˆ¤ä¸º invalid_conversationã€‚
   if (/artifact (?:ended|source|chunk|readable|cannot be read)/iu.test(message)) {
     return "artifact_read_failed";
   }
@@ -191,7 +208,7 @@ interface ConversationShareFailureDetails {
   issues?: readonly ConversationShareFailureIssue[];
   issueCount?: number;
   omittedIssueCount?: number;
-  /** 仅用于 host 侧诊断的底层错误；绝不进入发给 Renderer 的 details。 */
+  /** ä»…ç”¨äºŽ host ä¾§è¯Šæ–­çš„åº•å±‚é”™è¯¯ï¼›ç»ä¸è¿›å…¥å‘ç»™ Renderer çš„ detailsã€‚ */
   cause?: unknown;
 }
 
@@ -219,8 +236,8 @@ function sanitizeFailureIssue(
       ? value
       : undefined;
   const artifactDisplayName = issue.artifactDisplayName?.trim();
-  // displayName 含路径/URL 或超长时，整条 issue 返回 null 会被过滤——脱敏目标是
-  // 不泄露路径，而不是丢掉整条诊断信息。改为只剥离该字段，保留 code/scope 等定位信息。
+  // displayName å«è·¯å¾„/URL æˆ–è¶…é•¿æ—¶ï¼Œæ•´æ¡ issue è¿”å›ž null ä¼šè¢«è¿‡æ»¤â€”â€”è„±æ•ç›®æ ‡æ˜¯
+  // ä¸æ³„éœ²è·¯å¾„ï¼Œè€Œä¸æ˜¯ä¸¢æŽ‰æ•´æ¡è¯Šæ–­ä¿¡æ¯ã€‚æ”¹ä¸ºåªå‰¥ç¦»è¯¥å­—æ®µï¼Œä¿ç•™ code/scope ç­‰å®šä½ä¿¡æ¯ã€‚
   const safeArtifactDisplayName =
     artifactDisplayName &&
     artifactDisplayName.length <= 128 &&
@@ -274,8 +291,8 @@ function sanitizeFailureIssue(
 }
 
 /**
- * 把 issue 列表裁剪并清洗成可安全跨 RPC 的载荷，返回被省略的条数。
- * 非阻断 warning 与阻断 issue 共用同一套脱敏规则。
+ * æŠŠ issue åˆ—è¡¨è£å‰ªå¹¶æ¸…æ´—æˆå¯å®‰å…¨è·¨ RPC çš„è½½è·ï¼Œè¿”å›žè¢«çœç•¥çš„æ¡æ•°ã€‚
+ * éžé˜»æ–­ warning ä¸Žé˜»æ–­ issue å…±ç”¨åŒä¸€å¥—è„±æ•è§„åˆ™ã€‚
  */
 export function sanitizeConversationShareIssues(issues: readonly ConversationShareFailureIssue[]): {
   issues: readonly ConversationShareFailureIssue[];
@@ -316,7 +333,7 @@ export class ConversationShareServiceError extends Error {
   readonly issues?: readonly ConversationShareFailureIssue[];
   readonly issueCount: number;
   readonly omittedIssueCount: number;
-  /** 通过现有 RPC details 字段传给 Renderer 的安全错误载荷。 */
+  /** é€šè¿‡çŽ°æœ‰ RPC details å­—æ®µä¼ ç»™ Renderer çš„å®‰å…¨é”™è¯¯è½½è·ã€‚ */
   readonly details?: ConversationShareFailureDetails;
 
   constructor(
@@ -366,8 +383,8 @@ export interface ConversationSharePublishProgress {
   completedArtifacts: number;
   totalArtifacts: number;
   /**
-   * 非阻断提示：发布照常继续，但这些结果物被跳过（例如正文引用的文件已不存在）。
-   * 已过 sanitizeConversationShareIssues 脱敏，可安全跨 RPC。
+   * éžé˜»æ–­æç¤ºï¼šå‘å¸ƒç…§å¸¸ç»§ç»­ï¼Œä½†è¿™äº›ç»“æžœç‰©è¢«è·³è¿‡ï¼ˆä¾‹å¦‚æ­£æ–‡å¼•ç”¨çš„æ–‡ä»¶å·²ä¸å­˜åœ¨ï¼‰ã€‚
+   * å·²è¿‡ sanitizeConversationShareIssues è„±æ•ï¼Œå¯å®‰å…¨è·¨ RPCã€‚
    */
   warnings?: readonly ConversationShareFailureIssue[];
   omittedWarningCount?: number;
@@ -383,23 +400,23 @@ export interface ConversationShareImportProgress {
 export interface ImportConversationShareInput {
   shareCode: string;
   clientRequestId: string;
-  /** 当前 renderer 捕获的目标；Deep Link 本身不得携带路径或 identity。 */
+  /** å½“å‰ renderer æ•èŽ·çš„ç›®æ ‡ï¼›Deep Link æœ¬èº«ä¸å¾—æºå¸¦è·¯å¾„æˆ– identityã€‚ */
   targetWorkspacePath?: string;
   targetWorkspaceIdentity?: string;
   targetWorkspaceKind?: "local" | "remote";
-  /** 界面语言；决定导入会话的标题前缀。回链本身固定存规范路径。 */
+  /** ç•Œé¢è¯­è¨€ï¼›å†³å®šå¯¼å…¥ä¼šè¯çš„æ ‡é¢˜å‰ç¼€ã€‚å›žé“¾æœ¬èº«å›ºå®šå­˜è§„èŒƒè·¯å¾„ã€‚ */
   locale?: Locale;
 }
 
-/** 导入时落盘的公开 rows 副本；会话里的只读块靠它渲染，不回源。 */
+/** å¯¼å…¥æ—¶è½ç›˜çš„å…¬å¼€ rows å‰¯æœ¬ï¼›ä¼šè¯é‡Œçš„åªè¯»å—é å®ƒæ¸²æŸ“ï¼Œä¸å›žæºã€‚ */
 export interface ImportedConversationShare {
   shareId: string;
   contextId: string;
   title: string;
   rows: ConversationRow[];
   /**
-   * 本端渲染不了、已跳过的行数（副本里有新 row kind，或 formatVersion 比本端新）。
-   * >0 时只读块顶部必须出软提示，否则用户会以为内容丢了。
+   * æœ¬ç«¯æ¸²æŸ“ä¸äº†ã€å·²è·³è¿‡çš„è¡Œæ•°ï¼ˆå‰¯æœ¬é‡Œæœ‰æ–° row kindï¼Œæˆ– formatVersion æ¯”æœ¬ç«¯æ–°ï¼‰ã€‚
+   * >0 æ—¶åªè¯»å—é¡¶éƒ¨å¿…é¡»å‡ºè½¯æç¤ºï¼Œå¦åˆ™ç”¨æˆ·ä¼šä»¥ä¸ºå†…å®¹ä¸¢äº†ã€‚
    */
   unsupportedRowCount: number;
   artifacts: Array<{
@@ -434,7 +451,7 @@ export interface IConversationShareService {
     operationId: string,
   ): Promise<ImportConversationShareResult>;
   onDynamicImportProgress(operationId: string): Event<ConversationShareImportProgress>;
-  /** 读取导入时落盘的公开 rows；找不到返回 null（会话里就不渲染只读块）。 */
+  /** è¯»å–å¯¼å…¥æ—¶è½ç›˜çš„å…¬å¼€ rowsï¼›æ‰¾ä¸åˆ°è¿”å›ž nullï¼ˆä¼šè¯é‡Œå°±ä¸æ¸²æŸ“åªè¯»å—ï¼‰ã€‚ */
   getImportedConversation(input: {
     workspacePath: string;
     contextId: string;
@@ -451,15 +468,15 @@ export const IConversationShareService = createServiceDescriptor<IConversationSh
 );
 
 /**
- * 分享能力不可用时的统一门禁实现。
+ * åˆ†äº«èƒ½åŠ›ä¸å¯ç”¨æ—¶çš„ç»Ÿä¸€é—¨ç¦å®žçŽ°ã€‚
  *
- * 每个不支持分享的宿主（desktop-attached remote、server remote 等）都要拒绝全部
- * 写操作并返回空事件流。手写会让 IConversationShareService 新增方法时漏改某个宿主，
- * 所以由这里集中生成。
+ * æ¯ä¸ªä¸æ”¯æŒåˆ†äº«çš„å®¿ä¸»ï¼ˆdesktop-attached remoteã€server remote ç­‰ï¼‰éƒ½è¦æ‹’ç»å…¨éƒ¨
+ * å†™æ“ä½œå¹¶è¿”å›žç©ºäº‹ä»¶æµã€‚æ‰‹å†™ä¼šè®© IConversationShareService æ–°å¢žæ–¹æ³•æ—¶æ¼æ”¹æŸä¸ªå®¿ä¸»ï¼Œ
+ * æ‰€ä»¥ç”±è¿™é‡Œé›†ä¸­ç”Ÿæˆã€‚
  */
 export function createUnsupportedConversationShareService(options: {
   message: string;
-  /** 可选审计钩子：宿主想记录被拒绝的动作名时传入。 */
+  /** å¯é€‰å®¡è®¡é’©å­ï¼šå®¿ä¸»æƒ³è®°å½•è¢«æ‹’ç»çš„åŠ¨ä½œåæ—¶ä¼ å…¥ã€‚ */
   onRejected?: (action: string) => void;
 }): IConversationShareService {
   const reject = (action: string) => async (): Promise<never> => {
@@ -474,7 +491,7 @@ export function createUnsupportedConversationShareService(options: {
     onDynamicPublishProgress: noEvents,
     importShare: reject("importShare"),
     onDynamicImportProgress: noEvents,
-    // 只读查询：不可用环境下返回 null 而不是抛错，会话里就是不渲染只读块。
+    // åªè¯»æŸ¥è¯¢ï¼šä¸å¯ç”¨çŽ¯å¢ƒä¸‹è¿”å›ž null è€Œä¸æ˜¯æŠ›é”™ï¼Œä¼šè¯é‡Œå°±æ˜¯ä¸æ¸²æŸ“åªè¯»å—ã€‚
     getImportedConversation: async () => null,
     getPreview: reject("getPreview"),
     getContinuation: reject("getContinuation"),

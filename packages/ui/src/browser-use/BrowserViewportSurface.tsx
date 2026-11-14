@@ -109,9 +109,7 @@ export function BrowserViewportSurface({
       tauriControllerRef.current = attachTauriBrowserGuest(node, {
         key: browserKey,
         visible: isComposedRef.current,
-        initialUrl: isResidencyRestore
-          ? BROWSER_VIEW_RESTORE_BOOTSTRAP_URL
-          : DEFAULT_BROWSER_URL,
+        initialUrl: isResidencyRestore ? BROWSER_VIEW_RESTORE_BOOTSTRAP_URL : DEFAULT_BROWSER_URL,
       });
       // DOM overlays cannot paint above the native child webview; hide it while
       // a menu/dialog intersects the pane and restore it afterwards.

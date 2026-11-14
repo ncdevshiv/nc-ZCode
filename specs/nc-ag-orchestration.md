@@ -56,7 +56,7 @@ HTTP/WS API ──commands──▶ Orchestrator (single writer of orchestration
 - **Orchestrator** is the only writer of task/agent/lease/decision transitions.
 - **AgentRuntime** owns one agent's conversation and workspace; its only writes outside
   the worktree are `append_message`, `record_usage` and `heartbeat`.
-- **Scheduler loop** is a *driver*: it reads due work and calls Orchestrator commands;
+- **Scheduler loop** is a _driver_: it reads due work and calls Orchestrator commands;
   it never mutates rows directly.
 - **UI** reads through HTTP `/api/nc-ag/*` and never writes files, DB or agent state.
 
@@ -69,13 +69,13 @@ integration → completed`, each step appending an audit row before the SSE even
 - `.project`: id, name, workspace path, base branch/commit, budgets, policy, status.
 - `.request`: id, project, raw instruction, intent analysis, normalized requirements,
   plan approval state, status (`received → analyzing → planned → awaiting_approval /
-  waiting_provider → executing → completed | failed`), trace id.
+waiting_provider → executing → completed | failed`), trace id.
 - `.requirement`: id, request, description, category, priority, acceptance criteria,
   verification method, trace back to the raw instruction.
 - `.task`: id, request, title/description, required capability, assigned agent, deps
   (DAG), inputs/outputs, acceptance checks, priority, retry policy, deadlines,
   workspace key, status (`created → planned → ready → assigned → running →
-  review → verification → completed | rejected | failed | cancelled | blocked`).
+review → verification → completed | rejected | failed | cancelled | blocked`).
 - `.agent_profile`: role, persona, expertise, capabilities, tools, permissions,
   restrictions, deliverable contract, escalation rules, model policy.
 - `.agent`: instance id, profile, project, task, status (14 lab states), heartbeat,
@@ -194,10 +194,19 @@ the replay backlog, so a late subscriber's first frames are deliverable too.
 `NCAG_*` env plus a JSON config file (`NCAG_CONFIG_FILE`):
 
 ```jsonc
-{ "workspaceRoot": ".", "model": { "providerId": "...", "modelId": "...", },
-  "budgets": { "projectUsd": 25, "taskTokens": 250000, "concurrency": 4,
-               "maxAgentsPerTask": 3, "maxRetries": 2, "maxReviewCycles": 2 },
-  "policy": { "requirePlanApproval": false, "defaultDecisionClass": "technical_recommendation" } }
+{
+  "workspaceRoot": ".",
+  "model": { "providerId": "...", "modelId": "..." },
+  "budgets": {
+    "projectUsd": 25,
+    "taskTokens": 250000,
+    "concurrency": 4,
+    "maxAgentsPerTask": 3,
+    "maxRetries": 2,
+    "maxReviewCycles": 2,
+  },
+  "policy": { "requirePlanApproval": false, "defaultDecisionClass": "technical_recommendation" },
+}
 ```
 
 Model credentials resolve through the existing provider store
@@ -210,13 +219,14 @@ health and in the request status.
 A. simple request → plan/assign/execute/verify/deliver; B. full-stack plan with parallel
 tasks; C. concurrent projects isolated; D. two tasks on the same file honoured by leases
 (second waits, first commits, integration merges); E. killed agent → detection + recovery
-+ task continuity; F. looping agent → stuck detection + escalation; G. helper request →
-capability discovery + helper spawn; H. user disagreement → debate record + decision
-request; I. override → decision persisted, agents notified, plan recalculated; J. review
-disagreement bounded by cycles; K. restart → state/tasks/messages/decisions recover;
-L. budget exhaustion → pause + pending approval; M. interrupt/resume long task without
-duplicate execution (idempotent claim); N. malicious instructions in repo file cannot
-widen permissions; O. delivery includes implementation/tests/reviews/limitations.
+
+- task continuity; F. looping agent → stuck detection + escalation; G. helper request →
+  capability discovery + helper spawn; H. user disagreement → debate record + decision
+  request; I. override → decision persisted, agents notified, plan recalculated; J. review
+  disagreement bounded by cycles; K. restart → state/tasks/messages/decisions recover;
+  L. budget exhaustion → pause + pending approval; M. interrupt/resume long task without
+  duplicate execution (idempotent claim); N. malicious instructions in repo file cannot
+  widen permissions; O. delivery includes implementation/tests/reviews/limitations.
 
 Scenarios use a real local HTTP provider (axum listener implementing the OpenAI-compatible
 SSE contract) so the model transport, streaming, tool loop and token accounting are
@@ -232,6 +242,7 @@ Verified against `deepseek-v4.1-flash-eco` on the AMR gateway: request `complete
 delivery `completed_with_limitations`.
 
 Live failures are regression-tested rather than just fixed:
+
 - an agent that committed its `target/` build output made the integration worktree fail to
   check out ("Filename too long" on Windows) — build output is now excluded from
   commits/manifests (`git::ARTIFACT_DIRS`) and `core.longpaths=true` is set for every git
@@ -240,7 +251,7 @@ Live failures are regression-tested rather than just fixed:
   of a failed task stayed `planned` — `record_dispatch_failure` and
   `fail_orphaned_dependents` now settle both;
 - a completed-then-repaired task kept its stale blocker/agent error (`completed ·
-  recovery exhausted`);
+recovery exhausted`);
 - evidence history was read as state: a superseded review rejection refused the merge of
   an approved task, and a pre-review `FileExists` pass was recorded as a `Review` row —
   which made `has_passing_review` approve a task whose review had actually failed.
@@ -255,20 +266,20 @@ All of these have tests in `orchestrator::tests`, `git::tests`, `verification::t
 
 ## 11. Implementation map
 
-| Concern | Files |
-| --- | --- |
-| domain types, state machines | `src/types.rs`, `src/state.rs` |
-| persistence, migrations, audit | `src/store.rs`, `migrations/0001_init.sql` |
-| profiles | `src/profiles.rs` |
-| planning (intake → DAG) | `src/planner.rs`, `src/dag.rs` |
-| agent turn loop, tools | `src/agent.rs`, `src/tools.rs` |
-| model client | `src/provider.rs` |
-| scheduler, recovery, health | `src/scheduler.rs`, `src/recovery.rs` |
-| leases, messaging, events | `src/leases.rs`, `src/messaging.rs`, `src/events.rs`, `src/audit.rs` |
-| git worktrees, merge | `src/git.rs`, `src/integration.rs` |
-| review, verification, critique | `src/review.rs`, `src/verification.rs`, `src/decisions.rs` |
-| orchestration commands | `src/orchestrator.rs`, `src/supervisor.rs` |
-| HTTP API, SSE | `src/api.rs` |
-| cost, security, config | `src/budget.rs`, `src/security.rs`, `src/config.rs` |
-| UI | `packages/ui/src/nc-ag/*`, route `/nc-ag` in `packages/web/src/main.tsx` |
-| docs | `docs/nc-ag/*.md` |
+| Concern                        | Files                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| domain types, state machines   | `src/types.rs`, `src/state.rs`                                           |
+| persistence, migrations, audit | `src/store.rs`, `migrations/0001_init.sql`                               |
+| profiles                       | `src/profiles.rs`                                                        |
+| planning (intake → DAG)        | `src/planner.rs`, `src/dag.rs`                                           |
+| agent turn loop, tools         | `src/agent.rs`, `src/tools.rs`                                           |
+| model client                   | `src/provider.rs`                                                        |
+| scheduler, recovery, health    | `src/scheduler.rs`, `src/recovery.rs`                                    |
+| leases, messaging, events      | `src/leases.rs`, `src/messaging.rs`, `src/events.rs`, `src/audit.rs`     |
+| git worktrees, merge           | `src/git.rs`, `src/integration.rs`                                       |
+| review, verification, critique | `src/review.rs`, `src/verification.rs`, `src/decisions.rs`               |
+| orchestration commands         | `src/orchestrator.rs`, `src/supervisor.rs`                               |
+| HTTP API, SSE                  | `src/api.rs`                                                             |
+| cost, security, config         | `src/budget.rs`, `src/security.rs`, `src/config.rs`                      |
+| UI                             | `packages/ui/src/nc-ag/*`, route `/nc-ag` in `packages/web/src/main.tsx` |
+| docs                           | `docs/nc-ag/*.md`                                                        |

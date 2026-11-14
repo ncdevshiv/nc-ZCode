@@ -62,6 +62,7 @@ pub fn run() -> i32 {
         )],
         remote: Some(std::sync::Arc::clone(&backend.client.remotes)),
         ncag: None,
+        task_activity: None,
     };
 
     // Serve on an ephemeral port and probe over real HTTP (blocking client:
@@ -102,7 +103,7 @@ pub fn run() -> i32 {
 }
 
 fn http_get_contains(origin: &str, needle: &str) -> bool {
-    // origin is http://127.0.0.1:PORT/ â€” request "/" or "/api/server-info".
+    // origin is http://127.0.0.1:PORT/ Ã¢â‚¬â€ request "/" or "/api/server-info".
     let base = origin.trim_end_matches('/');
     let url = if needle == "workspaces" {
         format!("{base}/api/server-info")

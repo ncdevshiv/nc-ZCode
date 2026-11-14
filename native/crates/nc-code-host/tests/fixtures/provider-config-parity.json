@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "config": {
+    "providerOrder": ["parity-provider"],
+    "providerConfigRules": {
+      "providerRules": [
+        {
+          "providerId": "parity-provider",
+          "providerName": "parity-provider",
+          "enabled": true,
+          "config": {
+            "access": {
+              "type": "api-key",
+              "apiKey": "test-only-key"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://provider.example/v1"
+            },
+            "personalModelIds": ["parity-model"],
+            "modelOrder": ["parity-model"]
+          }
+        }
+      ]
+    },
+    "modelConfigRules": {
+      "providerModelRules": [
+        {
+          "modelId": "parity-model",
+          "config": {
+            "enabled": true
+          },
+          "providerId": "parity-provider"
+        }
+      ],
+      "manualProviderModelRules": []
+    },
+    "defaultModelSelection": {
+      "providerId": "parity-provider",
+      "modelId": "parity-model"
+    }
+  }
+}

@@ -36,14 +36,24 @@ async fn call(
     command: &str,
     params: Value,
 ) -> Result<WireValue, ChannelFailure> {
-    service
-        .call(
+    // PTY 调用在 ConPTY 异常的机器上可能永久阻塞（spawn 卡死、控制台会话不可用）。
+    // 测试自身必须有上限：超时按显式失败处理，而不是把整个 nextest 进程挂到 360s。
+    let result = timeout(
+        EVENT_WAIT,
+        service.call(
             &context(),
             command,
             vec![WireValue::Json(params)],
             CancelToken::new(),
-        )
-        .await
+        ),
+    )
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => Err(ChannelFailure::error(format!(
+            "terminal call '{command}' timed out after {EVENT_WAIT:?}"
+        ))),
+    }
 }
 
 async fn create(service: &Arc<TerminalService>, cols: u32, rows: u32, cwd: Option<&str>) -> Value {

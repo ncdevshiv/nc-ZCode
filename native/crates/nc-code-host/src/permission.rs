@@ -88,6 +88,9 @@ pub struct PermissionServiceConfig {
     pub allowed_tools: BTreeSet<String>,
     pub disallowed_tools: BTreeSet<String>,
     pub auto_approve_high_risk: bool,
+    /// Auto mode may run medium-risk tools without a prompt when the user opted in.
+    /// Low-risk/read-only tools always run; high/critical still ask/deny.
+    pub allow_medium_risk_in_auto_mode: bool,
     /// Preapproved WebFetch URL prefixes/domains handled by caller policy; when
     /// true and tool is WebFetch with a URL, host may still require explicit
     /// allowlisting. Kept explicit (no hidden network trust).
@@ -183,12 +186,7 @@ impl PermissionService {
         }
 
         if context.mode == CollaborationMode::Auto {
-            return self.deny(
-                context,
-                &capability,
-                "mode.auto.unimplemented",
-                "Auto mode is reserved but not implemented yet",
-            );
+            return self.check_auto_mode(context, &capability);
         }
 
         if self.config.disallowed_tools.contains(&context.tool_name) {
@@ -257,6 +255,48 @@ impl PermissionService {
         self.check_build_mode(context, &capability)
     }
 
+    /// Auto mode: low-risk/read-only runs, medium runs only when the user opted in,
+    /// high asks, critical denies. Explicit rules still win before this branch.
+    fn check_auto_mode(
+        &self,
+        context: &PermissionContext,
+        capability: &ResolvedCapability,
+    ) -> PermissionDecisionResult {
+        let low = capability.read_only || capability.risk_level == RiskLevel::Low;
+        if low {
+            return self.allow(
+                context,
+                capability,
+                "mode.auto.lowRisk",
+                "Auto mode allows read-only/low-risk tools",
+            );
+        }
+        if capability.risk_level == RiskLevel::Medium && self.config.allow_medium_risk_in_auto_mode
+        {
+            return self.allow(
+                context,
+                capability,
+                "mode.auto.mediumRiskOptIn",
+                "Auto mode allows medium-risk tools by opt-in",
+            );
+        }
+        if capability.risk_level == RiskLevel::Critical {
+            return self.deny(
+                context,
+                capability,
+                "mode.auto.criticalRisk",
+                "Auto mode never runs critical-risk tools",
+            );
+        }
+        self.ask(
+            context,
+            capability,
+            "mode.auto.approvalRequired",
+            "Auto mode requires approval for this risk level",
+            false,
+        )
+    }
+
     fn check_always_ask(
         &self,
         context: &PermissionContext,
@@ -264,12 +304,7 @@ impl PermissionService {
         project_rules: Option<&PermissionRuleset>,
     ) -> PermissionDecisionResult {
         if context.mode == CollaborationMode::Auto {
-            return self.deny(
-                context,
-                capability,
-                "mode.auto.unimplemented",
-                "Auto mode is reserved but not implemented yet",
-            );
+            return self.check_auto_mode(context, capability);
         }
         if self.config.disallowed_tools.contains(&context.tool_name) {
             return self.deny(
@@ -588,6 +623,12 @@ fn default_risk_level(name: &str, read_only: bool, destructive: bool) -> RiskLev
     RiskLevel::Medium
 }
 
+/// Risk classification for a tool name. Shared by the permission engine and the
+/// `permission.requested` ledger event so both describe the same decision input.
+pub fn risk_level_for_tool(name: &str) -> RiskLevel {
+    default_risk_level(name, is_read_only_tool(name), is_destructive_tool(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -697,11 +738,18 @@ mod tests {
     }
 
     #[test]
-    fn auto_mode_denied_as_unimplemented() {
+    fn auto_mode_allows_read_only_and_asks_for_writes() {
         let service = PermissionService::new();
-        let ctx = PermissionContext::new("Read", json!({})).with_mode(CollaborationMode::Auto);
-        let result = service.check(&ctx, None, None);
-        assert_eq!(result.decision, PermissionBehavior::Deny);
-        assert_eq!(result.rule_id, "mode.auto.unimplemented");
+        let read = PermissionContext::new("Read", json!({"file_path":"a.txt"}))
+            .with_mode(CollaborationMode::Auto);
+        let read_decision = service.check(&read, None, None);
+        assert_eq!(read_decision.decision, PermissionBehavior::Allow);
+        assert_eq!(read_decision.rule_id, "mode.auto.lowRisk");
+
+        let write = PermissionContext::new("Write", json!({"file_path":"a.txt","content":"x"}))
+            .with_mode(CollaborationMode::Auto);
+        let write_decision = service.check(&write, None, None);
+        assert_eq!(write_decision.decision, PermissionBehavior::Ask);
+        assert_eq!(write_decision.rule_id, "mode.auto.approvalRequired");
     }
 }

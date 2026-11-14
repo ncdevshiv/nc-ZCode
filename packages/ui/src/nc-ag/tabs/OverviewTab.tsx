@@ -149,7 +149,9 @@ export function OverviewTab({
               {projectStatus === "active" ? "Pause project" : "Resume project"}
             </button>
             {!canSubmit ? (
-              <span className="text-ui-xs text-foreground-subtle">Create or select a project first.</span>
+              <span className="text-ui-xs text-foreground-subtle">
+                Create or select a project first.
+              </span>
             ) : null}
           </div>
         </div>
@@ -168,7 +170,10 @@ export function OverviewTab({
                 (item) => item.project.id === project.id,
               );
               return (
-                <li key={project.id} className="rounded-md border border-border bg-surface px-2 py-2">
+                <li
+                  key={project.id}
+                  className="rounded-md border border-border bg-surface px-2 py-2"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-ui-sm font-medium">{project.name}</p>
                     <NcagBadge

@@ -3,9 +3,10 @@
 > 非 UI TypeScript → Rust 迁移的**全量能力清单与覆盖矩阵**。
 > 生成方式：机器枚举（脚本逐模块提取 class/function/export + 行数）+
 > 四个分区的只读代码审计（带 `path:line` 证据）。
->日期：2026-09-23；**文档刷新 2026-11-06（§0/§2 表格已按代码重验，结论口径见 §0.1 备注）**。本文件回答两个问题：**我们有没有完整可用的 Rust 移植？**
+> 日期：2026-09-23；**文档刷新 2026-11-06（§0/§2 表格已按代码重验，结论口径见 §0.1 备注）**。本文件回答两个问题：**我们有没有完整可用的 Rust 移植？**
 > **如果有，就替换 TS。**
-><!-- trace:2026-11-06 docs sync — Rust totals glob-counted: 630 .rs files / 417,119 lines (src-only 448 files); 54 nc-code-* crates (native/Cargo.toml:7); host 198 files/83,922 lines; shell 32 files. Tools 43 (32 sync + 11 async, nc-code-host/src/tools/mod.rs:258-369). V4 31/31 (src/rpc.rs:56 empty). channel_router 8 routes (nc-code-server/src/lib.rs:283-286 + remote_api.rs:53-56). Backend real (nc-code-shell/src/backend.rs:66,93). Prior 98 files/30,065 lines, 12 tools, 2 routes are 2026-09-23 snapshot, retained as history. -->
+>
+> <!-- trace:2026-11-06 docs sync — Rust totals glob-counted: 630 .rs files / 417,119 lines (src-only 448 files); 54 nc-code-* crates (native/Cargo.toml:7); host 198 files/83,922 lines; shell 32 files. Tools 43 (32 sync + 11 async, nc-code-host/src/tools/mod.rs:258-369). V4 31/31 (src/rpc.rs:56 empty). channel_router 8 routes (nc-code-server/src/lib.rs:283-286 + remote_api.rs:53-56). Backend real (nc-code-shell/src/backend.rs:66,93). Prior 98 files/30,065 lines, 12 tools, 2 routes are 2026-09-23 snapshot, retained as history. -->
 >
 > ⚠️ **口径与可复现性（2026-10-01 补）**：生成用的枚举脚本**没有入库**，所以下面
 > §0 的 TS 侧数字（487,949 loc / 2,033 文件 / 11,873 导出 / 391 类 / 17,727 方法 /
@@ -23,15 +24,15 @@
 
 **No. The port is far from complete, and no TS modules currently exist that can be legally replaced. (2026-11-06: S6 在进，零合法替换仍成立——四条件未满足。)**
 
-| 口径        | TS（非 UI） |           Rust（2026-11-06 glob） |      比例 |
-| ----------- | ----------: | -------------: | --------: |
-| 代码行      | **487,949** (2026-09-23 快照) | **417,119** | **~85%** raw LOC（不同口径，不可比；code-only 估计 ~55–65%） |
-| 模块 / 文件 |       2,033 | **630** `.rs` | 31.0% 文件 |
-| crate       | — | **54** `nc-code-*` (`native/Cargo.toml:7`) | — |
-| 导出函数    |      11,873 | **43 tools** (32 sync + 11 async, `tools/mod.rs:258-369`) | — |
-| 类          |         391 |              — |         — |
-| 方法        |      17,727 |              — |         — |
-| 类型/接口   |       4,587 |              — |         — |
+| 口径        |                   TS（非 UI） |                                   Rust（2026-11-06 glob） |                                                         比例 |
+| ----------- | ----------------------------: | --------------------------------------------------------: | -----------------------------------------------------------: |
+| 代码行      | **487,949** (2026-09-23 快照) |                                               **417,119** | **~85%** raw LOC（不同口径，不可比；code-only 估计 ~55–65%） |
+| 模块 / 文件 |                         2,033 |                                             **630** `.rs` |                                                   31.0% 文件 |
+| crate       |                             — |                **54** `nc-code-*` (`native/Cargo.toml:7`) |                                                            — |
+| 导出函数    |                        11,873 | **43 tools** (32 sync + 11 async, `tools/mod.rs:258-369`) |                                                            — |
+| 类          |                           391 |                                                         — |                                                            — |
+| 方法        |                        17,727 |                                                         — |                                                            — |
+| 类型/接口   |                         4,587 |                                                         — |                                                            — |
 
 按能力组统计（四个分区审计 + 机器枚举的合并口径）：
 
@@ -99,40 +100,41 @@
 
 `core/src` 21 个能力组，**95,227 loc**，Rust 覆盖情况：
 
-| 能力组             | files |    loc | Rust 状态                                                        |
-| ------------------ | ----: | -----: | ---------------------------------------------------------------- |
+| 能力组             | files |    loc | Rust 状态                                                                                        |
+| ------------------ | ----: | -----: | ------------------------------------------------------------------------------------------------ |
 | `runtime`          |   163 | 37,015 | `turn.rs`+`lib.rs` 共 1,150 loc；✅ **V4 31/31** (`rpc.rs:56` 空)【2026-09-23 快照 6/33 已过时】 |
-| `tool`             |   173 | 32,166 | ✅ **43 工具 (32 sync + 11 async)** vs TS 111 handler【快照 12 已过时】 |
-| `workflow`         |    31 |  5,282 | ✅ DAG 引擎 `nc-code-workflow` + `workflow_service/`；7 读方法派发 `lib.rs:906-955` |
-| `subagent`         |    21 |  3,846 | ❌                                                               |
-| `browser-client`   |     7 |  3,063 | ❌                                                               |
-| `hooks`            |    19 |  2,788 | ❌                                                               |
-| `agent`            |    11 |  2,295 | ❌ 无 agent tree owner                                           |
-| `permission`       |     6 |  1,023 | ⚠️ 只有 bash readonly 分类器；无规则存储、无审批门               |
-| `memory`           |    10 |  1,013 | ⚠️ `memory.rs` 111 loc（MEMORY.md + TS 上限）                    |
-| `context`          |    13 |    932 | ⚠️ `turn_context.rs` 266 loc（仅 skills/memory 路由）            |
-| `mcp`              |     3 |    920 | ⚠️ `mcp.rs`+`mcp_tools.rs` 539 loc；http/OAuth/annotation 未接线 |
-| `runtime-task`     |     5 |    918 | ❌                                                               |
-| `repl`             |     5 |    914 | ❌ 无 JS eval host                                               |
-| `compact`          |     6 |    863 | ⚠️ `compact.rs` 226 loc                                          |
-| `session-context`  |     4 |    523 | ❌                                                               |
-| `plugin-reference` |     4 |    498 | ❌                                                               |
-| `system-reminder`  |     3 |    445 | ❌                                                               |
-| `errors`           |     1 |    382 | ⚠️ 仅 ToolError 码                                               |
-| `telemetry`        |     1 |    255 | ❌                                                               |
-| `embedded-search`  |     2 |     71 | ❌                                                               |
-| `model`            |     1 |     15 | ✅ `zcode-provider` 7,445 loc（executor/stream/retry/transport） |
+| `tool`             |   173 | 32,166 | ✅ **43 工具 (32 sync + 11 async)** vs TS 111 handler【快照 12 已过时】                          |
+| `workflow`         |    31 |  5,282 | ✅ DAG 引擎 `nc-code-workflow` + `workflow_service/`；7 读方法派发 `lib.rs:906-955`              |
+| `subagent`         |    21 |  3,846 | ❌                                                                                               |
+| `browser-client`   |     7 |  3,063 | ❌                                                                                               |
+| `hooks`            |    19 |  2,788 | ❌                                                                                               |
+| `agent`            |    11 |  2,295 | ❌ 无 agent tree owner                                                                           |
+| `permission`       |     6 |  1,023 | ⚠️ 只有 bash readonly 分类器；无规则存储、无审批门                                               |
+| `memory`           |    10 |  1,013 | ⚠️ `memory.rs` 111 loc（MEMORY.md + TS 上限）                                                    |
+| `context`          |    13 |    932 | ⚠️ `turn_context.rs` 266 loc（仅 skills/memory 路由）                                            |
+| `mcp`              |     3 |    920 | ⚠️ `mcp.rs`+`mcp_tools.rs` 539 loc；http/OAuth/annotation 未接线                                 |
+| `runtime-task`     |     5 |    918 | ❌                                                                                               |
+| `repl`             |     5 |    914 | ❌ 无 JS eval host                                                                               |
+| `compact`          |     6 |    863 | ⚠️ `compact.rs` 226 loc                                                                          |
+| `session-context`  |     4 |    523 | ❌                                                                                               |
+| `plugin-reference` |     4 |    498 | ❌                                                                                               |
+| `system-reminder`  |     3 |    445 | ❌                                                                                               |
+| `errors`           |     1 |    382 | ⚠️ 仅 ToolError 码                                                                               |
+| `telemetry`        |     1 |    255 | ❌                                                                                               |
+| `embedded-search`  |     2 |     71 | ❌                                                                                               |
+| `model`            |     1 |     15 | ✅ `zcode-provider` 7,445 loc（executor/stream/retry/transport）                                 |
 
 其他包：`bootstrap/src` 63,568 · `adapters/src` 51,868 · `contracts/src` 21,538 ·
 `dynamic-workflow/src` 20,034 · `cli/src` 10,690 · `tui/src` 8,087。
 
 **Tool face comparison (product face)**: TS ~45 tool names, Rust **43**（32 sync `tools/mod.rs:258-352`
-+ 11 async `:359-369`；Agent/Task 别名不另计）。2026-11-06 后已接：`WebSearch`、`ApplyPatch`、
-`js`（NodeRepl）、`EnterPlanMode`/`ExitPlanMode`、`AskUser`、`SendMessage`、`TaskOutput`/`TaskStop`、
-`Cron*`、`ReadSessionContext`、`submit_result`、`RespondToCoordinator`、`escalate`、`OffPeak*`、
-Workflow 家族 8 个（`CreateWorkflow`/`AmendWorkflow`/`SaveWorkflow`/`EvalWorkflowSnippet`/
-`ResumeWorkflowRun`/`ListWorkflowRuns`/`GetWorkflowRun`/`ResolveWorkflowQuestion`/`ListSavedWorkflows`）。
-长尾仍 OPEN：bash argv 级分类全量表、TS 拓扑并行调度器。
+
+- 11 async `:359-369`；Agent/Task 别名不另计）。2026-11-06 后已接：`WebSearch`、`ApplyPatch`、
+  `js`（NodeRepl）、`EnterPlanMode`/`ExitPlanMode`、`AskUser`、`SendMessage`、`TaskOutput`/`TaskStop`、
+  `Cron*`、`ReadSessionContext`、`submit_result`、`RespondToCoordinator`、`escalate`、`OffPeak*`、
+  Workflow 家族 8 个（`CreateWorkflow`/`AmendWorkflow`/`SaveWorkflow`/`EvalWorkflowSnippet`/
+  `ResumeWorkflowRun`/`ListWorkflowRuns`/`GetWorkflowRun`/`ResolveWorkflowQuestion`/`ListSavedWorkflows`）。
+  长尾仍 OPEN：bash argv 级分类全量表、TS 拓扑并行调度器。
 
 ### 2.2 CLI runtime（tui / node-repl / workflow / telemetry / i18n）
 
@@ -145,11 +147,11 @@ Workflow 家族 8 个（`CreateWorkflow`/`AmendWorkflow`/`SaveWorkflow`/`EvalWor
   HTTP+SSE** 三种传输（2026-11-09 ENTRY 131），外加 `zcode-proc` 进程监管），
   但 JS eval、per-call worker、browser/CUA 注入仍缺。
 - `dynamic-workflow`30 groups +`-runtime` 5 组（20,034+1,299 loc）。
-**Largest subsystem**; of which 11,621 loc 静态分析构建于 **TypeScript compiler API**。
-引擎核心已移植 Rust（`nc-code-workflow` + `nc-code-host/src/workflow_service/`，7 读方法
-派发 `lib.rs:906-955`，枚举面 `service.rs:1076`、孤儿对账 `service.rs:1356`）；
-TS compiler 前端在 compiled-kernel 路径按设计复用（`specs/disabled-features.md §3.3`），
-Node 仍为沙箱运行时。旧「没有 Rust 等价物」已过时。
+  **Largest subsystem**; of which 11,621 loc 静态分析构建于 **TypeScript compiler API**。
+  引擎核心已移植 Rust（`nc-code-workflow` + `nc-code-host/src/workflow_service/`，7 读方法
+  派发 `lib.rs:906-955`，枚举面 `service.rs:1076`、孤儿对账 `service.rs:1356`）；
+  TS compiler 前端在 compiled-kernel 路径按设计复用（`specs/disabled-features.md §3.3`），
+  Node 仍为沙箱运行时。旧「没有 Rust 等价物」已过时。
 - `telemetry`12 groups (3,884 locs) ·`i18n` 5 组（1,144 loc）· 2 个 partial：
   node-repl 进程守卫（邻接 `zcode-proc`）、workflow 结算/并发/事件扇出
   （邻接 `zcode-provider/retry.rs:279-380` + `zcode-core/protocol.rs:66-68`）。
@@ -161,18 +163,19 @@ Node 仍为沙箱运行时。旧「没有 Rust 等价物」已过时。
 
 协议面已接线（2026-11-06）：
 
-| 面                            |  TS |                                   Rust（2026-11-06） |
-| ----------------------------- | --: | --------------------------------------: |
-| v4 方法                       |  31 | **31/31**（`V4_METHODS_UNIMPLEMENTED=&[]`, `rpc.rs:56`） |
-| v4 通知                       |   4 | **4**（frame/telemetry/local-ttft/cua 常量） |
-| v4 命令类型                   |  30+ | 命令分发在 `commands/mod.rs`（workflow 4 条经 `workflow_commands.rs` `run_*`） |
-| legacy `zcodeProtocolMethods` |  74 | 废弃同构：channel 层用 `nc-code-channels` registry（见下） |
+| 面                            |  TS |                                                             Rust（2026-11-06） |
+| ----------------------------- | --: | -----------------------------------------------------------------------------: |
+| v4 方法                       |  31 |                       **31/31**（`V4_METHODS_UNIMPLEMENTED=&[]`, `rpc.rs:56`） |
+| v4 通知                       |   4 |                                   **4**（frame/telemetry/local-ttft/cua 常量） |
+| v4 命令类型                   | 30+ | 命令分发在 `commands/mod.rs`（workflow 4 条经 `workflow_commands.rs` `run_*`） |
+| legacy `zcodeProtocolMethods` |  74 |                     废弃同构：channel 层用 `nc-code-channels` registry（见下） |
 
 TS services 实际发出 26 个 v4 + 51 个 legacy 方法；v4 31/31 已对齐 TS `V4_METHODS`。
 5 个 RUST-PORTED 即上表 5 个 1:1 候选（全部因条件 3/4 不可移动）。
-Server：Rust `nc-code-server` **8 live routes**（4 base `lib.rs:283-286` + 4
+Server：Rust `nc-code-server` **10 live routes**（6 base：`/healthz`、`/api/version`、
+`/api/server-info`、`/ws`、`/api/rpc-host-capability`、`/ws/host`；+ 4
 `/api/remote/*` `remote_api.rs:53-56`，`channel_router` `lib.rs:274-293`；
-`/ws` live `lib.rs:286`），经 `nc-code-app` 真 registry + `nc-code-shell/src/backend.rs:66,93`
+`/ws` 与 `/ws/host` 均 live），经 `nc-code-app` 真 registry + `nc-code-shell/src/backend.rs:66,93`
 真实 serve；非 181 loc stub。`conversation-share` 等 service 域已在 `nc-code-services-*` 35 个 crate 中。
 
 ### 2.4 desktop main（Electron）
@@ -208,15 +211,15 @@ print_pdf/chrome_import/browser_view/computer 等）。
 
 ## 3. Access control actual test (this round of review)
 
-| 门禁                                | 结果                                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `cargo test --workspace`            | ✅ 321 tests（快照 2026-09-23；2026-11-06 docs sync 未重跑，用 glob 计数代替） |
-| `cargo clippy -- -D warnings`       | ✅ 0                                                                                                               |
-| `cargo fmt --check`                 | ✅ 0                                                                                                               |
-| `bun run typecheck` / `fmt:check`      | ✅                                                                                                                 |
-| `bun run architecture:check --changed` | ✅ 0 violations                                                                                                    |
-| `bun run knip`| ⚠️ Report unused files/exports (**existing baseline**,`node-repl-host`Wait for no entry; include`swift-bridge` 零 importer）——非本轮引入 |
-| `bun run lint`                         | ✅ 70 warnings / 0 errors（基线）                                                                                  |
+| 门禁                                   | 结果                                                                                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo test --workspace`               | ✅ 321 tests（快照 2026-09-23；2026-11-06 docs sync 未重跑，用 glob 计数代替）                                                           |
+| `cargo clippy -- -D warnings`          | ✅ 0                                                                                                                                     |
+| `cargo fmt --check`                    | ✅ 0                                                                                                                                     |
+| `bun run typecheck` / `fmt:check`      | ✅                                                                                                                                       |
+| `bun run architecture:check --changed` | ✅ 0 violations                                                                                                                          |
+| `bun run knip`                         | ⚠️ Report unused files/exports (**existing baseline**,`node-repl-host`Wait for no entry; include`swift-bridge` 零 importer）——非本轮引入 |
+| `bun run lint`                         | ✅ 70 warnings / 0 errors（基线）                                                                                                        |
 
 `ZCODE_NATIVE_HOST`Default **OFF**(`zcodeAgentProcessManager.ts:357,368`）——
 host 本身尚未承载生产流量。`ZCODE_NATIVE_SIDECARS` 默认开
@@ -236,7 +239,7 @@ host 本身尚未承载生产流量。`ZCODE_NATIVE_SIDECARS` 默认开
    的真切换点。当前所有 island 都是**双路 facade**，结构上永远满足不了条件 4。
 4. **workflow 引擎**（20,034 loc，其中 11,621 依赖 TS compiler API）——
    引擎核心已移植 Rust（`nc-code-workflow`）；静态分析部分走 compiled-kernel
-   + Node 沙箱（设计保留 `disabled-features.md §3.3`）。
+   - Node 沙箱（设计保留 `disabled-features.md §3.3`）。
 5. **Electron → Rust shell**（47,468 loc）—— BrowserView 决策未定，是产品决策。
 
 ---

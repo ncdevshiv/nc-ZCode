@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
+use futures::StreamExt;
 use http_body_util::BodyExt;
 use nc_code_channels::ChannelRegistry;
 use nc_code_server::{build_channel_router, ServerOptions};
@@ -100,17 +101,17 @@ async fn connect_validation_fails_closed() {
         "ssh without remotePort must say so, got {body}"
     );
 
-    // wsl kind: bind-based, not an HTTP connect target
+    // docker kind: container is required; this fails before any spawn.
     let (status, body) = post(
         router.clone(),
         "/api/remote/connect",
-        json!({ "target": { "kind": "wsl", "distro": "Ubuntu" }, "workspacePath": "/ws" }),
+        json!({ "target": { "kind": "docker" }, "workspacePath": "/ws" }),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(
-        body["error"].as_str().unwrap_or("").contains("wsl"),
-        "wsl kind must be explicit, got {body}"
+        body["error"].as_str().unwrap_or("").contains("container"),
+        "docker without container must say so, got {body}"
     );
 
     // missing workspacePath
@@ -304,5 +305,55 @@ async fn bind_unknown_session_is_404() {
     assert!(
         body["error"].as_str().unwrap_or("").contains("not found"),
         "unknown bind must name it, got {body}"
+    );
+}
+#[tokio::test]
+async fn remote_events_streams_registry_lifecycle_as_sse() {
+    let (router, remotes) = router_with_remote();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/remote/events")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .starts_with("text/event-stream"),
+        "lifecycle events must be an SSE stream"
+    );
+    let mut stream = response.into_body().into_data_stream();
+    // The handler subscribes while building the response head, so this event is
+    // buffered for the live receiver (no polling race).
+    remotes.report_log(
+        Some("req-sse-1"),
+        Some("remote-session-sse"),
+        "info",
+        "connecting remote source",
+    );
+    let chunk = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+        .await
+        .expect("the first SSE frame must arrive")
+        .expect("the SSE stream must stay open")
+        .expect("the SSE body must not error");
+    let text = String::from_utf8_lossy(&chunk);
+    assert!(text.contains("event: connection-log"), "{text}");
+    assert!(text.contains("\"kind\":\"connection-log\""), "{text}");
+    assert!(
+        text.contains("\"sessionId\":\"remote-session-sse\""),
+        "{text}"
+    );
+    assert!(text.contains("\"requestId\":\"req-sse-1\""), "{text}");
+    assert!(
+        text.contains("\"source\":\"window-host-controller\""),
+        "{text}"
     );
 }

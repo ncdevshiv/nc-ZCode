@@ -31,6 +31,7 @@
 ## Expanded feature breakdown
 
 ### F1: Queue admission race (CAP-QUEUE)
+
 - Original: TS command inbox busy detection
 - Rust: host_queue.rs should_queue_input, turn.rs phase transition
 - Status: BROKEN
@@ -42,6 +43,7 @@
 - Complexity: Medium
 
 ### F2: Rust code formatting (P4)
+
 - Status: BROKEN (gate)
 - Missing: formatted source
 - Risk: Low
@@ -50,6 +52,7 @@
 - Complexity: Small
 
 ### F3: Tool parity parser (P4)
+
 - Status: BROKEN (gate)
 - Missing: parser handling comma-joined entries
 - Risk: Low
@@ -58,6 +61,7 @@
 - Complexity: Small
 
 ### F4: Architecture policy YAML (P4)
+
 - Status: BROKEN (gate)
 - Missing: valid YAML syntax
 - Risk: Low
@@ -66,6 +70,7 @@
 - Complexity: Small
 
 ### F5: Service semantic parity (CAP-SERVICE-CHANNELS)
+
 - Status: IMPLEMENTED_UNVERIFIED
 - Missing: per-method semantic verification
 - Dependencies: all service crates
@@ -75,6 +80,7 @@
 - Complexity: Large
 
 ### F6: Provider behavior (CAP-PROVIDER)
+
 - Status: IMPLEMENTED_UNVERIFIED
 - Missing: full parity verification
 - Risk: Medium
@@ -83,6 +89,7 @@
 - Complexity: Medium
 
 ### F7: Built-in tools (CAP-TOOLS)
+
 - Status: PARTIAL
 - Missing: off-peak, workflow gating, schema/output/error parity
 - Risk: Medium
@@ -91,6 +98,7 @@
 - Complexity: Large
 
 ### F8: Workflow engine (CAP-WORKFLOW)
+
 - Status: PARTIAL
 - Missing: TS compiler front-end removal, production gating
 - Risk: Medium
@@ -99,6 +107,7 @@
 - Complexity: Large
 
 ### F9: Subagents (CAP-SUBAGENT)
+
 - Status: PARTIAL
 - Missing: background/profiles/permission handling
 - Risk: Medium
@@ -107,6 +116,7 @@
 - Complexity: Medium
 
 ### F10: Production desktop integration (CAP-DESKTOP)
+
 - Status: MISSING
 - Missing: startup wiring, IPC, DB/session ownership, event routing, workers, shutdown/recovery
 - Risk: High
@@ -115,6 +125,7 @@
 - Complexity: Large
 
 ### F11: Disabled features resolution
+
 - Status: DISABLED
 - Missing: explicit approval for unfinished vs. approved exclusions
 - Risk: Medium
@@ -122,6 +133,7 @@
 - Complexity: Unknown
 
 ## Architectural blockers before production integration
+
 1. Desktop host process is TS (desktopHostProcess.ts).
 2. Database and session ownership in TS.
 3. Event routing in TS.
@@ -130,6 +142,7 @@
 6. No Rust startup wiring in desktop.
 
 ## First implementation batch (P0 only, not production cutover) — execution status
+
 1. F1 queue admission race: code change applied in lib.rs (mark_running at admission). Validation blocked by pre-existing syntax corruption in working tree.
 2. F2 cargo fmt: blocked by syntax errors in ignore.rs and other files.
 3. F3 tool-parity parser: not completed.
@@ -138,6 +151,7 @@
 Do not begin production desktop cutover until F1, F5, F7, and persistence verification are complete.
 
 ## Progress metrics (separate)
+
 - Original capabilities inventoried: 13 groups (subsystem-level)
 - Rust capabilities implemented: 13 groups (varying status)
 - Behavioral parity verified: 2 features

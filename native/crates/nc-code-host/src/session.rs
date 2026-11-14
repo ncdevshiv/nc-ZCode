@@ -1,11 +1,11 @@
-//! Session：一个会话的权威投影态 + 串行 admission + 订阅者帧管线。
+//! Sessionï¼šä¸€ä¸ªä¼šè¯çš„æƒå¨æŠ•å½±æ€ + ä¸²è¡Œ admission + è®¢é˜…è€…å¸§ç®¡çº¿ã€‚
 //!
-//! 所有权（specs/rust-native-crates.md S3 与本 increment 的验收）：session 是行、
-//! revision、logEpoch、phase 与命令 inbox 的唯一所有者；turn 只通过本模块的
-//! 方法变更状态并发射帧；stdio 连接只携带订阅者身份，不持有会话事实。
+//! æ‰€æœ‰æƒï¼ˆspecs/rust-native-crates.md S3 ä¸Žæœ¬ increment çš„éªŒæ”¶ï¼‰ï¼šsession æ˜¯è¡Œã€
+//! revisionã€logEpochã€phase ä¸Žå‘½ä»¤ inbox çš„å”¯ä¸€æ‰€æœ‰è€…ï¼›turn åªé€šè¿‡æœ¬æ¨¡å—çš„
+//! æ–¹æ³•å˜æ›´çŠ¶æ€å¹¶å‘å°„å¸§ï¼›stdio è¿žæŽ¥åªæºå¸¦è®¢é˜…è€…èº«ä»½ï¼Œä¸æŒæœ‰ä¼šè¯äº‹å®žã€‚
 //!
-//! 事件顺序保证：所有投影变更先追加进 session 行集合并落盘，再进入各订阅者的
-//! flush 管线；同一订阅者内帧序严格递增；回放缓冲与在线帧走同一条编码路径。
+//! äº‹ä»¶é¡ºåºä¿è¯ï¼šæ‰€æœ‰æŠ•å½±å˜æ›´å…ˆè¿½åŠ è¿› session è¡Œé›†åˆå¹¶è½ç›˜ï¼Œå†è¿›å…¥å„è®¢é˜…è€…çš„
+//! flush ç®¡çº¿ï¼›åŒä¸€è®¢é˜…è€…å†…å¸§åºä¸¥æ ¼é€’å¢žï¼›å›žæ”¾ç¼“å†²ä¸Žåœ¨çº¿å¸§èµ°åŒä¸€æ¡ç¼–ç è·¯å¾„ã€‚
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -28,11 +28,11 @@ use crate::store::{now_ms, TranscriptStore};
 use crate::workspace_hooks::{ReviewTarget, WorkspaceHookAdmission};
 use nc_code_provider::request::{Message, MessageRole};
 
-/// 订阅者缓冲区上限：镜像 `PROTOCOL_V4_LIMITS.subscriberBufferMaxOps/Bytes`。
+/// è®¢é˜…è€…ç¼“å†²åŒºä¸Šé™ï¼šé•œåƒ `PROTOCOL_V4_LIMITS.subscriberBufferMaxOps/Bytes`ã€‚
 const SUBSCRIBER_BUFFER_MAX_OPS: usize = 500;
 const SUBSCRIBER_BUFFER_MAX_BYTES: usize = 1024 * 1024;
 
-/// inbox 回调面：session 的 revision/epoch/transcript 回源。
+/// inbox å›žè°ƒé¢ï¼šsession çš„ revision/epoch/transcript å›žæºã€‚
 pub struct SessionHost {
     pub session_id: String,
     pub revision: AtomicI64,
@@ -49,8 +49,8 @@ impl CommandInboxHost for SessionHost {
         Some(self.log_epoch.clone())
     }
 
-    /// transcript 回源：transcript → timeline → child → discarded 优先级中的第一级。
-    /// 终态 ack 在 session 落盘（幂等重提的权威事实）。
+    /// transcript å›žæºï¼štranscript â†’ timeline â†’ child â†’ discarded ä¼˜å…ˆçº§ä¸çš„ç¬¬ä¸€çº§ã€‚
+    /// ç»ˆæ€ ack åœ¨ session è½ç›˜ï¼ˆå¹‚ç‰é‡æçš„æƒå¨äº‹å®žï¼‰ã€‚
     fn lookup_transcript_command(&self, key: &CommandKey) -> Option<CommandAck> {
         let guard = self.transcript_acks.lock().ok()?;
         let raw = guard.get(&key.command_id)?;
@@ -62,17 +62,31 @@ impl CommandInboxHost for SessionHost {
     }
 }
 
-/// 一个 turn 的 header 事实（终态 upsert 必须原样复用的字段）。
+/// ä¸€ä¸ª turn çš„ header äº‹å®žï¼ˆç»ˆæ€ upsert å¿…é¡»åŽŸæ ·å¤ç”¨çš„å—æ®µï¼‰ã€‚
 ///
-/// WHY 不复用行集里那行、也不用 now()：终态 upsert 若把 `startedAt` 写成结束时间，
-/// `turnHeader` 的"这轮何时开始"与随之推算的工时一起失真；而 append_row 落盘失败时
-/// 行根本不在内存里，只有这份记账能让终态帧回到正确的 rowId 上。
+/// WHY ä¸å¤ç”¨è¡Œé›†é‡Œé‚£è¡Œã€ä¹Ÿä¸ç”¨ now()ï¼šç»ˆæ€ upsert è‹¥æŠŠ `startedAt` å†™æˆç»“æŸæ—¶é—´ï¼Œ
+/// `turnHeader` çš„"è¿™è½®ä½•æ—¶å¼€å§‹"ä¸Žéšä¹‹æŽ¨ç®—çš„å·¥æ—¶ä¸€èµ·å¤±çœŸï¼›è€Œ append_row è½ç›˜å¤±è´¥æ—¶
+/// è¡Œæ ¹æœ¬ä¸åœ¨å†…å˜é‡Œï¼Œåªæœ‰è¿™ä»½è®°è´¦èƒ½è®©ç»ˆæ€å¸§å›žåˆ°æ£ç¡®çš„ rowId ä¸Šã€‚
 #[derive(Debug, Clone)]
 struct TurnHeaderFact {
     row_id: u64,
     started_at: i64,
     origin: String,
     history_round_count: usize,
+    /// The prompt this turn was started with (`turn.started.input`).
+    input: String,
+}
+
+/// In-memory batch for the next `part.delta` event. Never a source of truth:
+/// the flushed event carries the full concatenated text.
+#[derive(Debug, Clone)]
+struct PendingDelta {
+    turn_id: String,
+    message_id: String,
+    part_id: String,
+    field: String,
+    text: String,
+    started_at: i64,
 }
 
 struct Subscriber {
@@ -100,37 +114,37 @@ pub struct Session {
     title: Mutex<(String, String)>,
     pub rows: Mutex<Vec<Value>>,
     next_row_id: AtomicU64,
-    /// 投影记账：每个 op 递增；帧的 (fromSeq, toSeq] 区间以它为准。
+    /// æŠ•å½±è®°è´¦ï¼šæ¯ä¸ª op é€’å¢žï¼›å¸§çš„ (fromSeq, toSeq] åŒºé—´ä»¥å®ƒä¸ºå‡†ã€‚
     op_seq: AtomicU64,
     logical_frame_ordinal: AtomicU64,
     pub phase: Mutex<String>,
     pub last_error: Mutex<Option<Value>>,
-    /// turn 取消探针：工具层与 provider executor 共用同一个开关。
+    /// turn å–æ¶ˆæŽ¢é’ˆï¼šå·¥å…·å±‚ä¸Ž provider executor å…±ç”¨åŒä¸€ä¸ªå¼€å…³ã€‚
     pub cancel: Arc<AtomicBool>,
-    /// 当前前台执行的 sourceCommandId（stop 的 expectedForegroundExecutionId 护栏）。
+    /// å½“å‰å‰å°æ‰§è¡Œçš„ sourceCommandIdï¼ˆstop çš„ expectedForegroundExecutionId æŠ¤æ ï¼‰ã€‚
     active_command: Mutex<Option<String>>,
-    /// 帧的唯一有序出口（host outbox）。turn 期间 eager 投递，保证帧序 = 投影序：
-    /// 否则「inline flush 的帧被延后到 turn 结束才发」会排在 ticker 后续帧之后
-    /// （upserted 先于 appended 到达 → 行状态错乱）。
+    /// å¸§çš„å”¯ä¸€æœ‰åºå‡ºå£ï¼ˆhost outboxï¼‰ã€‚turn æœŸé—´ eager æŠ•é€’ï¼Œä¿è¯å¸§åº = æŠ•å½±åºï¼š
+    /// å¦åˆ™ã€Œinline flush çš„å¸§è¢«å»¶åŽåˆ° turn ç»“æŸæ‰å‘ã€ä¼šæŽ’åœ¨ ticker åŽç»å¸§ä¹‹åŽ
+    /// ï¼ˆupserted å…ˆäºŽ appended åˆ°è¾¾ â†’ è¡ŒçŠ¶æ€é”™ä¹±ï¼‰ã€‚
     frame_sink: Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
     eager_frames: AtomicBool,
-    /// 产品输入队列（busy 时排队；单一所有者见 `queue` 模块）。
+    /// äº§å“è¾“å…¥é˜Ÿåˆ—ï¼ˆbusy æ—¶æŽ’é˜Ÿï¼›å•ä¸€æ‰€æœ‰è€…è§ `queue` æ¨¡å—ï¼‰ã€‚
     input_queue: Mutex<crate::queue::InputQueue>,
     queue_pause_reason: Mutex<Option<String>>,
-    /// 反向请求登记表（permission/userInput；单一所有者见 `interaction` 模块）。
+    /// åå‘è¯·æ±‚ç™»è®°è¡¨ï¼ˆpermission/userInputï¼›å•ä¸€æ‰€æœ‰è€…è§ `interaction` æ¨¡å—ï¼‰ã€‚
     interactions: Mutex<crate::interaction::InteractionRegistry>,
-    /// 用户在 permission 交互里选择 `fullAccess` 后授予的会话级授权。
+    /// ç”¨æˆ·åœ¨ permission äº¤äº’é‡Œé€‰æ‹© `fullAccess` åŽæŽˆäºˆçš„ä¼šè¯çº§æŽˆæƒã€‚
     full_access_granted: AtomicBool,
-    /// 等待 permission 应答的 oneshot（interactionId → sender）。
+    /// ç‰å¾… permission åº”ç”çš„ oneshotï¼ˆinteractionId â†’ senderï¼‰ã€‚
     interaction_waiters: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Value>>>,
-    /// 正在收尾的 turn 的 header 事实（source_command_id → fact）。append_row 落盘失败时
-    /// 行不会进入 `rows` 内存，但投影仍需按原 rowId upsert 终态，因此单独记账，
-    /// 避免 `project_turn_finished` 退化成 rowId=0 的孤儿 upsert。
+    /// æ£åœ¨æ”¶å°¾çš„ turn çš„ header äº‹å®žï¼ˆsource_command_id â†’ factï¼‰ã€‚append_row è½ç›˜å¤±è´¥æ—¶
+    /// è¡Œä¸ä¼šè¿›å…¥ `rows` å†…å˜ï¼Œä½†æŠ•å½±ä»éœ€æŒ‰åŽŸ rowId upsert ç»ˆæ€ï¼Œå› æ¤å•ç‹¬è®°è´¦ï¼Œ
+    /// é¿å… `project_turn_finished` é€€åŒ–æˆ rowId=0 çš„å¤å„¿ upsertã€‚
     turn_header_facts: Mutex<HashMap<String, TurnHeaderFact>>,
-    /// 每轮起始时模型历史的条数（turnId → count），按落轮顺序排列。
-    /// 分支截断（editUserQuery / retryTurn）用它把历史切回目标轮的起点。
+    /// æ¯è½®èµ·å§‹æ—¶æ¨¡åž‹åŽ†å²çš„æ¡æ•°ï¼ˆturnId â†’ countï¼‰ï¼ŒæŒ‰è½è½®é¡ºåºæŽ’åˆ—ã€‚
+    /// åˆ†æ”¯æˆªæ–ï¼ˆeditUserQuery / retryTurnï¼‰ç”¨å®ƒæŠŠåŽ†å²åˆ‡å›žç›®æ ‡è½®çš„èµ·ç‚¹ã€‚
     turn_history_starts: Mutex<Vec<(String, usize)>>,
-    /// 会话级队列自动 drain 授权位（AtomicBool，与方法名区分）。
+    /// ä¼šè¯çº§é˜Ÿåˆ—è‡ªåŠ¨ drain æŽˆæƒä½ï¼ˆAtomicBoolï¼Œä¸Žæ–¹æ³•ååŒºåˆ†ï¼‰ã€‚
     queue_auto_drain_bit: AtomicBool,
     /// Headless CLI: frames have an internal subscriber, but no human can answer an
     /// interaction; permission/plan gates must fail closed instead of waiting.
@@ -144,42 +158,42 @@ pub struct Session {
     plan_previous_mode: Mutex<String>,
     /// Tool-driven plan transition `{toolCallId, enabled}`; `None` = no transition.
     plan_transition: Mutex<Option<Value>>,
-    /// 会话目标（TS `SessionGoal` / target）。唯一所有者；持久化落在
-    /// `meta.json` 的 `goal` 键（`HostServer::persist_meta`），重启后随 meta 恢复。
+    /// ä¼šè¯ç›®æ ‡ï¼ˆTS `SessionGoal` / targetï¼‰ã€‚å”¯ä¸€æ‰€æœ‰è€…ï¼›æŒä¹…åŒ–è½åœ¨
+    /// `meta.json` çš„ `goal` é”®ï¼ˆ`HostServer::persist_meta`ï¼‰ï¼Œé‡å¯åŽéš meta æ¢å¤ã€‚
     goal: Mutex<Option<GoalRecord>>,
     subscribers: Mutex<Vec<Subscriber>>,
     /// Bounded replay log for `v4/conversation/subscribe` base.seq resume.
     resume_log: Mutex<std::collections::VecDeque<(u64, Vec<Value>)>>,
-    /// revision / logEpoch / transcript 回源的唯一所有者是 inbox 的 host
-    /// （`CommandInboxHost`）；本结构不持有第二份 revision/epoch。
+    /// revision / logEpoch / transcript å›žæºçš„å”¯ä¸€æ‰€æœ‰è€…æ˜¯ inbox çš„ host
+    /// ï¼ˆ`CommandInboxHost`ï¼‰ï¼›æœ¬ç»“æž„ä¸æŒæœ‰ç¬¬äºŒä»½ revision/epochã€‚
     pub inbox: SharedCommandInbox<SessionHost>,
-    /// read-before-edit 状态：会话级（跨 turn 保持），工具层读写它。
+    /// read-before-edit çŠ¶æ€ï¼šä¼šè¯çº§ï¼ˆè·¨ turn ä¿æŒï¼‰ï¼Œå·¥å…·å±‚è¯»å†™å®ƒã€‚
     pub read_state: Arc<Mutex<HashSet<PathBuf>>>,
-    /// 会话级 todo 列表（工具与 runtime 共用同一实例；随 meta 持久化后可恢复）。
+    /// ä¼šè¯çº§ todo åˆ—è¡¨ï¼ˆå·¥å…·ä¸Ž runtime å…±ç”¨åŒä¸€å®žä¾‹ï¼›éš meta æŒä¹…åŒ–åŽå¯æ¢å¤ï¼‰ã€‚
     pub todos: crate::tools::todo::TodoStore,
-    /// workspace hook 准入状态（快照/台账/策略/评审 flow 的唯一所有者）。
+    /// workspace hook å‡†å…¥çŠ¶æ€ï¼ˆå¿«ç…§/å°è´¦/ç–ç•¥/è¯„å®¡ flow çš„å”¯ä¸€æ‰€æœ‰è€…ï¼‰ã€‚
     hooks: Arc<WorkspaceHookAdmission>,
-    /// 当前评审交互的不可变 payload（pending 时存在；作为 `pendingInteractions`
-    /// 的一条投影给客户端）。`None` = 没有在途评审。
+    /// å½“å‰è¯„å®¡äº¤äº’çš„ä¸å¯å˜ payloadï¼ˆpending æ—¶å˜åœ¨ï¼›ä½œä¸º `pendingInteractions`
+    /// çš„ä¸€æ¡æŠ•å½±ç»™å®¢æˆ·ç«¯ï¼‰ã€‚`None` = æ²¡æœ‰åœ¨é€”è¯„å®¡ã€‚
     hook_review_payload: Mutex<Option<Value>>,
-    /// 下一次评审 flow 的 generation（同 flow 重开必须前进）。
+    /// ä¸‹ä¸€æ¬¡è¯„å®¡ flow çš„ generationï¼ˆåŒ flow é‡å¼€å¿…é¡»å‰è¿›ï¼‰ã€‚
     hook_review_generation: AtomicU32,
-    /// 模型请求/失败计数（`v4/conversation/usage` 的事实源；重试轮按一次请求计）。
+    /// æ¨¡åž‹è¯·æ±‚/å¤±è´¥è®¡æ•°ï¼ˆ`v4/conversation/usage` çš„äº‹å®žæºï¼›é‡è¯•è½®æŒ‰ä¸€æ¬¡è¯·æ±‚è®¡ï¼‰ã€‚
     model_request_count: AtomicU64,
     model_error_count: AtomicU64,
-    /// 本轮（自 `begin_turn_usage` 起）的模型请求/失败计数。`v4/usage/stats` 的
-    /// 按轮事实需要**本轮增量**，会话累计值跨轮不可用；两者在同一个记录点自增，
-    /// 唯一所有者仍是本会话。
+    /// æœ¬è½®ï¼ˆè‡ª `begin_turn_usage` èµ·ï¼‰çš„æ¨¡åž‹è¯·æ±‚/å¤±è´¥è®¡æ•°ã€‚`v4/usage/stats` çš„
+    /// æŒ‰è½®äº‹å®žéœ€è¦**æœ¬è½®å¢žé‡**ï¼Œä¼šè¯ç´¯è®¡å€¼è·¨è½®ä¸å¯ç”¨ï¼›ä¸¤è€…åœ¨åŒä¸€ä¸ªè®°å½•ç‚¹è‡ªå¢žï¼Œ
+    /// å”¯ä¸€æ‰€æœ‰è€…ä»æ˜¯æœ¬ä¼šè¯ã€‚
     turn_model_request_count: AtomicU64,
     turn_model_error_count: AtomicU64,
-    /// SessionStart hook 的 additionalContext（只注入本会话第一条用户消息）。
+    /// SessionStart hook çš„ additionalContextï¼ˆåªæ³¨å…¥æœ¬ä¼šè¯ç¬¬ä¸€æ¡ç”¨æˆ·æ¶ˆæ¯ï¼‰ã€‚
     hook_session_context: Mutex<Option<String>>,
     /// Background bash/agent work owned by this session (TaskOutput/TaskStop).
     pub background: Arc<crate::background::BackgroundRegistry>,
-    /// 已完成、等待宿主投递的后台任务通知（TS 的 notification 队列）。
-    /// 由 `BackgroundNotifier` 追加，turn 空闲时按 FIFO 消费成 `backgroundResult` 轮。
+    /// å·²å®Œæˆã€ç‰å¾…å®¿ä¸»æŠ•é€’çš„åŽå°ä»»åŠ¡é€šçŸ¥ï¼ˆTS çš„ notification é˜Ÿåˆ—ï¼‰ã€‚
+    /// ç”± `BackgroundNotifier` è¿½åŠ ï¼Œturn ç©ºé—²æ—¶æŒ‰ FIFO æ¶ˆè´¹æˆ `backgroundResult` è½®ã€‚
     pending_background_results: Mutex<Vec<crate::background::BackgroundWork>>,
-    /// 同一时刻只允许一个通知 drain 循环（避免 notify 与 turn 收尾各起一个）。
+    /// åŒä¸€æ—¶åˆ»åªå…è®¸ä¸€ä¸ªé€šçŸ¥ drain å¾ªçŽ¯ï¼ˆé¿å… notify ä¸Ž turn æ”¶å°¾å„èµ·ä¸€ä¸ªï¼‰ã€‚
     background_drain_active: AtomicBool,
     /// Per-session provider attempt ledger (readSessionDebug).
     pub debug_ledger: Mutex<crate::session_debug::SessionDebugLedger>,
@@ -187,16 +201,27 @@ pub struct Session {
     workflow_runs: Mutex<Option<Value>>,
     /// True while a compaction is in flight (compactSession returns `already_running`).
     compacting: AtomicBool,
-    /// 文件变更台账（`applyFileRewind` 的事实来源；工具回合写入，rewind 读取）。
+    /// æ–‡ä»¶å˜æ›´å°è´¦ï¼ˆ`applyFileRewind` çš„äº‹å®žæ¥æºï¼›å·¥å…·å›žåˆå†™å…¥ï¼Œrewind è¯»å–ï¼‰ã€‚
     file_ledger: Arc<crate::file_ledger::FileLedger>,
-    /// 模型消息历史的**唯一所有者**（specs/rust-native-crates.md S3 session
-    /// memory 规则 1）。turn 只经 append_history 追加，不持有第二份副本。
+    /// æ¨¡åž‹æ¶ˆæ¯åŽ†å²çš„**å”¯ä¸€æ‰€æœ‰è€…**ï¼ˆspecs/rust-native-crates.md S3 session
+    /// memory è§„åˆ™ 1ï¼‰ã€‚turn åªç» append_history è¿½åŠ ï¼Œä¸æŒæœ‰ç¬¬äºŒä»½å‰¯æœ¬ã€‚
     history: Mutex<Vec<Message>>,
     store: TranscriptStore,
     usage: Mutex<Value>,
+    /// Append-only protocol event ledger (the Rust `SessionEventStorePort`).
+    /// `seq` is the protocol seq: 1-based, monotonic, stable across restarts.
+    event_log: Mutex<Vec<Value>>,
+    /// Batched text deltas waiting for the next ledger append.
+    pending_delta: Mutex<Option<PendingDelta>>,
+    /// Cumulative usage snapshot at `begin_turn_usage`, so `turn.completed` can
+    /// report this turn's tokens instead of the session total.
+    turn_usage_start: Mutex<Value>,
+    /// rowId â†’ message/part identity, so `row.removed` can emit `message.removed`
+    /// for the real message instead of a synthetic id.
+    event_entities: Mutex<HashMap<u64, String>>,
 }
 
-/// 构造参数集中到一个结构（调用点两个：create/resume）。
+/// æž„é€ å‚æ•°é›†ä¸åˆ°ä¸€ä¸ªç»“æž„ï¼ˆè°ƒç”¨ç‚¹ä¸¤ä¸ªï¼šcreate/resumeï¼‰ã€‚
 pub struct SessionInit {
     pub id: String,
     pub workspace_root: PathBuf,
@@ -216,21 +241,21 @@ pub struct SessionInit {
     pub revision: i64,
     pub transcript_acks: HashMap<String, Value>,
     pub next_row_id: u64,
-    /// 冷恢复出来的模型历史（createSession 时为空）。
+    /// å†·æ¢å¤å‡ºæ¥çš„æ¨¡åž‹åŽ†å²ï¼ˆcreateSession æ—¶ä¸ºç©ºï¼‰ã€‚
     pub history: Vec<Message>,
-    /// 冷恢复出来的文件变更台账（rewind 的事实来源；新建会话为空）。
+    /// å†·æ¢å¤å‡ºæ¥çš„æ–‡ä»¶å˜æ›´å°è´¦ï¼ˆrewind çš„äº‹å®žæ¥æºï¼›æ–°å»ºä¼šè¯ä¸ºç©ºï¼‰ã€‚
     pub file_changes: Vec<crate::file_ledger::FileChangeRecord>,
-    /// 由 transcript 回放的「轮 → 起始历史条数」表（分支截断用；新建会话为空）。
+    /// ç”± transcript å›žæ”¾çš„ã€Œè½® â†’ èµ·å§‹åŽ†å²æ¡æ•°ã€è¡¨ï¼ˆåˆ†æ”¯æˆªæ–ç”¨ï¼›æ–°å»ºä¼šè¯ä¸ºç©ºï¼‰ã€‚
     pub turn_history_starts: Vec<(String, usize)>,
-    /// 会话级配置（冷恢复从 meta 装载；新建为默认值）。
+    /// ä¼šè¯çº§é…ç½®ï¼ˆå†·æ¢å¤ä»Ž meta è£…è½½ï¼›æ–°å»ºä¸ºé»˜è®¤å€¼ï¼‰ã€‚
     pub followup_mode: String,
     pub collaboration_mode: String,
     pub provider: String,
     pub model: String,
     pub thought: String,
-    /// 冷恢复出来的目标（新建会话为 None）。
+    /// å†·æ¢å¤å‡ºæ¥çš„ç›®æ ‡ï¼ˆæ–°å»ºä¼šè¯ä¸º Noneï¼‰ã€‚
     pub goal: Option<GoalRecord>,
-    /// workspace hook 准入状态（由 `open_session` 按工作区构建）。
+    /// workspace hook å‡†å…¥çŠ¶æ€ï¼ˆç”± `open_session` æŒ‰å·¥ä½œåŒºæž„å»ºï¼‰ã€‚
     pub hooks: Arc<WorkspaceHookAdmission>,
     pub store: TranscriptStore,
 }
@@ -243,7 +268,7 @@ impl Session {
             .filter_map(|row| row.get("rowId").and_then(Value::as_u64))
             .max()
             .unwrap_or(0);
-        // 台账与它的落盘通道在构造前装配好（见 file_ledger::new_with_transcript_sink）。
+        // å°è´¦ä¸Žå®ƒçš„è½ç›˜é€šé“åœ¨æž„é€ å‰è£…é…å¥½ï¼ˆè§ file_ledger::new_with_transcript_sinkï¼‰ã€‚
         let file_ledger = crate::file_ledger::new_with_transcript_sink(
             &init.id,
             &init.store,
@@ -276,6 +301,16 @@ impl Session {
                 ),
             }
         }
+        // Protocol event ledger: restore from `events.jsonl` so `seq` stays stable
+        // across host restarts. The TS store is optionally persistent; the Rust
+        // store always persists, which is the stronger contract.
+        let event_log = init.store.load_events(&init.id).unwrap_or_else(|error| {
+            eprintln!(
+                "[zcode-host] event ledger unreadable for {}: {error}",
+                init.id
+            );
+            Vec::new()
+        });
         Arc::new(Self {
             id: init.id,
             workspace_root: init.workspace_root,
@@ -335,6 +370,10 @@ impl Session {
             history: Mutex::new(init.history),
             store: init.store,
             usage: Mutex::new(snapshot::empty_usage()),
+            event_log: Mutex::new(event_log),
+            pending_delta: Mutex::new(None),
+            turn_usage_start: Mutex::new(Value::Null),
+            event_entities: Mutex::new(HashMap::new()),
         })
     }
 
@@ -344,6 +383,173 @@ impl Session {
 
     pub fn created_at(&self) -> i64 {
         self.created_at
+    }
+
+    /// Highest protocol event `seq` (0 = no events recorded yet).
+    pub fn event_seq(&self) -> u64 {
+        self.event_log
+            .lock()
+            .map(|guard| {
+                guard
+                    .last()
+                    .and_then(|event| event.get("seq").and_then(Value::as_u64))
+                    .unwrap_or(0)
+            })
+            .unwrap_or(0)
+    }
+
+    /// Append one protocol session event and persist it.
+    ///
+    /// Single write path: every lifecycle point either calls this directly (session
+    /// open/close, permissions) or feeds it from the v4 row projection through
+    /// [`Self::record_protocol_events`], so the ledger and the conversation rows
+    /// describe the same facts.
+    pub fn append_session_event(&self, kind: &str, turn_id: Option<&str>, payload: Value) -> Value {
+        let mut guard = match self.event_log.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let seq = guard
+            .last()
+            .and_then(|event| event.get("seq").and_then(Value::as_u64))
+            .unwrap_or(0)
+            + 1;
+        let mut event = json!({
+            "eventId": format!("{}-{seq}", self.id),
+            "sessionId": self.id,
+            "seq": seq,
+            "timestamp": now_ms(),
+            "type": kind,
+        });
+        if let (Some(turn_id), Some(object)) = (turn_id, event.as_object_mut()) {
+            object.insert("turnId".to_string(), json!(turn_id));
+        }
+        if !payload.is_null() {
+            if let Some(object) = event.as_object_mut() {
+                object.insert("payload".to_string(), payload);
+            }
+        }
+        guard.push(event.clone());
+        if let Err(error) = self.store.append_event(&self.id, &event) {
+            // The in-memory ledger is still authoritative for this process; a
+            // failed append must be visible, never silently swallowed.
+            eprintln!(
+                "[zcode-host] event append failed for {} ({kind}): {error}",
+                self.id
+            );
+        }
+        event
+    }
+
+    /// Append a text delta. Deltas for the same part are batched in memory and
+    /// flushed to the ledger at 512 chars (or when the part changes / the part is
+    /// finalized), matching the TS protocol's streaming-delta batching without
+    /// writing one line per token. Reconstruction is exact: the flushed event
+    /// carries the concatenated text.
+    pub fn append_part_delta(
+        &self,
+        turn_id: &str,
+        message_id: &str,
+        part_id: &str,
+        field: &str,
+        delta: &str,
+    ) {
+        if delta.is_empty() {
+            return;
+        }
+        const MAX_BATCH_CHARS: usize = 512;
+        let pending = {
+            let mut guard = match self.pending_delta.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let same_part = guard.as_ref().is_some_and(|pending| {
+                pending.turn_id == turn_id
+                    && pending.message_id == message_id
+                    && pending.part_id == part_id
+                    && pending.field == field
+                    && pending.text.len() < MAX_BATCH_CHARS
+            });
+            if same_part {
+                let pending = guard.as_mut().expect("checked above");
+                pending.text.push_str(delta);
+                if pending.text.len() < MAX_BATCH_CHARS {
+                    return;
+                }
+            }
+            let previous = guard.take();
+            let next = PendingDelta {
+                turn_id: turn_id.to_string(),
+                message_id: message_id.to_string(),
+                part_id: part_id.to_string(),
+                field: field.to_string(),
+                text: delta.to_string(),
+                started_at: now_ms(),
+            };
+            if next.text.len() < MAX_BATCH_CHARS {
+                *guard = Some(next);
+                None
+            } else {
+                Some((next, previous))
+            }
+        };
+        match pending {
+            None => {}
+            Some((next, previous)) => {
+                if let Some(previous) = previous {
+                    self.flush_pending_delta_value(previous);
+                }
+                self.flush_pending_delta_value(next);
+            }
+        }
+    }
+
+    /// Flush the in-memory delta batch (if any) into the ledger.
+    pub fn flush_pending_delta(&self) {
+        let pending = {
+            let mut guard = match self.pending_delta.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.take()
+        };
+        if let Some(pending) = pending {
+            self.flush_pending_delta_value(pending);
+        }
+    }
+
+    fn flush_pending_delta_value(&self, pending: PendingDelta) {
+        self.append_session_event(
+            "part.delta",
+            Some(&pending.turn_id),
+            json!({
+                "messageId": pending.message_id,
+                "partId": pending.part_id,
+                "field": pending.field,
+                "delta": pending.text,
+            }),
+        );
+    }
+
+    /// `readSessionEvents`: visible events strictly after `afterSeq`, then the
+    /// last `limit` of them (TS `visibleEvents.slice(-limit)`).
+    pub fn read_session_events(&self, after_seq: u64, limit: Option<usize>) -> Vec<Value> {
+        self.flush_pending_delta();
+        let guard = match self.event_log.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let mut events: Vec<Value> = guard
+            .iter()
+            .filter(|event| event.get("seq").and_then(Value::as_u64).unwrap_or(0) > after_seq)
+            .cloned()
+            .collect();
+        if let Some(limit) = limit {
+            if events.len() > limit {
+                events = events.split_off(events.len() - limit);
+            }
+        }
+        events
     }
 
     pub fn updated_at(&self) -> i64 {
@@ -382,7 +588,7 @@ impl Session {
         self.inbox.host().revision.store(revision, Ordering::SeqCst);
     }
 
-    /// 会话级配置变更的 revision 推进（CAS 语义：配置变更后旧 baseRevision 失效）。
+    /// ä¼šè¯çº§é…ç½®å˜æ›´çš„ revision æŽ¨è¿›ï¼ˆCAS è¯ä¹‰ï¼šé…ç½®å˜æ›´åŽæ—§ baseRevision å¤±æ•ˆï¼‰ã€‚
     pub fn bump_revision(&self) -> i64 {
         let host = self.inbox.host();
         let next = host.revision.load(Ordering::SeqCst).saturating_add(1);
@@ -397,8 +603,8 @@ impl Session {
             .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
     }
 
-    /// `sessionPhaseSchema` 的闭集（packages/shared/zcode-protocol-v4/snapshot.ts）。
-    /// 写入非法相位会让 snapshot.control 被客户端 schema 拒绝，因此 fail-closed。
+    /// `sessionPhaseSchema` çš„é—é›†ï¼ˆpackages/shared/zcode-protocol-v4/snapshot.tsï¼‰ã€‚
+    /// å†™å…¥éžæ³•ç›¸ä½ä¼šè®© snapshot.control è¢«å®¢æˆ·ç«¯ schema æ‹’ç»ï¼Œå› æ¤ fail-closedã€‚
     pub(crate) const VALID_PHASES: &'static [&'static str] = &[
         "draft",
         "prewarming",
@@ -426,8 +632,23 @@ impl Session {
     }
 
     pub fn set_title(&self, title: String, source: &str) {
-        if let Ok(mut guard) = self.title.lock() {
-            *guard = (title, source.to_string());
+        let previous = if let Ok(mut guard) = self.title.lock() {
+            let previous = guard.0.clone();
+            *guard = (title.clone(), source.to_string());
+            previous
+        } else {
+            String::new()
+        };
+        if previous != title {
+            self.append_session_event(
+                "session.titleUpdated",
+                None,
+                json!({
+                    "previousTitle": previous,
+                    "title": title,
+                    "source": source,
+                }),
+            );
         }
     }
 
@@ -444,8 +665,8 @@ impl Session {
         }
     }
 
-    /// 目标状态的读-改-写：整个会话只有这一把锁，闭包内不得再调用会取同一把锁的
-    /// 方法（如 `goal()`）。
+    /// ç›®æ ‡çŠ¶æ€çš„è¯»-æ”¹-å†™ï¼šæ•´ä¸ªä¼šè¯åªæœ‰è¿™ä¸€æŠŠé”ï¼Œé—åŒ…å†…ä¸å¾—å†è°ƒç”¨ä¼šå–åŒä¸€æŠŠé”çš„
+    /// æ–¹æ³•ï¼ˆå¦‚ `goal()`ï¼‰ã€‚
     pub fn update_goal<T>(&self, update: impl FnOnce(&mut GoalRecord) -> T) -> Option<T> {
         match self.goal.lock() {
             Ok(mut guard) => guard.as_mut().map(update),
@@ -453,7 +674,7 @@ impl Session {
         }
     }
 
-    /// 投影态 status（`goalStateSchema.status`），没有目标时为 None。
+    /// æŠ•å½±æ€ statusï¼ˆ`goalStateSchema.status`ï¼‰ï¼Œæ²¡æœ‰ç›®æ ‡æ—¶ä¸º Noneã€‚
     pub fn goal_status(&self) -> Option<String> {
         self.goal().map(|goal| goal.projection_status())
     }
@@ -464,13 +685,13 @@ impl Session {
             .unwrap_or(Value::Null)
     }
 
-    /// 裁判在途（`computeInputRouting` 的 goalVerifying / `control.activeWorks`）。
+    /// è£åˆ¤åœ¨é€”ï¼ˆ`computeInputRouting` çš„ goalVerifying / `control.activeWorks`ï¼‰ã€‚
     pub fn goal_verifying(&self) -> bool {
         self.goal()
             .is_some_and(|goal| goal.verification_in_flight.is_some())
     }
 
-    /// `control.activeWorks` 的本 host 子集：目前只有 goalVerifier 一种工作。
+    /// `control.activeWorks` çš„æœ¬ host åé›†ï¼šç›®å‰åªæœ‰ goalVerifier ä¸€ç§å·¥ä½œã€‚
     pub fn active_works(&self) -> Vec<Value> {
         let Some(goal) = self.goal() else {
             return Vec::new();
@@ -481,8 +702,8 @@ impl Session {
         }
     }
 
-    /// 目标变更的权威投影：goal + availability + inputRouting + revision。
-    /// 与 turn 收口同规则——revision 只能随一条 `state.updated` 一起前移。
+    /// ç›®æ ‡å˜æ›´çš„æƒå¨æŠ•å½±ï¼šgoal + availability + inputRouting + revisionã€‚
+    /// ä¸Ž turn æ”¶å£åŒè§„åˆ™â€”â€”revision åªèƒ½éšä¸€æ¡ `state.updated` ä¸€èµ·å‰ç§»ã€‚
     pub fn project_goal_update(&self) -> Vec<String> {
         self.bump_revision();
         let patch = json!({
@@ -494,15 +715,15 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// 等待 gate 的 admitted 命令数（goal 循环的让位判据：用户命令优先于自动续跑）。
+    /// ç‰å¾… gate çš„ admitted å‘½ä»¤æ•°ï¼ˆgoal å¾ªçŽ¯çš„è®©ä½åˆ¤æ®ï¼šç”¨æˆ·å‘½ä»¤ä¼˜å…ˆäºŽè‡ªåŠ¨ç»è·‘ï¼‰ã€‚
     pub fn inbox_pending_commands(&self) -> usize {
         self.inbox.pending_command_ids(Some(&self.id)).len()
     }
 
-    /// `goalVerify` 时间线 marker（`timelineMarkerRowSchema`，lane = turnTailBoundary）。
+    /// `goalVerify` æ—¶é—´çº¿ markerï¼ˆ`timelineMarkerRowSchema`ï¼Œlane = turnTailBoundaryï¼‰ã€‚
     ///
-    /// TS 用 `targetId_goalIteration` 作为生命周期键：started 建行、终态 upsert，
-    /// 同一轮重试（新 verificationId）不会长出第二行。返回 (rowId, 帧)。
+    /// TS ç”¨ `targetId_goalIteration` ä½œä¸ºç”Ÿå‘½å‘¨æœŸé”®ï¼šstarted å»ºè¡Œã€ç»ˆæ€ upsertï¼Œ
+    /// åŒä¸€è½®é‡è¯•ï¼ˆæ–° verificationIdï¼‰ä¸ä¼šé•¿å‡ºç¬¬äºŒè¡Œã€‚è¿”å›ž (rowId, å¸§)ã€‚
     pub fn project_goal_verify_marker(
         &self,
         target_id: &str,
@@ -543,7 +764,7 @@ impl Session {
         let mut row = rows::row_base(&base);
         if let Some(object) = row.as_object_mut() {
             object.insert("kind".to_string(), json!("timelineMarker"));
-            // 轮尾边界：UI 把它留在轮结尾，不折进 turn 分组。
+            // è½®å°¾è¾¹ç•Œï¼šUI æŠŠå®ƒç•™åœ¨è½®ç»“å°¾ï¼Œä¸æŠ˜è¿› turn åˆ†ç»„ã€‚
             object.insert("lane".to_string(), json!("turnTailBoundary"));
             object.insert("marker".to_string(), marker);
         }
@@ -559,7 +780,7 @@ impl Session {
         &self.hooks
     }
 
-    /// 当前评审交互投影（pending 时存在）。
+    /// å½“å‰è¯„å®¡äº¤äº’æŠ•å½±ï¼ˆpending æ—¶å˜åœ¨ï¼‰ã€‚
     pub fn hook_review_interaction(&self) -> Option<Value> {
         self.hook_review_payload
             .lock()
@@ -567,14 +788,14 @@ impl Session {
             .unwrap_or(None)
     }
 
-    /// 打开/刷新评审 flow：有待审项且没有可复用的 pending flow 时，用前进的
-    /// generation 开一条新的；无待审项时清空交互。返回是否新建了 flow。
+    /// æ‰“å¼€/åˆ·æ–°è¯„å®¡ flowï¼šæœ‰å¾…å®¡é¡¹ä¸”æ²¡æœ‰å¯å¤ç”¨çš„ pending flow æ—¶ï¼Œç”¨å‰è¿›çš„
+    /// generation å¼€ä¸€æ¡æ–°çš„ï¼›æ— å¾…å®¡é¡¹æ—¶æ¸…ç©ºäº¤äº’ã€‚è¿”å›žæ˜¯å¦æ–°å»ºäº† flowã€‚
     pub fn ensure_hook_review(&self, now_ms: i64) -> bool {
         self.refresh_hook_review(now_ms, false)
     }
 
-    /// `force_supersede`：条目状态变了但 bundle 没变（撤销/部分授权）时也必须换一代，
-    /// 否则旧交互上的应答还能继续授权刚被撤销的声明。
+    /// `force_supersede`ï¼šæ¡ç›®çŠ¶æ€å˜äº†ä½† bundle æ²¡å˜ï¼ˆæ’¤é”€/éƒ¨åˆ†æŽˆæƒï¼‰æ—¶ä¹Ÿå¿…é¡»æ¢ä¸€ä»£ï¼Œ
+    /// å¦åˆ™æ—§äº¤äº’ä¸Šçš„åº”ç”è¿˜èƒ½ç»§ç»æŽˆæƒåˆšè¢«æ’¤é”€çš„å£°æ˜Žã€‚
     pub fn refresh_hook_review(&self, now_ms: i64, force_supersede: bool) -> bool {
         let admission = &self.hooks;
         let pending = admission
@@ -591,7 +812,7 @@ impl Session {
         let stale = admission.flow_bundle_stale();
         let pending_flow = admission.flow_is_pending();
         if pending_flow && !stale && !force_supersede {
-            // 复用：payload 还在就不动；丢了（理论上不会）就按同一代重建。
+            // å¤ç”¨ï¼špayload è¿˜åœ¨å°±ä¸åŠ¨ï¼›ä¸¢äº†ï¼ˆç†è®ºä¸Šä¸ä¼šï¼‰å°±æŒ‰åŒä¸€ä»£é‡å»ºã€‚
             if self.hook_review_interaction().is_some() {
                 return false;
             }
@@ -648,7 +869,7 @@ impl Session {
         crate::workspace_hooks::review_target_from_payload(&payload)
     }
 
-    /// 评审 flow 收口后同步投影：flow 不再 pending 时移除交互。
+    /// è¯„å®¡ flow æ”¶å£åŽåŒæ¥æŠ•å½±ï¼šflow ä¸å† pending æ—¶ç§»é™¤äº¤äº’ã€‚
     pub fn sync_hook_review(&self) {
         if !self.hooks.flow_is_pending() {
             if let Ok(mut guard) = self.hook_review_payload.lock() {
@@ -657,7 +878,7 @@ impl Session {
         }
     }
 
-    /// `workspaceHookAdmission` + `pendingInteractions` 的权威投影（revision 同帧前移）。
+    /// `workspaceHookAdmission` + `pendingInteractions` çš„æƒå¨æŠ•å½±ï¼ˆrevision åŒå¸§å‰ç§»ï¼‰ã€‚
     pub fn project_hook_state_update(&self) -> Vec<String> {
         self.bump_revision();
         let patch = json!({
@@ -671,7 +892,7 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// 评审 deadline 到点：收口 flow（不授权），返回需要广播的帧。
+    /// è¯„å®¡ deadline åˆ°ç‚¹ï¼šæ”¶å£ flowï¼ˆä¸æŽˆæƒï¼‰ï¼Œè¿”å›žéœ€è¦å¹¿æ’çš„å¸§ã€‚
     pub fn expire_hook_review(&self, now_ms: i64) -> Vec<String> {
         if !self.hooks.flow_is_pending() {
             return Vec::new();
@@ -683,10 +904,10 @@ impl Session {
         self.project_hook_state_update()
     }
 
-    /// 运行一组 workspace hook（PreToolUse/PostToolUse/UserPromptSubmit...），
-    /// 并把调用事实投影成一条 `hookInvocation` 行。
+    /// è¿è¡Œä¸€ç»„ workspace hookï¼ˆPreToolUse/PostToolUse/UserPromptSubmit...ï¼‰ï¼Œ
+    /// å¹¶æŠŠè°ƒç”¨äº‹å®žæŠ•å½±æˆä¸€æ¡ `hookInvocation` è¡Œã€‚
     ///
-    /// 没有快照/没有匹配声明时**不发行**：空的 hookInvocation 行只会污染时间线。
+    /// æ²¡æœ‰å¿«ç…§/æ²¡æœ‰åŒ¹é…å£°æ˜Žæ—¶**ä¸å‘è¡Œ**ï¼šç©ºçš„ hookInvocation è¡Œåªä¼šæ±¡æŸ“æ—¶é—´çº¿ã€‚
     pub fn run_hook_event(
         &self,
         event: crate::workspace_hooks::HookEventName,
@@ -804,8 +1025,8 @@ impl Session {
         outcome
     }
 
-    /// async 侧的 hook 入口：hook 是同步外部进程（最长 60s），必须放进阻塞池，
-    /// 否则会占住 tokio worker，别的会话的帧/命令一起卡住。
+    /// async ä¾§çš„ hook å…¥å£ï¼šhook æ˜¯åŒæ¥å¤–éƒ¨è¿›ç¨‹ï¼ˆæœ€é•¿ 60sï¼‰ï¼Œå¿…é¡»æ”¾è¿›é˜»å¡žæ± ï¼Œ
+    /// å¦åˆ™ä¼šå ä½ tokio workerï¼Œåˆ«çš„ä¼šè¯çš„å¸§/å‘½ä»¤ä¸€èµ·å¡ä½ã€‚
     pub async fn run_hook_event_blocking(
         self: &Arc<Self>,
         event: crate::workspace_hooks::HookEventName,
@@ -830,7 +1051,7 @@ impl Session {
         .unwrap_or_default()
     }
 
-    /// 最后一条 assistantText 行的正文（Stop hook 的 `last_assistant_message`）。
+    /// æœ€åŽä¸€æ¡ assistantText è¡Œçš„æ£æ–‡ï¼ˆStop hook çš„ `last_assistant_message`ï¼‰ã€‚
     pub fn last_assistant_text(&self) -> Option<String> {
         self.rows_snapshot()
             .into_iter()
@@ -839,7 +1060,7 @@ impl Session {
             .and_then(|row| row.get("text").and_then(Value::as_str).map(str::to_string))
     }
 
-    /// SessionStart hook：会话打开/恢复时运行一次，additionalContext 留给第一条用户消息。
+    /// SessionStart hookï¼šä¼šè¯æ‰“å¼€/æ¢å¤æ—¶è¿è¡Œä¸€æ¬¡ï¼ŒadditionalContext ç•™ç»™ç¬¬ä¸€æ¡ç”¨æˆ·æ¶ˆæ¯ã€‚
     pub fn run_session_start_hooks(&self, source: &str) {
         let input = crate::workspace_hooks::runtime::HookInput {
             session_id: self.id.clone(),
@@ -862,7 +1083,7 @@ impl Session {
         self.set_session_start_context(Some(outcome.result.additional_contexts.join("\n\n")));
     }
 
-    /// SessionStart hooks 的 additionalContext：取走（只注入一次）。
+    /// SessionStart hooks çš„ additionalContextï¼šå–èµ°ï¼ˆåªæ³¨å…¥ä¸€æ¬¡ï¼‰ã€‚
     pub fn take_session_start_context(&self) -> Option<String> {
         self.hook_session_context
             .lock()
@@ -876,7 +1097,7 @@ impl Session {
         }
     }
 
-    /// 最近一轮的 turnId（goalVerify marker 的归属轮）。
+    /// æœ€è¿‘ä¸€è½®çš„ turnIdï¼ˆgoalVerify marker çš„å½’å±žè½®ï¼‰ã€‚
     pub fn latest_turn_id(&self) -> Option<String> {
         self.turn_history_starts
             .lock()
@@ -884,7 +1105,7 @@ impl Session {
             .and_then(|guard| guard.last().map(|(turn_id, _)| turn_id.clone()))
     }
 
-    /// `computeInputRouting` 的当前值（所有投影点共用同一份入参）。
+    /// `computeInputRouting` çš„å½“å‰å€¼ï¼ˆæ‰€æœ‰æŠ•å½±ç‚¹å…±ç”¨åŒä¸€ä»½å…¥å‚ï¼‰ã€‚
     pub fn input_routing_value(&self) -> Value {
         snapshot::input_routing(
             &self.phase(),
@@ -895,8 +1116,8 @@ impl Session {
         )
     }
 
-    /// 会话级队列自动 drain 授权位（TS `setQueueAutoDrain`）。AtomicBool 无锁，
-    /// 失败不可能——store 直接写入即可。
+    /// ä¼šè¯çº§é˜Ÿåˆ—è‡ªåŠ¨ drain æŽˆæƒä½ï¼ˆTS `setQueueAutoDrain`ï¼‰ã€‚AtomicBool æ— é”ï¼Œ
+    /// å¤±è´¥ä¸å¯èƒ½â€”â€”store ç›´æŽ¥å†™å…¥å³å¯ã€‚
     pub fn set_queue_auto_drain(&self, value: bool) {
         self.queue_auto_drain_bit.store(value, Ordering::SeqCst);
     }
@@ -986,7 +1207,7 @@ impl Session {
             .and_then(|guard| guard.clone())
     }
 
-    /// `config` 全量投影（供 state.updated patch 用；字段与 snapshot.config 同形）。
+    /// `config` å…¨é‡æŠ•å½±ï¼ˆä¾› state.updated patch ç”¨ï¼›å—æ®µä¸Ž snapshot.config åŒå½¢ï¼‰ã€‚
     pub fn config_projection(&self) -> Value {
         let mode = self.collaboration_mode();
         let mut projection = json!({
@@ -1004,9 +1225,9 @@ impl Session {
         projection
     }
 
-    /// setFollowupMode / switchModelConfig / switchCollaborationMode 的 state.updated
-    /// 投影：config + availability + inputRouting + revision，与 TS 的
-    /// onFollowupModeChanged/onSessionModeChanged 形状一致。
+    /// setFollowupMode / switchModelConfig / switchCollaborationMode çš„ state.updated
+    /// æŠ•å½±ï¼šconfig + availability + inputRouting + revisionï¼Œä¸Ž TS çš„
+    /// onFollowupModeChanged/onSessionModeChanged å½¢çŠ¶ä¸€è‡´ã€‚
     pub fn project_config_update(&self) -> Vec<String> {
         let patch = json!({
             "config": self.config_projection(),
@@ -1017,7 +1238,7 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    // ── 产品输入队列（排队事实由 `queue` 模块独占）──
+    // â”€â”€ äº§å“è¾“å…¥é˜Ÿåˆ—ï¼ˆæŽ’é˜Ÿäº‹å®žç”± `queue` æ¨¡å—ç‹¬å ï¼‰â”€â”€
 
     pub fn queue_len(&self) -> usize {
         self.input_queue
@@ -1091,7 +1312,7 @@ impl Session {
         }
     }
 
-    /// 同步命令用：forced + deferred（返回帧由调用方排在 response 之后发送）。
+    /// åŒæ¥å‘½ä»¤ç”¨ï¼šforced + deferredï¼ˆè¿”å›žå¸§ç”±è°ƒç”¨æ–¹æŽ’åœ¨ response ä¹‹åŽå‘é€ï¼‰ã€‚
     pub fn project_queue_update_deferred(&self) -> Vec<String> {
         let patch = json!({
             "queue": self.queue_state(),
@@ -1108,7 +1329,7 @@ impl Session {
         self.project_deltas_deferred(vec![rows::state_updated(patch)], true)
     }
 
-    /// `queueStateSchema` 投影（items + autoDrain + pauseReason?）。
+    /// `queueStateSchema` æŠ•å½±ï¼ˆitems + autoDrain + pauseReason?ï¼‰ã€‚
     pub fn queue_state(&self) -> Value {
         let pause_reason = self
             .queue_pause_reason
@@ -1123,7 +1344,7 @@ impl Session {
         }
     }
 
-    /// setAutoDrain / 队列变更的 state.updated 投影：queue 容器整体替换。
+    /// setAutoDrain / é˜Ÿåˆ—å˜æ›´çš„ state.updated æŠ•å½±ï¼šqueue å®¹å™¨æ•´ä½“æ›¿æ¢ã€‚
     pub fn project_queue_update(&self) -> Vec<String> {
         let patch = json!({
             "queue": self.queue_state(),
@@ -1132,8 +1353,8 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// renameSession 的 state.updated 投影：meta {title,titleSource} 全量替换。
-    /// 旧实现只落盘 meta.json，live 订阅者看不到标题变更。
+    /// renameSession çš„ state.updated æŠ•å½±ï¼šmeta {title,titleSource} å…¨é‡æ›¿æ¢ã€‚
+    /// æ—§å®žçŽ°åªè½ç›˜ meta.jsonï¼Œlive è®¢é˜…è€…çœ‹ä¸åˆ°æ ‡é¢˜å˜æ›´ã€‚
     pub fn project_meta_update(&self) -> Vec<String> {
         let (title, title_source) = self.title();
         let patch = json!({
@@ -1143,7 +1364,7 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// 队列长度/autoDrain 变化时重算 inputRouting（A 区路由授权位）。
+    /// é˜Ÿåˆ—é•¿åº¦/autoDrain å˜åŒ–æ—¶é‡ç®— inputRoutingï¼ˆA åŒºè·¯ç”±æŽˆæƒä½ï¼‰ã€‚
     pub fn project_input_routing_update(&self) -> Vec<String> {
         let patch = json!({
             "inputRouting": self.input_routing_value(),
@@ -1152,8 +1373,8 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// stop 的 state.updated 投影：control.stopState 从 stoppable → stopping，
-    /// 让订阅者立刻看到「停止已受理、turn 尚未收口」。
+    /// stop çš„ state.updated æŠ•å½±ï¼šcontrol.stopState ä»Ž stoppable â†’ stoppingï¼Œ
+    /// è®©è®¢é˜…è€…ç«‹åˆ»çœ‹åˆ°ã€Œåœæ¢å·²å—ç†ã€turn å°šæœªæ”¶å£ã€ã€‚
     pub fn project_control_update(&self) -> Vec<String> {
         let works = self.active_works();
         let patch = json!({
@@ -1169,8 +1390,8 @@ impl Session {
         self.project_deltas(vec![rows::state_updated(patch)], false)
     }
 
-    /// setAssistantFeedback：目标行必须是 assistantText。`feedback=None` 清除反馈
-    /// （payload 的 null）。返回投影行；解析失败返回 Err（调用方 fail-closed settle）。
+    /// setAssistantFeedbackï¼šç›®æ ‡è¡Œå¿…é¡»æ˜¯ assistantTextã€‚`feedback=None` æ¸…é™¤åé¦ˆ
+    /// ï¼ˆpayload çš„ nullï¼‰ã€‚è¿”å›žæŠ•å½±è¡Œï¼›è§£æžå¤±è´¥è¿”å›ž Errï¼ˆè°ƒç”¨æ–¹ fail-closed settleï¼‰ã€‚
     pub fn apply_assistant_feedback(
         &self,
         row_id: u64,
@@ -1181,11 +1402,11 @@ impl Session {
             .into_iter()
             .find(|row| row.get("rowId").and_then(Value::as_u64) == Some(row_id))
             .ok_or_else(|| {
-                format!("setAssistantFeedback targetRowId {row_id} 无法解析到 transcript messageId")
+                format!("setAssistantFeedback targetRowId {row_id} æ— æ³•è§£æžåˆ° transcript messageId")
             })?;
         if row.get("kind").and_then(Value::as_str) != Some("assistantText") {
             return Err(format!(
-                "setAssistantFeedback targetRowId {row_id} 无法解析到 transcript messageId"
+                "setAssistantFeedback targetRowId {row_id} æ— æ³•è§£æžåˆ° transcript messageId"
             ));
         }
         match feedback {
@@ -1270,6 +1491,47 @@ impl Session {
     pub fn begin_turn_usage(&self) {
         self.turn_model_request_count.store(0, Ordering::SeqCst);
         self.turn_model_error_count.store(0, Ordering::SeqCst);
+        if let Ok(mut guard) = self.turn_usage_start.lock() {
+            *guard = self.usage();
+        }
+    }
+
+    /// This turn's usage: cumulative at `begin_turn_usage` subtracted from the
+    /// current cumulative (saturating; a reset never goes negative).
+    pub fn turn_usage_delta(&self) -> Value {
+        let start = self
+            .turn_usage_start
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or(Value::Null);
+        let current = self.usage();
+        let start_cumulative = start
+            .get("cumulative")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let current_cumulative = current
+            .get("cumulative")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let mut delta = json!({});
+        for key in [
+            "inputTokens",
+            "outputTokens",
+            "reasoningTokens",
+            "cacheReadTokens",
+            "cacheWriteTokens",
+        ] {
+            let before = start_cumulative
+                .get(key)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let after = current_cumulative
+                .get(key)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            delta[key] = json!(after.saturating_sub(before));
+        }
+        delta
     }
 
     pub fn turn_model_request_count(&self) -> u64 {
@@ -1287,8 +1549,8 @@ impl Session {
             .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
     }
 
-    /// 累加一轮模型调用的 token 用量到会话累计值（多轮 tool loop / 多 turn 累加）。
-    /// 旧实现每轮**覆盖** cumulative，导致最终值只剩最后一轮。
+    /// ç´¯åŠ ä¸€è½®æ¨¡åž‹è°ƒç”¨çš„ token ç”¨é‡åˆ°ä¼šè¯ç´¯è®¡å€¼ï¼ˆå¤šè½® tool loop / å¤š turn ç´¯åŠ ï¼‰ã€‚
+    /// æ—§å®žçŽ°æ¯è½®**è¦†ç›–** cumulativeï¼Œå¯¼è‡´æœ€ç»ˆå€¼åªå‰©æœ€åŽä¸€è½®ã€‚
     pub fn accumulate_usage(&self, round: &Value) {
         if let Ok(mut guard) = self.usage.lock() {
             let previous = guard
@@ -1317,8 +1579,8 @@ impl Session {
         }
     }
 
-    /// 一次模型 HTTP 请求（executor 内部 attempt 重试算同一次，与 TS 的
-    /// `modelRequestCount` 语义一致：按 request 而不是按 attempt 计）。
+    /// ä¸€æ¬¡æ¨¡åž‹ HTTP è¯·æ±‚ï¼ˆexecutor å†…éƒ¨ attempt é‡è¯•ç®—åŒä¸€æ¬¡ï¼Œä¸Ž TS çš„
+    /// `modelRequestCount` è¯ä¹‰ä¸€è‡´ï¼šæŒ‰ request è€Œä¸æ˜¯æŒ‰ attempt è®¡ï¼‰ã€‚
     pub fn record_model_request(&self) {
         self.model_request_count.fetch_add(1, Ordering::SeqCst);
         self.turn_model_request_count.fetch_add(1, Ordering::SeqCst);
@@ -1329,7 +1591,7 @@ impl Session {
         self.turn_model_error_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// `v4/conversation/usage` 的结果（`v4ConversationUsageResultSchema`）。
+    /// `v4/conversation/usage` çš„ç»“æžœï¼ˆ`v4ConversationUsageResultSchema`ï¼‰ã€‚
     pub fn usage_report(&self) -> Value {
         let cumulative = self
             .usage()
@@ -1349,7 +1611,7 @@ impl Session {
             "cacheReadTokens": field("cacheReadTokens"),
             "modelRequestCount": self.model_request_count.load(Ordering::SeqCst),
             "modelErrorCount": self.model_error_count.load(Ordering::SeqCst),
-            // 本 host 不按 querySource 记基线；空对象是"没有基线"，不是丢失数据。
+            // æœ¬ host ä¸æŒ‰ querySource è®°åŸºçº¿ï¼›ç©ºå¯¹è±¡æ˜¯"æ²¡æœ‰åŸºçº¿"ï¼Œä¸æ˜¯ä¸¢å¤±æ•°æ®ã€‚
             "inputBaselineBySource": {},
         })
     }
@@ -1372,16 +1634,20 @@ impl Session {
         self.cancel.swap(false, Ordering::SeqCst)
     }
 
-    /// host outbox 的写端（进程内唯一，注册会话时注入一次）。
+    /// host outbox çš„å†™ç«¯ï¼ˆè¿›ç¨‹å†…å”¯ä¸€ï¼Œæ³¨å†Œä¼šè¯æ—¶æ³¨å…¥ä¸€æ¬¡ï¼‰ã€‚
     pub fn set_frame_sink(&self, sink: tokio::sync::mpsc::UnboundedSender<String>) {
         if let Ok(mut guard) = self.frame_sink.lock() {
             *guard = Some(sink);
         }
     }
 
-    /// turn 期间开启 eager 帧投递（settle 时关闭）。
+    /// turn æœŸé—´å¼€å¯ eager å¸§æŠ•é€’ï¼ˆsettle æ—¶å…³é—ï¼‰ã€‚
+    /// Headless already owns a single stdout consumer and receives the turn's
+    /// returned lines from `run_turn_command`. Eager delivery into the same
+    /// outbox would emit those frames twice, so headless keeps eager off.
     pub fn set_eager_frames(&self, eager: bool) {
-        self.eager_frames.store(eager, Ordering::SeqCst);
+        let effective = eager && !self.headless.load(Ordering::SeqCst);
+        self.eager_frames.store(effective, Ordering::SeqCst);
     }
 
     pub(crate) fn interactions_lock(
@@ -1439,7 +1705,7 @@ impl Session {
         self.headless.store(headless, Ordering::SeqCst);
     }
 
-    /// 把已经编码好的帧行写入会话唯一 FIFO（工具任务等非 turn 主路径使用）。
+    /// æŠŠå·²ç»ç¼–ç å¥½çš„å¸§è¡Œå†™å…¥ä¼šè¯å”¯ä¸€ FIFOï¼ˆå·¥å…·ä»»åŠ¡ç‰éž turn ä¸»è·¯å¾„ä½¿ç”¨ï¼‰ã€‚
     pub fn emit_frames(&self, lines: Vec<String>) {
         for line in lines {
             self.enqueue_line(line);
@@ -1453,7 +1719,7 @@ impl Session {
             .unwrap_or(false)
     }
 
-    /// 把协议行写入会话唯一 FIFO（响应与帧共序）。返回是否投递成功。
+    /// æŠŠåè®®è¡Œå†™å…¥ä¼šè¯å”¯ä¸€ FIFOï¼ˆå“åº”ä¸Žå¸§å…±åºï¼‰ã€‚è¿”å›žæ˜¯å¦æŠ•é€’æˆåŠŸã€‚
     pub fn enqueue_line(&self, line: String) -> bool {
         let sink = self.frame_sink.lock().ok().and_then(|guard| guard.clone());
         match sink {
@@ -1462,8 +1728,8 @@ impl Session {
         }
     }
 
-    /// 若处于 eager 模式且有 outbox，立即投递并返回 true（调用方不再重复返回该行）。
-    /// 投递发生在持有 subscribers 锁的路径内，因此与 ticker 的帧序一致。
+    /// è‹¥å¤„äºŽ eager æ¨¡å¼ä¸”æœ‰ outboxï¼Œç«‹å³æŠ•é€’å¹¶è¿”å›ž trueï¼ˆè°ƒç”¨æ–¹ä¸å†é‡å¤è¿”å›žè¯¥è¡Œï¼‰ã€‚
+    /// æŠ•é€’å‘ç”Ÿåœ¨æŒæœ‰ subscribers é”çš„è·¯å¾„å†…ï¼Œå› æ¤ä¸Ž ticker çš„å¸§åºä¸€è‡´ã€‚
     fn deliver_eager(&self, line: &str) -> bool {
         if !self.eager_frames.load(Ordering::SeqCst) {
             return false;
@@ -1475,7 +1741,7 @@ impl Session {
         }
     }
 
-    /// 标记/清除当前前台执行的 sourceCommandId。
+    /// æ ‡è®°/æ¸…é™¤å½“å‰å‰å°æ‰§è¡Œçš„ sourceCommandIdã€‚
     pub fn set_active_command(&self, command_id: Option<String>) {
         if let Ok(mut guard) = self.active_command.lock() {
             *guard = command_id;
@@ -1513,14 +1779,14 @@ impl Session {
         }
     }
 
-    /// 追加一行并返回其 rowId；落盘优先于投影。
+    /// è¿½åŠ ä¸€è¡Œå¹¶è¿”å›žå…¶ rowIdï¼›è½ç›˜ä¼˜å…ˆäºŽæŠ•å½±ã€‚
     pub fn append_row(&self, row: Value) -> u64 {
         let row_id = row.get("rowId").and_then(Value::as_u64).unwrap_or(0);
-        // 落盘优先于投影：内存是磁盘的投影，磁盘写失败时**不**更新内存，
-        // 否则重启后内存里多出一行、磁盘里没有， projection 与 durable 事实分叉。
+        // è½ç›˜ä¼˜å…ˆäºŽæŠ•å½±ï¼šå†…å˜æ˜¯ç£ç›˜çš„æŠ•å½±ï¼Œç£ç›˜å†™å¤±è´¥æ—¶**ä¸**æ›´æ–°å†…å˜ï¼Œ
+        // å¦åˆ™é‡å¯åŽå†…å˜é‡Œå¤šå‡ºä¸€è¡Œã€ç£ç›˜é‡Œæ²¡æœ‰ï¼Œ projection ä¸Ž durable äº‹å®žåˆ†å‰ã€‚
         if let Err(error) = self.store.append_row(&self.id, &row) {
-            // 磁盘写失败时内存投影跳过（fail-closed），该行不会出现在 UI，可观测性
-            // 靠这里的 error 级日志带 session/rowId 上下文，而不是靠幻影行提示用户。
+            // ç£ç›˜å†™å¤±è´¥æ—¶å†…å˜æŠ•å½±è·³è¿‡ï¼ˆfail-closedï¼‰ï¼Œè¯¥è¡Œä¸ä¼šå‡ºçŽ°åœ¨ UIï¼Œå¯è§‚æµ‹æ€§
+            // é è¿™é‡Œçš„ error çº§æ—¥å¿—å¸¦ session/rowId ä¸Šä¸‹æ–‡ï¼Œè€Œä¸æ˜¯é å¹»å½±è¡Œæç¤ºç”¨æˆ·ã€‚
             ServiceLogger::new("zcode-host").error(
                 None,
                 format!(
@@ -1536,12 +1802,12 @@ impl Session {
         row_id
     }
 
-    /// 就地更新一行（结构变化，整行替换）；transcript 记 Upsert，重放不重复。
+    /// å°±åœ°æ›´æ–°ä¸€è¡Œï¼ˆç»“æž„å˜åŒ–ï¼Œæ•´è¡Œæ›¿æ¢ï¼‰ï¼›transcript è®° Upsertï¼Œé‡æ”¾ä¸é‡å¤ã€‚
     pub fn upsert_row(&self, row: Value) -> u64 {
         let row_id = row.get("rowId").and_then(Value::as_u64).unwrap_or(0);
         if let Err(error) = self.store.append_upsert(&self.id, &row) {
-            // 同 append_row：磁盘失败跳过内存投影（fail-closed），error 级日志带
-            // session/rowId 上下文供运维定位，避免静默丢更新。
+            // åŒ append_rowï¼šç£ç›˜å¤±è´¥è·³è¿‡å†…å˜æŠ•å½±ï¼ˆfail-closedï¼‰ï¼Œerror çº§æ—¥å¿—å¸¦
+            // session/rowId ä¸Šä¸‹æ–‡ä¾›è¿ç»´å®šä½ï¼Œé¿å…é™é»˜ä¸¢æ›´æ–°ã€‚
             ServiceLogger::new("zcode-host").error(
                 None,
                 format!(
@@ -1571,7 +1837,7 @@ impl Session {
             .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
     }
 
-    /// 窗口投影：尾部 60 行（`PROTOCOL_V4_LIMITS.snapshotTailWindowRows` 镜像）。
+    /// çª—å£æŠ•å½±ï¼šå°¾éƒ¨ 60 è¡Œï¼ˆ`PROTOCOL_V4_LIMITS.snapshotTailWindowRows` é•œåƒï¼‰ã€‚
     pub fn rows_window(&self) -> Vec<Value> {
         const TAIL_WINDOW_ROWS: usize = 60;
         let rows = self.rows_snapshot();
@@ -1592,11 +1858,11 @@ impl Session {
             .and_then(|row| row.get("rowId").and_then(Value::as_u64))
     }
 
-    /// 已落定 ack 的只读回源（v4/commands/query 用）。
+    /// å·²è½å®š ack çš„åªè¯»å›žæºï¼ˆv4/commands/query ç”¨ï¼‰ã€‚
     ///
-    /// 账本在 `inbox.host()` 上，而 `SessionHost` 是**每 session 一份**
-    /// （带自己的 session_id 与 transcript_acks），所以这里天然按 session 隔离，
-    /// 不会把别的 session 的 ack 答给调用方。
+    /// è´¦æœ¬åœ¨ `inbox.host()` ä¸Šï¼Œè€Œ `SessionHost` æ˜¯**æ¯ session ä¸€ä»½**
+    /// ï¼ˆå¸¦è‡ªå·±çš„ session_id ä¸Ž transcript_acksï¼‰ï¼Œæ‰€ä»¥è¿™é‡Œå¤©ç„¶æŒ‰ session éš”ç¦»ï¼Œ
+    /// ä¸ä¼šæŠŠåˆ«çš„ session çš„ ack ç”ç»™è°ƒç”¨æ–¹ã€‚
     pub fn settled_ack(&self, command_id: &str) -> Option<Value> {
         self.inbox
             .host()
@@ -1607,17 +1873,17 @@ impl Session {
             .cloned()
     }
 
-    /// 落盘命令 ack（幂等查询面的事实来源）。**返回 Result**：落盘失败时调用方必须能
-    /// 观测到（否则 commands/query 永远读不到这个 ack，幂等重提会重新执行——
-    /// 静默吞掉就是静默重复执行）。内存账本只在落盘成功后更新，保持「内存是磁盘投影」。
+    /// è½ç›˜å‘½ä»¤ ackï¼ˆå¹‚ç‰æŸ¥è¯¢é¢çš„äº‹å®žæ¥æºï¼‰ã€‚**è¿”å›ž Result**ï¼šè½ç›˜å¤±è´¥æ—¶è°ƒç”¨æ–¹å¿…é¡»èƒ½
+    /// è§‚æµ‹åˆ°ï¼ˆå¦åˆ™ commands/query æ°¸è¿œè¯»ä¸åˆ°è¿™ä¸ª ackï¼Œå¹‚ç‰é‡æä¼šé‡æ–°æ‰§è¡Œâ€”â€”
+    /// é™é»˜åžæŽ‰å°±æ˜¯é™é»˜é‡å¤æ‰§è¡Œï¼‰ã€‚å†…å˜è´¦æœ¬åªåœ¨è½ç›˜æˆåŠŸåŽæ›´æ–°ï¼Œä¿æŒã€Œå†…å˜æ˜¯ç£ç›˜æŠ•å½±ã€ã€‚
     pub fn persist_ack(
         &self,
         command_id: &str,
         ack: &Value,
     ) -> Result<(), crate::store::StoreError> {
-        // 内存账本**总是**更新（commands/query 的读源在进程内，即使磁盘写失败本轮也
-        // 必须能查到终态），磁盘写失败只记日志、不阻断查询面——与 history 的「内存是磁盘
-        // 投影」纪律不同：ack 是查询面事实，不是模型上下文，丢失只影响重启后的可查性。
+        // å†…å˜è´¦æœ¬**æ€»æ˜¯**æ›´æ–°ï¼ˆcommands/query çš„è¯»æºåœ¨è¿›ç¨‹å†…ï¼Œå³ä½¿ç£ç›˜å†™å¤±è´¥æœ¬è½®ä¹Ÿ
+        // å¿…é¡»èƒ½æŸ¥åˆ°ç»ˆæ€ï¼‰ï¼Œç£ç›˜å†™å¤±è´¥åªè®°æ—¥å¿—ã€ä¸é˜»æ–æŸ¥è¯¢é¢â€”â€”ä¸Ž history çš„ã€Œå†…å˜æ˜¯ç£ç›˜
+        // æŠ•å½±ã€çºªå¾‹ä¸åŒï¼šack æ˜¯æŸ¥è¯¢é¢äº‹å®žï¼Œä¸æ˜¯æ¨¡åž‹ä¸Šä¸‹æ–‡ï¼Œä¸¢å¤±åªå½±å“é‡å¯åŽçš„å¯æŸ¥æ€§ã€‚
         let disk_result = self.store.append_ack(&self.id, command_id, ack);
         if let Ok(mut guard) = self.inbox.host().transcript_acks.lock() {
             guard.insert(command_id.to_string(), ack.clone());
@@ -1625,16 +1891,16 @@ impl Session {
         disk_result
     }
 
-    // ── 模型历史（session memory 规则 1 的唯一写入口）──
+    // â”€â”€ æ¨¡åž‹åŽ†å²ï¼ˆsession memory è§„åˆ™ 1 çš„å”¯ä¸€å†™å…¥å£ï¼‰â”€â”€
 
-    /// 历史快照（供 turn 组装请求体）。
+    /// åŽ†å²å¿«ç…§ï¼ˆä¾› turn ç»„è£…è¯·æ±‚ä½“ï¼‰ã€‚
     ///
-    /// **锁中毒返回 `Err`，不是空历史**（review round2 MINOR-C）。原注释写的是
-    /// 「fail-closed」，但返回 `Vec::new()` 恰恰是 fail-**open**：`turn.rs` 会拿这个
-    /// 空历史组装请求体，模型在没有上下文的情况下回答——正是 MAJOR-1 那类「模型看到
-    /// 的上下文与 durable 状态不一致」。`Mutex` 中毒意味着持锁期间已经发生过 panic，
-    /// 诚实的回应是让本轮失败，而不是编造一段对话。（对照 `project_deltas` 用
-    /// `poisoned.into_inner()`：那是投影路径、可容忍；这里是**输入**路径，不可。）
+    /// **é”ä¸æ¯’è¿”å›ž `Err`ï¼Œä¸æ˜¯ç©ºåŽ†å²**ï¼ˆreview round2 MINOR-Cï¼‰ã€‚åŽŸæ³¨é‡Šå†™çš„æ˜¯
+    /// ã€Œfail-closedã€ï¼Œä½†è¿”å›ž `Vec::new()` æ°æ°æ˜¯ fail-**open**ï¼š`turn.rs` ä¼šæ‹¿è¿™ä¸ª
+    /// ç©ºåŽ†å²ç»„è£…è¯·æ±‚ä½“ï¼Œæ¨¡åž‹åœ¨æ²¡æœ‰ä¸Šä¸‹æ–‡çš„æƒ…å†µä¸‹å›žç”â€”â€”æ£æ˜¯ MAJOR-1 é‚£ç±»ã€Œæ¨¡åž‹çœ‹åˆ°
+    /// çš„ä¸Šä¸‹æ–‡ä¸Ž durable çŠ¶æ€ä¸ä¸€è‡´ã€ã€‚`Mutex` ä¸æ¯’æ„å‘³ç€æŒé”æœŸé—´å·²ç»å‘ç”Ÿè¿‡ panicï¼Œ
+    /// è¯šå®žçš„å›žåº”æ˜¯è®©æœ¬è½®å¤±è´¥ï¼Œè€Œä¸æ˜¯ç¼–é€ ä¸€æ®µå¯¹è¯ã€‚ï¼ˆå¯¹ç…§ `project_deltas` ç”¨
+    /// `poisoned.into_inner()`ï¼šé‚£æ˜¯æŠ•å½±è·¯å¾„ã€å¯å®¹å¿ï¼›è¿™é‡Œæ˜¯**è¾“å…¥**è·¯å¾„ï¼Œä¸å¯ã€‚ï¼‰
     pub fn history_snapshot(&self) -> Result<Vec<Message>, crate::store::StoreError> {
         self.history
             .lock()
@@ -1642,22 +1908,22 @@ impl Session {
             .map_err(|_| crate::store::StoreError::HistoryPoisoned)
     }
 
-    /// 追加一条历史消息：**先落盘再进内存**，失败可观测。
+    /// è¿½åŠ ä¸€æ¡åŽ†å²æ¶ˆæ¯ï¼š**å…ˆè½ç›˜å†è¿›å†…å˜**ï¼Œå¤±è´¥å¯è§‚æµ‹ã€‚
     ///
-    /// 顺序与行投影一致（先 durable 后可见），理由是重启后回放的权威来源是磁盘：
-    /// 内存里多一条而磁盘没有的消息，会在重启后凭空消失，等于把「模型以为发生过
-    /// 的事」变成不可复现。落盘失败时**不**进内存——内存状态必须始终是磁盘状态的
-    /// 投影，否则 fail-closed 方向就反了。
+    /// é¡ºåºä¸Žè¡ŒæŠ•å½±ä¸€è‡´ï¼ˆå…ˆ durable åŽå¯è§ï¼‰ï¼Œç†ç”±æ˜¯é‡å¯åŽå›žæ”¾çš„æƒå¨æ¥æºæ˜¯ç£ç›˜ï¼š
+    /// å†…å˜é‡Œå¤šä¸€æ¡è€Œç£ç›˜æ²¡æœ‰çš„æ¶ˆæ¯ï¼Œä¼šåœ¨é‡å¯åŽå‡ç©ºæ¶ˆå¤±ï¼Œç‰äºŽæŠŠã€Œæ¨¡åž‹ä»¥ä¸ºå‘ç”Ÿè¿‡
+    /// çš„äº‹ã€å˜æˆä¸å¯å¤çŽ°ã€‚è½ç›˜å¤±è´¥æ—¶**ä¸**è¿›å†…å˜â€”â€”å†…å˜çŠ¶æ€å¿…é¡»å§‹ç»ˆæ˜¯ç£ç›˜çŠ¶æ€çš„
+    /// æŠ•å½±ï¼Œå¦åˆ™ fail-closed æ–¹å‘å°±åäº†ã€‚
     ///
-    /// **返回 `Result` 而不是 `()` 是刻意的**（review MAJOR-1）：调用方在落盘失败
-    /// 时必须能拒绝继续。`turn.rs` 记录本轮用户输入后就用 `history_snapshot()`
-    /// 组装请求体；若写失败被静默吞掉，模型会去回答一个**从未收到**的问题，而 turn
-    /// 仍以 `completedSuccess` 落定，UI 上还显示着用户的问题与一个对不上的回答。
-    /// 返回值让「输入没被记住」变成调用方可断言的 typed 错误。
+    /// **è¿”å›ž `Result` è€Œä¸æ˜¯ `()` æ˜¯åˆ»æ„çš„**ï¼ˆreview MAJOR-1ï¼‰ï¼šè°ƒç”¨æ–¹åœ¨è½ç›˜å¤±è´¥
+    /// æ—¶å¿…é¡»èƒ½æ‹’ç»ç»§ç»ã€‚`turn.rs` è®°å½•æœ¬è½®ç”¨æˆ·è¾“å…¥åŽå°±ç”¨ `history_snapshot()`
+    /// ç»„è£…è¯·æ±‚ä½“ï¼›è‹¥å†™å¤±è´¥è¢«é™é»˜åžæŽ‰ï¼Œæ¨¡åž‹ä¼šåŽ»å›žç”ä¸€ä¸ª**ä»Žæœªæ”¶åˆ°**çš„é—®é¢˜ï¼Œè€Œ turn
+    /// ä»ä»¥ `completedSuccess` è½å®šï¼ŒUI ä¸Šè¿˜æ˜¾ç¤ºç€ç”¨æˆ·çš„é—®é¢˜ä¸Žä¸€ä¸ªå¯¹ä¸ä¸Šçš„å›žç”ã€‚
+    /// è¿”å›žå€¼è®©ã€Œè¾“å…¥æ²¡è¢«è®°ä½ã€å˜æˆè°ƒç”¨æ–¹å¯æ–è¨€çš„ typed é”™è¯¯ã€‚
     pub fn append_history(&self, message: Message) -> Result<(), crate::store::StoreError> {
         self.store.append_history(&self.id, &message)?;
-        // 落盘成功后**必须**进内存；锁中毒意味着持锁期间已经 panic，本轮不能再继续，
-        // 否则内存与磁盘永久分叉且无信号（fail-open）。把中毒升级成 HistoryPoisoned。
+        // è½ç›˜æˆåŠŸåŽ**å¿…é¡»**è¿›å†…å˜ï¼›é”ä¸æ¯’æ„å‘³ç€æŒé”æœŸé—´å·²ç» panicï¼Œæœ¬è½®ä¸èƒ½å†ç»§ç»ï¼Œ
+        // å¦åˆ™å†…å˜ä¸Žç£ç›˜æ°¸ä¹…åˆ†å‰ä¸”æ— ä¿¡å·ï¼ˆfail-openï¼‰ã€‚æŠŠä¸æ¯’å‡çº§æˆ HistoryPoisonedã€‚
         let mut guard = self
             .history
             .lock()
@@ -1685,24 +1951,24 @@ impl Session {
         std::fs::write(&path, body).map_err(|error| format!("write todos.json: {error}"))
     }
 
-    /// 压缩后用新历史整体替换（同样先落盘再改内存），失败可观测。
+    /// åŽ‹ç¼©åŽç”¨æ–°åŽ†å²æ•´ä½“æ›¿æ¢ï¼ˆåŒæ ·å…ˆè½ç›˜å†æ”¹å†…å˜ï¼‰ï¼Œå¤±è´¥å¯è§‚æµ‹ã€‚
     ///
-    /// 是否值得替换由调用方判断（microcompact 看是否有消息被瘦身，LLM 摘要看长度
-    /// 是否真的变短）；本方法只负责「先落盘、后改内存」这一个不变量，不替压缩器
-    /// 做决策——策略属于压缩层，持久化属于 session，两者不混。
+    /// æ˜¯å¦å€¼å¾—æ›¿æ¢ç”±è°ƒç”¨æ–¹åˆ¤æ–ï¼ˆmicrocompact çœ‹æ˜¯å¦æœ‰æ¶ˆæ¯è¢«ç˜¦èº«ï¼ŒLLM æ‘˜è¦çœ‹é•¿åº¦
+    /// æ˜¯å¦çœŸçš„å˜çŸï¼‰ï¼›æœ¬æ–¹æ³•åªè´Ÿè´£ã€Œå…ˆè½ç›˜ã€åŽæ”¹å†…å˜ã€è¿™ä¸€ä¸ªä¸å˜é‡ï¼Œä¸æ›¿åŽ‹ç¼©å™¨
+    /// åšå†³ç–â€”â€”ç–ç•¥å±žäºŽåŽ‹ç¼©å±‚ï¼ŒæŒä¹…åŒ–å±žäºŽ sessionï¼Œä¸¤è€…ä¸æ··ã€‚
     ///
-    /// **与 `append_history` 同样返回 `Result`**（review round2 NEW MAJOR-A）：这里
-    /// 静默吞掉写失败比 `append_history` 更糟——压缩事件一丢，磁盘保留的是**压缩前**
-    /// 的历史，而本轮模型看到的是压缩后的，两者永久分叉且无任何信号。调用方必须能
-    /// 把这个失败并进本轮的 `history_persist_failed` 记账。
-    /// 分支截断（`editUserQuery` / `retryTurn` 的 durable 侧）：行集切到
-    /// `from_row_id` 之前（含该行），模型历史切回 `history_keep` 条。
-    /// **先磁盘后内存**：任一步失败都不改动内存投影。
+    /// **ä¸Ž `append_history` åŒæ ·è¿”å›ž `Result`**ï¼ˆreview round2 NEW MAJOR-Aï¼‰ï¼šè¿™é‡Œ
+    /// é™é»˜åžæŽ‰å†™å¤±è´¥æ¯” `append_history` æ›´ç³Ÿâ€”â€”åŽ‹ç¼©äº‹ä»¶ä¸€ä¸¢ï¼Œç£ç›˜ä¿ç•™çš„æ˜¯**åŽ‹ç¼©å‰**
+    /// çš„åŽ†å²ï¼Œè€Œæœ¬è½®æ¨¡åž‹çœ‹åˆ°çš„æ˜¯åŽ‹ç¼©åŽçš„ï¼Œä¸¤è€…æ°¸ä¹…åˆ†å‰ä¸”æ— ä»»ä½•ä¿¡å·ã€‚è°ƒç”¨æ–¹å¿…é¡»èƒ½
+    /// æŠŠè¿™ä¸ªå¤±è´¥å¹¶è¿›æœ¬è½®çš„ `history_persist_failed` è®°è´¦ã€‚
+    /// åˆ†æ”¯æˆªæ–ï¼ˆ`editUserQuery` / `retryTurn` çš„ durable ä¾§ï¼‰ï¼šè¡Œé›†åˆ‡åˆ°
+    /// `from_row_id` ä¹‹å‰ï¼ˆå«è¯¥è¡Œï¼‰ï¼Œæ¨¡åž‹åŽ†å²åˆ‡å›ž `history_keep` æ¡ã€‚
+    /// **å…ˆç£ç›˜åŽå†…å˜**ï¼šä»»ä¸€æ¥å¤±è´¥éƒ½ä¸æ”¹åŠ¨å†…å˜æŠ•å½±ã€‚
     ///
-    /// WHY 第二条写失败要补偿：只落了一条 `rowsTruncated` 就返回错误，磁盘会停在
-    /// 「行已截、历史未截」的半程状态，重放出来的行集比历史少一轮——模型上下文与
-    /// UI 行集分叉。补偿是把刚截掉的行用 `Row` 条目原样补回（此刻内存还没动过），
-    /// 重放结果回到截断前，调用方的 fail-closed 拒绝才有意义。
+    /// WHY ç¬¬äºŒæ¡å†™å¤±è´¥è¦è¡¥å¿ï¼šåªè½äº†ä¸€æ¡ `rowsTruncated` å°±è¿”å›žé”™è¯¯ï¼Œç£ç›˜ä¼šåœåœ¨
+    /// ã€Œè¡Œå·²æˆªã€åŽ†å²æœªæˆªã€çš„åŠç¨‹çŠ¶æ€ï¼Œé‡æ”¾å‡ºæ¥çš„è¡Œé›†æ¯”åŽ†å²å°‘ä¸€è½®â€”â€”æ¨¡åž‹ä¸Šä¸‹æ–‡ä¸Ž
+    /// UI è¡Œé›†åˆ†å‰ã€‚è¡¥å¿æ˜¯æŠŠåˆšæˆªæŽ‰çš„è¡Œç”¨ `Row` æ¡ç›®åŽŸæ ·è¡¥å›žï¼ˆæ¤åˆ»å†…å˜è¿˜æ²¡åŠ¨è¿‡ï¼‰ï¼Œ
+    /// é‡æ”¾ç»“æžœå›žåˆ°æˆªæ–å‰ï¼Œè°ƒç”¨æ–¹çš„ fail-closed æ‹’ç»æ‰æœ‰æ„ä¹‰ã€‚
     pub fn truncate_branch(
         &self,
         from_row_id: u64,
@@ -1746,26 +2012,26 @@ impl Session {
             let keep = history_keep.min(guard.len());
             guard.truncate(keep);
         }
-        // 被截掉的轮：起始点 >= history_keep，或 turnHeader 行本身已被截掉。
-        // 只按起始点筛会把目标轮自己留下（它的起点正好 == history_keep），
-        // 下一次 edit/retry 就会拿着一个已经不存在的轮做截断。
+        // è¢«æˆªæŽ‰çš„è½®ï¼šèµ·å§‹ç‚¹ >= history_keepï¼Œæˆ– turnHeader è¡Œæœ¬èº«å·²è¢«æˆªæŽ‰ã€‚
+        // åªæŒ‰èµ·å§‹ç‚¹ç›ä¼šæŠŠç›®æ ‡è½®è‡ªå·±ç•™ä¸‹ï¼ˆå®ƒçš„èµ·ç‚¹æ£å¥½ == history_keepï¼‰ï¼Œ
+        // ä¸‹ä¸€æ¬¡ edit/retry å°±ä¼šæ‹¿ç€ä¸€ä¸ªå·²ç»ä¸å˜åœ¨çš„è½®åšæˆªæ–ã€‚
         if let Ok(mut guard) = self.turn_history_starts.lock() {
             guard.retain(|(turn_id, start)| {
                 *start < history_keep && !Self::is_dropped_header(turn_id, &dropped_rows)
             });
         }
-        // 被截掉的轮不再可回滚：记录留在台账里，rewind 就会去恢复一个
-        // 已经不存在于对话中的轮次。
+        // è¢«æˆªæŽ‰çš„è½®ä¸å†å¯å›žæ»šï¼šè®°å½•ç•™åœ¨å°è´¦é‡Œï¼Œrewind å°±ä¼šåŽ»æ¢å¤ä¸€ä¸ª
+        // å·²ç»ä¸å˜åœ¨äºŽå¯¹è¯ä¸çš„è½®æ¬¡ã€‚
         self.file_ledger
             .drop_turns(&dropped_turn_ids(&dropped_rows));
-        // 被截掉的轮不再可回滚：它的文件记录留在台账里，rewind 就会去恢复一个
-        // 已经不存在于对话中的轮次。
+        // è¢«æˆªæŽ‰çš„è½®ä¸å†å¯å›žæ»šï¼šå®ƒçš„æ–‡ä»¶è®°å½•ç•™åœ¨å°è´¦é‡Œï¼Œrewind å°±ä¼šåŽ»æ¢å¤ä¸€ä¸ª
+        // å·²ç»ä¸å˜åœ¨äºŽå¯¹è¯ä¸çš„è½®æ¬¡ã€‚
         self.file_ledger
             .drop_turns(&dropped_turn_ids(&dropped_rows));
         Ok(())
     }
 
-    /// 轮锚点是否属于被截掉的行：按 turnHeader 的 turnId 判定。
+    /// è½®é”šç‚¹æ˜¯å¦å±žäºŽè¢«æˆªæŽ‰çš„è¡Œï¼šæŒ‰ turnHeader çš„ turnId åˆ¤å®šã€‚
     fn is_dropped_header(turn_id: &str, dropped_rows: &[Value]) -> bool {
         dropped_rows.iter().any(|row| {
             row.get("kind").and_then(Value::as_str) == Some("turnHeader")
@@ -1773,12 +2039,12 @@ impl Session {
         })
     }
 
-    /// 分叉用的只读切片：父会话的前 `row_count` 行与前 `history_end` 条模型历史。
+    /// åˆ†å‰ç”¨çš„åªè¯»åˆ‡ç‰‡ï¼šçˆ¶ä¼šè¯çš„å‰ `row_count` è¡Œä¸Žå‰ `history_end` æ¡æ¨¡åž‹åŽ†å²ã€‚
     ///
-    /// 复制时**剥掉 `actions.canRewindFiles`**：fork 只复制对话，不接管工作区，
-    /// child 的台账是空的；留着这个键等于 advertise 一个 child 执行不了的动作
-    /// （它会去删父会话在共享 workspace 里留下的文件）。`fileChanges` 作为展示
-    /// 数据保留。
+    /// å¤åˆ¶æ—¶**å‰¥æŽ‰ `actions.canRewindFiles`**ï¼šfork åªå¤åˆ¶å¯¹è¯ï¼Œä¸æŽ¥ç®¡å·¥ä½œåŒºï¼Œ
+    /// child çš„å°è´¦æ˜¯ç©ºçš„ï¼›ç•™ç€è¿™ä¸ªé”®ç‰äºŽ advertise ä¸€ä¸ª child æ‰§è¡Œä¸äº†çš„åŠ¨ä½œ
+    /// ï¼ˆå®ƒä¼šåŽ»åˆ çˆ¶ä¼šè¯åœ¨å…±äº« workspace é‡Œç•™ä¸‹çš„æ–‡ä»¶ï¼‰ã€‚`fileChanges` ä½œä¸ºå±•ç¤º
+    /// æ•°æ®ä¿ç•™ã€‚
     pub fn conversation_copy(
         &self,
         row_count: usize,
@@ -1811,10 +2077,10 @@ impl Session {
         (rows, history)
     }
 
-    /// 把某一轮 turnHeader 的 `fileChanges.state` 改成 `"reverted"`（rewind 成功后）。
+    /// æŠŠæŸä¸€è½® turnHeader çš„ `fileChanges.state` æ”¹æˆ `"reverted"`ï¼ˆrewind æˆåŠŸåŽï¼‰ã€‚
     ///
-    /// WHY 由 host 改写而不是让客户端自己标：state 是"还能不能再回滚"的权威事实，
-    /// 两次 rewind 会把同一批文件反复覆盖；TS 用同一套标记做 `canRewindFiles` 门禁。
+    /// WHY ç”± host æ”¹å†™è€Œä¸æ˜¯è®©å®¢æˆ·ç«¯è‡ªå·±æ ‡ï¼šstate æ˜¯"è¿˜èƒ½ä¸èƒ½å†å›žæ»š"çš„æƒå¨äº‹å®žï¼Œ
+    /// ä¸¤æ¬¡ rewind ä¼šæŠŠåŒä¸€æ‰¹æ–‡ä»¶åå¤è¦†ç›–ï¼›TS ç”¨åŒä¸€å¥—æ ‡è®°åš `canRewindFiles` é—¨ç¦ã€‚
     pub fn mark_turn_files_reverted(&self, turn_id: &str) -> Vec<String> {
         let mut updated: Option<Value> = None;
         if let Ok(mut guard) = self.rows.lock() {
@@ -1854,7 +2120,7 @@ impl Session {
         self.project_deltas(vec![rows::row_upserted(row)], false)
     }
 
-    /// 分支截断的投影帧：一个 `row.removed{fromRowId}`（删除该行及其后所有）。
+    /// åˆ†æ”¯æˆªæ–çš„æŠ•å½±å¸§ï¼šä¸€ä¸ª `row.removed{fromRowId}`ï¼ˆåˆ é™¤è¯¥è¡ŒåŠå…¶åŽæ‰€æœ‰ï¼‰ã€‚
     pub fn project_rows_removed(&self, from_row_id: u64) -> Vec<String> {
         self.project_deltas(vec![rows::row_removed(from_row_id)], false)
     }
@@ -1869,11 +2135,11 @@ impl Session {
         Ok(())
     }
 
-    // ── 订阅者与帧发射 ──
+    // â”€â”€ è®¢é˜…è€…ä¸Žå¸§å‘å°„ â”€â”€
 
     pub fn add_subscriber(&self, id: String, profile: DeliveryProfileName) {
-        // 同一 subscriptionId 重新订阅 = 替换旧连接（幂等），否则会保留两个同名
-        // subscriber，同一 op 被投影两次（重复帧）。
+        // åŒä¸€ subscriptionId é‡æ–°è®¢é˜… = æ›¿æ¢æ—§è¿žæŽ¥ï¼ˆå¹‚ç‰ï¼‰ï¼Œå¦åˆ™ä¼šä¿ç•™ä¸¤ä¸ªåŒå
+        // subscriberï¼ŒåŒä¸€ op è¢«æŠ•å½±ä¸¤æ¬¡ï¼ˆé‡å¤å¸§ï¼‰ã€‚
         self.remove_subscriber(&id);
         let subscriber = Subscriber {
             id,
@@ -1959,16 +2225,354 @@ impl Session {
             .unwrap_or(0)
     }
 
-    /// 投影一批 delta：入各订阅者待发队列；到期或 force 时打帧。
-    /// 返回需要写入 stdout 的完整 NDJSON 行（每订阅者一至多帧）。
+    /// æŠ•å½±ä¸€æ‰¹ deltaï¼šå…¥å„è®¢é˜…è€…å¾…å‘é˜Ÿåˆ—ï¼›åˆ°æœŸæˆ– force æ—¶æ‰“å¸§ã€‚
+    /// è¿”å›žéœ€è¦å†™å…¥ stdout çš„å®Œæ•´ NDJSON è¡Œï¼ˆæ¯è®¢é˜…è€…ä¸€è‡³å¤šå¸§ï¼‰ã€‚
     pub fn project_deltas(&self, deltas: Vec<Value>, force: bool) -> Vec<String> {
         self.project_deltas_inner(deltas, force, true)
     }
 
-    /// 同步命令处理器用：即使 turn 正在 eager 投递，本调用产出的帧也返回给调用方，
-    /// 由它排在 response 之后发送（保证「响应先于帧」）。
+    /// åŒæ¥å‘½ä»¤å¤„ç†å™¨ç”¨ï¼šå³ä½¿ turn æ£åœ¨ eager æŠ•é€’ï¼Œæœ¬è°ƒç”¨äº§å‡ºçš„å¸§ä¹Ÿè¿”å›žç»™è°ƒç”¨æ–¹ï¼Œ
+    /// ç”±å®ƒæŽ’åœ¨ response ä¹‹åŽå‘é€ï¼ˆä¿è¯ã€Œå“åº”å…ˆäºŽå¸§ã€ï¼‰ã€‚
     pub fn project_deltas_deferred(&self, deltas: Vec<Value>, force: bool) -> Vec<String> {
         self.project_deltas_inner(deltas, force, false)
+    }
+
+    /// Translate the canonical v4 row deltas into protocol session events.
+    ///
+    /// WHY here: `project_deltas_inner` is the single funnel every lifecycle point
+    /// already goes through (turn start/finish, user input, assistant text, tools,
+    /// interaction state). Projecting the ledger from the same deltas means the two
+    /// views can never disagree and no call site grows a second write path.
+    fn record_protocol_events(&self, deltas: &[Value]) {
+        // One snapshot per batch: `row.delta` needs the row's turn/message identity,
+        // and a streaming turn can carry many deltas per projection call.
+        let rows_for_deltas = deltas
+            .iter()
+            .any(|delta| delta.get("op").and_then(Value::as_str) == Some(rows::OP_ROW_DELTA))
+            .then(|| self.rows_snapshot());
+        for delta in deltas {
+            match delta.get("op").and_then(Value::as_str) {
+                Some(rows::OP_ROW_APPENDED) | Some(rows::OP_ROW_UPSERTED) => {
+                    let appended =
+                        delta.get("op").and_then(Value::as_str) == Some(rows::OP_ROW_APPENDED);
+                    if let Some(row) = delta.get("row") {
+                        self.record_row_event(row, appended);
+                    }
+                }
+                Some(rows::OP_ROW_DELTA) => {
+                    let path = delta.get("path").and_then(Value::as_str).unwrap_or("");
+                    let append = delta.get("append").and_then(Value::as_str).unwrap_or("");
+                    if path != "text" || append.is_empty() {
+                        continue;
+                    }
+                    let row_id = delta.get("rowId").and_then(Value::as_u64).unwrap_or(0);
+                    let Some(row) = rows_for_deltas.as_ref().and_then(|rows| {
+                        rows.iter()
+                            .find(|row| row.get("rowId").and_then(Value::as_u64) == Some(row_id))
+                    }) else {
+                        continue;
+                    };
+                    let turn_id = row
+                        .get("turnId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let message_id = row
+                        .get("entityId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if turn_id.is_empty() || message_id.is_empty() {
+                        continue;
+                    }
+                    self.append_part_delta(turn_id, message_id, message_id, "text", append);
+                }
+                Some(rows::OP_ROW_REMOVED) => {
+                    let from_row_id = delta.get("fromRowId").and_then(Value::as_u64).unwrap_or(0);
+                    let removed: Vec<(u64, String)> = {
+                        let mut guard = match self.event_entities.lock() {
+                            Ok(guard) => guard,
+                            Err(poisoned) => poisoned.into_inner(),
+                        };
+                        let ids: Vec<u64> = guard
+                            .keys()
+                            .copied()
+                            .filter(|row_id| *row_id >= from_row_id)
+                            .collect();
+                        ids.into_iter()
+                            .filter_map(|row_id| guard.remove(&row_id).map(|id| (row_id, id)))
+                            .collect()
+                    };
+                    let mut seen = HashSet::new();
+                    for (_, message_id) in removed {
+                        if seen.insert(message_id.clone()) {
+                            self.append_session_event(
+                                "message.removed",
+                                None,
+                                json!({"messageId": message_id, "reason": "rewind"}),
+                            );
+                        }
+                    }
+                }
+                Some(rows::OP_STATE_UPDATED) => {
+                    if let Some(patch) = delta.get("patch") {
+                        self.append_session_event("session.updated", None, patch.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn record_row_event(&self, row: &Value, appended: bool) {
+        let kind = row.get("kind").and_then(Value::as_str).unwrap_or_default();
+        let turn_id = row
+            .get("turnId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let turn = (!turn_id.is_empty()).then_some(turn_id.as_str());
+        match kind {
+            "turnHeader" => {
+                let state = row.get("state").and_then(Value::as_str).unwrap_or_default();
+                let source_command_id = row
+                    .get("sourceCommandId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                if state == "running" && appended {
+                    let history_round_count = row
+                        .get("historyRoundCount")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    let input = self
+                        .turn_header_facts
+                        .lock()
+                        .ok()
+                        .and_then(|guard| {
+                            guard.get(source_command_id).map(|fact| fact.input.clone())
+                        })
+                        .unwrap_or_default();
+                    let mut payload = json!({
+                        "turnNumber": history_round_count + 1,
+                        "input": input,
+                        "inputId": source_command_id,
+                        "messageId": format!("turn:{turn_id}"),
+                        "originMeta": {"origin": row.get("origin")},
+                    });
+                    if let Some(object) = payload.as_object_mut() {
+                        if let Some(kind) = row.get("executionKind").and_then(Value::as_str) {
+                            object.insert("executionKind".to_string(), json!(kind));
+                        }
+                        if let Some(target) = row.get("targetId").and_then(Value::as_str) {
+                            object.insert("targetId".to_string(), json!(target));
+                        }
+                    }
+                    self.append_session_event("turn.started", turn, payload);
+                } else if state == "completedSuccess" {
+                    self.flush_pending_delta();
+                    let response = self.turn_response_text(&turn_id);
+                    let tool_call_count = self
+                        .rows_snapshot()
+                        .iter()
+                        .filter(|row| {
+                            row.get("kind").and_then(Value::as_str) == Some("toolCall")
+                                && row.get("turnId").and_then(Value::as_str) == Some(&turn_id)
+                        })
+                        .count() as u64;
+                    let usage = self.turn_usage_delta();
+                    let token_count = usage
+                        .get("inputTokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0)
+                        .saturating_add(
+                            usage
+                                .get("outputTokens")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0),
+                        );
+                    let duration_ms = row
+                        .get("startedAt")
+                        .and_then(Value::as_i64)
+                        .map(|started| (now_ms() - started).max(0))
+                        .unwrap_or(0);
+                    self.append_session_event(
+                        "turn.completed",
+                        turn,
+                        json!({
+                            "response": response,
+                            "tokenCount": token_count,
+                            "usage": usage,
+                            "toolCallCount": tool_call_count,
+                            "historyRoundCount": row.get("historyRoundCount").cloned().unwrap_or(json!(0)),
+                            "duration": duration_ms as f64 / 1000.0,
+                            "inputId": source_command_id,
+                            "resultType": "success",
+                        }),
+                    );
+                } else if !state.is_empty() && state != "running" {
+                    self.flush_pending_delta();
+                    self.append_session_event(
+                        "turn.failed",
+                        turn,
+                        json!({
+                            "error": {"type": "TurnFailed", "message": state},
+                            "turnPhase": state,
+                            "inputId": source_command_id,
+                        }),
+                    );
+                }
+            }
+            "userInput" => {
+                let message_id = row
+                    .get("entityId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let text = row.get("text").and_then(Value::as_str).unwrap_or("");
+                let mut payload = json!({"content": text, "type": "user"});
+                if let Some(attachments) = row.get("attachments") {
+                    if let Some(object) = payload.as_object_mut() {
+                        object.insert("attachments".to_string(), attachments.clone());
+                    }
+                }
+                self.append_session_event("message.upserted", turn, payload);
+                self.append_session_event(
+                    "part.upserted",
+                    turn,
+                    json!({"part": {
+                        "partId": message_id,
+                        "sessionId": self.id,
+                        "messageId": message_id,
+                        "type": "text",
+                        "text": text,
+                    }}),
+                );
+                self.remember_entity(row, &message_id);
+            }
+            "assistantText" => {
+                let message_id = row
+                    .get("entityId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                if appended {
+                    self.append_session_event(
+                        "message.upserted",
+                        turn,
+                        json!({"content": "", "type": "assistant"}),
+                    );
+                } else {
+                    let state = row.get("state").and_then(Value::as_str).unwrap_or("");
+                    let text = row.get("text").and_then(Value::as_str).unwrap_or("");
+                    if !text.is_empty() && state != "streaming" {
+                        self.flush_pending_delta();
+                        self.append_session_event(
+                            "part.upserted",
+                            turn,
+                            json!({"part": {
+                                "partId": message_id,
+                                "sessionId": self.id,
+                                "messageId": message_id,
+                                "type": "text",
+                                "text": text,
+                            }}),
+                        );
+                    }
+                }
+                self.remember_entity(row, &message_id);
+            }
+            "reasoning" => {
+                let message_id = row
+                    .get("entityId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let text = row.get("text").and_then(Value::as_str).unwrap_or("");
+                let state = row.get("state").and_then(Value::as_str).unwrap_or("");
+                if !appended && !text.is_empty() && state != "streaming" {
+                    self.append_session_event(
+                        "part.upserted",
+                        turn,
+                        json!({"part": {
+                            "partId": message_id,
+                            "sessionId": self.id,
+                            "messageId": message_id,
+                            "type": "reasoning",
+                            "text": text,
+                        }}),
+                    );
+                }
+                self.remember_entity(row, &message_id);
+            }
+            "toolCall" => {
+                let tool_call_id = row
+                    .get("toolCallId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let tool_name = row
+                    .get("toolName")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let status = row.get("status").and_then(Value::as_str).unwrap_or("");
+                let payload = match status {
+                    "running" | "pendingApproval" => json!({
+                        "kind": "started",
+                        "toolCallId": tool_call_id,
+                        "toolName": tool_name,
+                        "startedAt": row.get("startedAt").and_then(Value::as_i64).unwrap_or_else(now_ms),
+                    }),
+                    "success" => json!({
+                        "kind": "result",
+                        "toolCallId": tool_call_id,
+                        "toolName": tool_name,
+                        "result": row.get("output").cloned().unwrap_or_else(|| json!({})),
+                        "duration": row
+                            .get("endedAt")
+                            .and_then(Value::as_i64)
+                            .unwrap_or_else(now_ms)
+                            .saturating_sub(
+                                row.get("startedAt").and_then(Value::as_i64).unwrap_or_else(now_ms)
+                            ) as f64
+                            / 1000.0,
+                    }),
+                    "error" | "cancelled" => json!({
+                        "kind": "error",
+                        "toolCallId": tool_call_id,
+                        "toolName": tool_name,
+                        "error": {
+                            "type": status,
+                            "message": row
+                                .get("error")
+                                .and_then(|error| error.get("message"))
+                                .and_then(Value::as_str)
+                                .unwrap_or(status),
+                        },
+                    }),
+                    _ => return,
+                };
+                self.append_session_event("tool.updated", turn, payload);
+            }
+            _ => {}
+        }
+    }
+
+    fn remember_entity(&self, row: &Value, entity_id: &str) {
+        if let Some(row_id) = row.get("rowId").and_then(Value::as_u64) {
+            if let Ok(mut guard) = self.event_entities.lock() {
+                guard.insert(row_id, entity_id.to_string());
+            }
+        }
+    }
+
+    /// The last completed assistant text for a turn (`turn.completed.response`).
+    fn turn_response_text(&self, turn_id: &str) -> String {
+        self.rows_snapshot()
+            .into_iter()
+            .rev()
+            .find(|row| {
+                row.get("kind").and_then(Value::as_str) == Some("assistantText")
+                    && row.get("turnId").and_then(Value::as_str) == Some(turn_id)
+            })
+            .and_then(|row| row.get("text").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_default()
     }
 
     fn project_deltas_inner(
@@ -1978,6 +2582,7 @@ impl Session {
         allow_eager: bool,
     ) -> Vec<String> {
         if !deltas.is_empty() {
+            self.record_protocol_events(&deltas);
             if let Ok(mut log) = self.resume_log.lock() {
                 log.push_back((self.op_seq(), deltas.clone()));
                 while log.len() > 2_000 {
@@ -2010,8 +2615,8 @@ impl Session {
         out
     }
 
-    /// 定时 flush：flushWindowMs 到期后把滞留 delta 发出。turn 结束后的尾帧与
-    /// 静默期的窗口推进都靠它，不依赖新事件到达（TS 侧同为由定时器驱动）。
+    /// å®šæ—¶ flushï¼šflushWindowMs åˆ°æœŸåŽæŠŠæ»žç•™ delta å‘å‡ºã€‚turn ç»“æŸåŽçš„å°¾å¸§ä¸Ž
+    /// é™é»˜æœŸçš„çª—å£æŽ¨è¿›éƒ½é å®ƒï¼Œä¸ä¾èµ–æ–°äº‹ä»¶åˆ°è¾¾ï¼ˆTS ä¾§åŒä¸ºç”±å®šæ—¶å™¨é©±åŠ¨ï¼‰ã€‚
     pub fn flush_expired(&self) -> Vec<String> {
         let now = now_ms() as i128;
         let mut out = Vec::new();
@@ -2057,7 +2662,7 @@ impl Session {
         match line {
             Some(line) => {
                 subscriber.replay.push(line.clone());
-                // turn 期间立即经唯一 outbox 投递，调用方不再把它带回去延后发送。
+                // turn æœŸé—´ç«‹å³ç»å”¯ä¸€ outbox æŠ•é€’ï¼Œè°ƒç”¨æ–¹ä¸å†æŠŠå®ƒå¸¦å›žåŽ»å»¶åŽå‘é€ã€‚
                 if allow_eager && self.deliver_eager(&line) {
                     None
                 } else {
@@ -2068,7 +2673,7 @@ impl Session {
         }
     }
 
-    /// 全量 snapshot 帧（initial / recovery）。
+    /// å…¨é‡ snapshot å¸§ï¼ˆinitial / recoveryï¼‰ã€‚
     pub fn project_snapshot(&self, subscriber_id: &str, delivery_kind: &str) -> Vec<String> {
         let (title, title_source) = self.title();
         let usage = self.usage();
@@ -2141,7 +2746,7 @@ impl Session {
         match frame::encode_frame_line(&input) {
             Ok(line) => Some(line),
             Err(error) => {
-                // 信封超限是 typed error：投影侧记录并可观测，绝不静默丢帧后假装成功。
+                // ä¿¡å°è¶…é™æ˜¯ typed errorï¼šæŠ•å½±ä¾§è®°å½•å¹¶å¯è§‚æµ‹ï¼Œç»ä¸é™é»˜ä¸¢å¸§åŽå‡è£…æˆåŠŸã€‚
                 if let Ok(mut guard) = self.last_error.lock() {
                     *guard = Some(snapshot::session_error_info(
                         "fault.frame.envelopeTooLarge",
@@ -2160,14 +2765,14 @@ impl Session {
         self.phase() == "running"
     }
 
-    /// 入队一条后台完成通知（`BackgroundNotifier` 的唯一写入口）。
+    /// å…¥é˜Ÿä¸€æ¡åŽå°å®Œæˆé€šçŸ¥ï¼ˆ`BackgroundNotifier` çš„å”¯ä¸€å†™å…¥å£ï¼‰ã€‚
     pub fn queue_background_result(&self, work: crate::background::BackgroundWork) {
         if let Ok(mut guard) = self.pending_background_results.lock() {
             guard.push(work);
         }
     }
 
-    /// 取出队首通知；`None` = 当前没有待投递的后台结果。
+    /// å–å‡ºé˜Ÿé¦–é€šçŸ¥ï¼›`None` = å½“å‰æ²¡æœ‰å¾…æŠ•é€’çš„åŽå°ç»“æžœã€‚
     pub fn pop_background_result(&self) -> Option<crate::background::BackgroundWork> {
         self.pending_background_results
             .lock()
@@ -2188,7 +2793,7 @@ impl Session {
             .unwrap_or(0)
     }
 
-    /// 通知 drain 的互斥位：返回 true 表示本次调用取得了 drain 所有权。
+    /// é€šçŸ¥ drain çš„äº’æ–¥ä½ï¼šè¿”å›ž true è¡¨ç¤ºæœ¬æ¬¡è°ƒç”¨å–å¾—äº† drain æ‰€æœ‰æƒã€‚
     pub fn begin_background_drain(&self) -> bool {
         !self.background_drain_active.swap(true, Ordering::SeqCst)
     }
@@ -2197,7 +2802,7 @@ impl Session {
         self.background_drain_active.store(false, Ordering::SeqCst);
     }
 
-    /// rowsRange：按 [fromRowId, toRowId] 读行（只读查询，无状态）。
+    /// rowsRangeï¼šæŒ‰ [fromRowId, toRowId] è¯»è¡Œï¼ˆåªè¯»æŸ¥è¯¢ï¼Œæ— çŠ¶æ€ï¼‰ã€‚
     pub fn rows_range(
         &self,
         from_row_id: Option<u64>,
@@ -2217,15 +2822,16 @@ impl Session {
             .collect()
     }
 
-    // ── turn 投影助手（turn.rs 调用）──
+    // â”€â”€ turn æŠ•å½±åŠ©æ‰‹ï¼ˆturn.rs è°ƒç”¨ï¼‰â”€â”€
 
-    /// 落一轮的 turnHeader（origin 由命令类型决定：普通输入 `userInput`，
-    /// edit/retry 重放 `editRerun`）。
+    /// è½ä¸€è½®çš„ turnHeaderï¼ˆorigin ç”±å‘½ä»¤ç±»åž‹å†³å®šï¼šæ™®é€šè¾“å…¥ `userInput`ï¼Œ
+    /// edit/retry é‡æ”¾ `editRerun`ï¼‰ã€‚
     pub fn project_turn_started(
         &self,
         turn_id: &str,
         source_command_id: &str,
         origin: &str,
+        input: &str,
     ) -> Vec<String> {
         let base = self.row_base(turn_id, &format!("turn:{turn_id}"));
         let history_round_count = self.turn_count();
@@ -2237,10 +2843,11 @@ impl Session {
                     started_at: base.created_at,
                     origin: origin.to_string(),
                     history_round_count,
+                    input: input.to_string(),
                 },
             );
         }
-        // 分支截断的历史锚点：本轮开始**之前**已经落了几条消息。
+        // åˆ†æ”¯æˆªæ–çš„åŽ†å²é”šç‚¹ï¼šæœ¬è½®å¼€å§‹**ä¹‹å‰**å·²ç»è½äº†å‡ æ¡æ¶ˆæ¯ã€‚
         if let Ok(mut guard) = self.turn_history_starts.lock() {
             guard.push((turn_id.to_string(), self.history_len()));
         }
@@ -2252,7 +2859,7 @@ impl Session {
                 started_at: base.created_at,
                 source_command_id,
                 history_round_count,
-                // 运行中的轮还没有完整的文件变更，不下发 fileChanges / canRewindFiles。
+                // è¿è¡Œä¸çš„è½®è¿˜æ²¡æœ‰å®Œæ•´çš„æ–‡ä»¶å˜æ›´ï¼Œä¸ä¸‹å‘ fileChanges / canRewindFilesã€‚
                 file_changes: None,
                 can_rewind_files: false,
                 execution_kind: None,
@@ -2263,7 +2870,7 @@ impl Session {
         self.project_deltas(vec![rows::row_appended(header)], false)
     }
 
-    /// 已落轮数（`turnHeader` 记账数；不含正在落的这一轮，调用点在追加之前）。
+    /// å·²è½è½®æ•°ï¼ˆ`turnHeader` è®°è´¦æ•°ï¼›ä¸å«æ£åœ¨è½çš„è¿™ä¸€è½®ï¼Œè°ƒç”¨ç‚¹åœ¨è¿½åŠ ä¹‹å‰ï¼‰ã€‚
     pub fn turn_count(&self) -> usize {
         self.turn_history_starts
             .lock()
@@ -2271,9 +2878,9 @@ impl Session {
             .unwrap_or(0)
     }
 
-    /// 模型历史当前条数（分支锚点的直接来源）。锁中毒时按 0 计，与既有只读口径一致；
-    /// 真正的写路径一律走 `history_snapshot` 的 fail-closed 分支。
-    /// 文件变更台账（工具回合与 rewind 命令共用同一个实例）。
+    /// æ¨¡åž‹åŽ†å²å½“å‰æ¡æ•°ï¼ˆåˆ†æ”¯é”šç‚¹çš„ç›´æŽ¥æ¥æºï¼‰ã€‚é”ä¸æ¯’æ—¶æŒ‰ 0 è®¡ï¼Œä¸Žæ—¢æœ‰åªè¯»å£å¾„ä¸€è‡´ï¼›
+    /// çœŸæ£çš„å†™è·¯å¾„ä¸€å¾‹èµ° `history_snapshot` çš„ fail-closed åˆ†æ”¯ã€‚
+    /// æ–‡ä»¶å˜æ›´å°è´¦ï¼ˆå·¥å…·å›žåˆä¸Ž rewind å‘½ä»¤å…±ç”¨åŒä¸€ä¸ªå®žä¾‹ï¼‰ã€‚
     pub fn file_ledger(&self) -> &Arc<crate::file_ledger::FileLedger> {
         &self.file_ledger
     }
@@ -2282,7 +2889,7 @@ impl Session {
         self.history.lock().map(|guard| guard.len()).unwrap_or(0)
     }
 
-    /// 「轮 → 起始历史条数」的只读快照（分支定位用）。
+    /// ã€Œè½® â†’ èµ·å§‹åŽ†å²æ¡æ•°ã€çš„åªè¯»å¿«ç…§ï¼ˆåˆ†æ”¯å®šä½ç”¨ï¼‰ã€‚
     pub fn turn_history_snapshot(&self) -> Vec<(String, usize)> {
         self.turn_history_starts
             .lock()
@@ -2309,7 +2916,7 @@ impl Session {
             found
         }
         .or_else(|| {
-            // 回源：进程在 turn 中间重启过，终态帧仍要落回原来那行。
+            // å›žæºï¼šè¿›ç¨‹åœ¨ turn ä¸é—´é‡å¯è¿‡ï¼Œç»ˆæ€å¸§ä»è¦è½å›žåŽŸæ¥é‚£è¡Œã€‚
             self.rows_snapshot()
                 .iter()
                 .find(|row| {
@@ -2329,6 +2936,7 @@ impl Session {
                         .get("historyRoundCount")
                         .and_then(Value::as_u64)
                         .unwrap_or(0) as usize,
+                    input: String::new(),
                 })
         })
         .unwrap_or_else(|| TurnHeaderFact {
@@ -2336,6 +2944,7 @@ impl Session {
             started_at: now_ms(),
             origin: rows::TURN_ORIGIN_USER_INPUT.to_string(),
             history_round_count: 0,
+            input: String::new(),
         });
         let base = RowBase {
             row_id: fact.row_id,
@@ -2344,9 +2953,9 @@ impl Session {
             created_at: now_ms(),
             created_at_seq: self.next_op_seq(),
         };
-        // 本轮的文件变更汇总：台账里有就下发（客户端据此显示"本轮改了 N 个文件"
-        // 并允许回滚），没有就不带这个键——写一个假的零值等于给 UI 一个按下去
-        // 什么都不会发生的按钮。
+        // æœ¬è½®çš„æ–‡ä»¶å˜æ›´æ±‡æ€»ï¼šå°è´¦é‡Œæœ‰å°±ä¸‹å‘ï¼ˆå®¢æˆ·ç«¯æ®æ¤æ˜¾ç¤º"æœ¬è½®æ”¹äº† N ä¸ªæ–‡ä»¶"
+        // å¹¶å…è®¸å›žæ»šï¼‰ï¼Œæ²¡æœ‰å°±ä¸å¸¦è¿™ä¸ªé”®â€”â€”å†™ä¸€ä¸ªå‡çš„é›¶å€¼ç‰äºŽç»™ UI ä¸€ä¸ªæŒ‰ä¸‹åŽ»
+        // ä»€ä¹ˆéƒ½ä¸ä¼šå‘ç”Ÿçš„æŒ‰é’®ã€‚
         let summary = self.file_ledger.summary_for_turn(turn_id);
         let header = rows::turn_header_row(
             &base,
@@ -2383,8 +2992,8 @@ impl Session {
         )
     }
 
-    /// userInput 行的 origin 变体：后台结果通知轮用 `backgroundResult`，
-    /// 客户端据此把这一行画成任务通知而不是普通用户气泡。
+    /// userInput è¡Œçš„ origin å˜ä½“ï¼šåŽå°ç»“æžœé€šçŸ¥è½®ç”¨ `backgroundResult`ï¼Œ
+    /// å®¢æˆ·ç«¯æ®æ¤æŠŠè¿™ä¸€è¡Œç”»æˆä»»åŠ¡é€šçŸ¥è€Œä¸æ˜¯æ™®é€šç”¨æˆ·æ°”æ³¡ã€‚
     pub fn project_user_input_with_origin(
         &self,
         turn_id: &str,
@@ -2408,14 +3017,14 @@ impl Session {
         self.project_deltas(vec![rows::row_appended(row)], false)
     }
 
-    /// 中枢直接启动工作流 / 修改运行设置的控制轮（TS `emitControlOnlyUserTurn` +
-    /// `persistWorkflowLaunchUserMessage`）：这是用户在中枢里的真实动作，需要
-    /// **可见的用户行**和**完整轮边界**，但不执行 Agent。
+    /// ä¸æž¢ç›´æŽ¥å¯åŠ¨å·¥ä½œæµ / ä¿®æ”¹è¿è¡Œè®¾ç½®çš„æŽ§åˆ¶è½®ï¼ˆTS `emitControlOnlyUserTurn` +
+    /// `persistWorkflowLaunchUserMessage`ï¼‰ï¼šè¿™æ˜¯ç”¨æˆ·åœ¨ä¸æž¢é‡Œçš„çœŸå®žåŠ¨ä½œï¼Œéœ€è¦
+    /// **å¯è§çš„ç”¨æˆ·è¡Œ**å’Œ**å®Œæ•´è½®è¾¹ç•Œ**ï¼Œä½†ä¸æ‰§è¡Œ Agentã€‚
     ///
-    /// 顺序对齐 TS：先把文本写进模型历史（下一轮模型要读到），再落终态行；
-    /// 文本仍留在 `userInput.text`（旧客户端/TUI 的降级呈现），新客户端用
-    /// `workflowLaunch` 元数据画轮尾 run 卡。`executionKind: "controlOnly"`
-    /// 让 UI 不会把 0ms 的控制轮当作「工作了一秒」。
+    /// é¡ºåºå¯¹é½ TSï¼šå…ˆæŠŠæ–‡æœ¬å†™è¿›æ¨¡åž‹åŽ†å²ï¼ˆä¸‹ä¸€è½®æ¨¡åž‹è¦è¯»åˆ°ï¼‰ï¼Œå†è½ç»ˆæ€è¡Œï¼›
+    /// æ–‡æœ¬ä»ç•™åœ¨ `userInput.text`ï¼ˆæ—§å®¢æˆ·ç«¯/TUI çš„é™çº§å‘ˆçŽ°ï¼‰ï¼Œæ–°å®¢æˆ·ç«¯ç”¨
+    /// `workflowLaunch` å…ƒæ•°æ®ç”»è½®å°¾ run å¡ã€‚`executionKind: "controlOnly"`
+    /// è®© UI ä¸ä¼šæŠŠ 0ms çš„æŽ§åˆ¶è½®å½“ä½œã€Œå·¥ä½œäº†ä¸€ç§’ã€ã€‚
     pub fn project_workflow_launch_turn(
         &self,
         turn_id: &str,
@@ -2424,12 +3033,12 @@ impl Session {
         meta: &Value,
     ) -> Vec<String> {
         let history_round_count = self.turn_count();
-        // 分支锚点与 `project_turn_started` 同口径：记录本轮用户消息**之前**的
-        // 历史条数，edit/retry 截断时正好切回这里。
+        // åˆ†æ”¯é”šç‚¹ä¸Ž `project_turn_started` åŒå£å¾„ï¼šè®°å½•æœ¬è½®ç”¨æˆ·æ¶ˆæ¯**ä¹‹å‰**çš„
+        // åŽ†å²æ¡æ•°ï¼Œedit/retry æˆªæ–æ—¶æ£å¥½åˆ‡å›žè¿™é‡Œã€‚
         if let Ok(mut guard) = self.turn_history_starts.lock() {
             guard.push((turn_id.to_string(), self.history_len()));
         }
-        // 控制轮的文本就是用户意图：历史落盘失败必须出声（下一轮模型会漏读）。
+        // æŽ§åˆ¶è½®çš„æ–‡æœ¬å°±æ˜¯ç”¨æˆ·æ„å›¾ï¼šåŽ†å²è½ç›˜å¤±è´¥å¿…é¡»å‡ºå£°ï¼ˆä¸‹ä¸€è½®æ¨¡åž‹ä¼šæ¼è¯»ï¼‰ã€‚
         if let Err(error) = self.append_history(Message::text(MessageRole::User, text)) {
             eprintln!(
                 "[zcode-host] workflow launch input could not be persisted \
@@ -2464,14 +3073,14 @@ impl Session {
             &[],
         );
         self.append_row(input.clone());
-        // 一轮控制轮同时落两行：同一批 delta 保证订阅者看到的边界完整。
+        // ä¸€è½®æŽ§åˆ¶è½®åŒæ—¶è½ä¸¤è¡Œï¼šåŒä¸€æ‰¹ delta ä¿è¯è®¢é˜…è€…çœ‹åˆ°çš„è¾¹ç•Œå®Œæ•´ã€‚
         self.project_deltas(
             vec![rows::row_appended(header), rows::row_appended(input)],
             false,
         )
     }
 
-    /// assistant 文本行：创建（streaming）→ delta 追加 → 终态 upsert。
+    /// assistant æ–‡æœ¬è¡Œï¼šåˆ›å»ºï¼ˆstreamingï¼‰â†’ delta è¿½åŠ  â†’ ç»ˆæ€ upsertã€‚
     pub fn project_assistant_row(
         &self,
         turn_id: &str,
@@ -2490,9 +3099,9 @@ impl Session {
         self.project_deltas(vec![rows::row_delta(row_id, "text", append)], false)
     }
 
-    /// 运行中的 toolCall 行追加/替换 `outputPreview`（TS `projectToolActivity`）。
-    /// 只在行存在且仍是 running 时生效：终态行已经 upsert 过，迟到的进度帧
-    /// 不能把 `outputPreview` 又贴回终态行上。
+    /// è¿è¡Œä¸çš„ toolCall è¡Œè¿½åŠ /æ›¿æ¢ `outputPreview`ï¼ˆTS `projectToolActivity`ï¼‰ã€‚
+    /// åªåœ¨è¡Œå˜åœ¨ä¸”ä»æ˜¯ running æ—¶ç”Ÿæ•ˆï¼šç»ˆæ€è¡Œå·²ç» upsert è¿‡ï¼Œè¿Ÿåˆ°çš„è¿›åº¦å¸§
+    /// ä¸èƒ½æŠŠ `outputPreview` åˆè´´å›žç»ˆæ€è¡Œä¸Šã€‚
     pub fn project_tool_preview(
         &self,
         _turn_id: &str,
@@ -2514,8 +3123,8 @@ impl Session {
         self.project_deltas(vec![rows::row_upserted(row)], false)
     }
 
-    /// reasoning 行：open（streaming）→ 若干 row.delta(path=text) → 终态 upsert。
-    /// TS 的 openReasoningRow/closeReasoningRow 同形（assistantResponseId 归组）。
+    /// reasoning è¡Œï¼šopenï¼ˆstreamingï¼‰â†’ è‹¥å¹² row.delta(path=text) â†’ ç»ˆæ€ upsertã€‚
+    /// TS çš„ openReasoningRow/closeReasoningRow åŒå½¢ï¼ˆassistantResponseId å½’ç»„ï¼‰ã€‚
     pub fn project_reasoning_start(&self, turn_id: &str, response_id: &str) -> (u64, Vec<String>) {
         let base = self.row_base(turn_id, &format!("reasoning:{response_id}"));
         let row_id = base.row_id;
@@ -2553,8 +3162,8 @@ impl Session {
         self.project_deltas(vec![rows::row_upserted(row)], false)
     }
 
-    /// toolCall 行：running → 终态（success/error/cancelled）两次投影；
-    /// `inputText` 是流式路径，continuous 档随窗口 flush，终态 upsert 携全量。
+    /// toolCall è¡Œï¼šrunning â†’ ç»ˆæ€ï¼ˆsuccess/error/cancelledï¼‰ä¸¤æ¬¡æŠ•å½±ï¼›
+    /// `inputText` æ˜¯æµå¼è·¯å¾„ï¼Œcontinuous æ¡£éšçª—å£ flushï¼Œç»ˆæ€ upsert æºå…¨é‡ã€‚
     #[allow(clippy::too_many_arguments)]
     pub fn project_tool_call(
         &self,
@@ -2622,9 +3231,9 @@ impl Session {
         }
     }
 
-    /// 权限交互打开时把 running 的 toolCall 行改成 `pendingApproval`，并写入
-    /// `approvalInteractionId`（客户端据此把工具卡和审批卡关联）。`startedAt`
-    /// 从原行继承——审批不是重新开始，只是同一个调用的中间状态。
+    /// æƒé™äº¤äº’æ‰“å¼€æ—¶æŠŠ running çš„ toolCall è¡Œæ”¹æˆ `pendingApproval`ï¼Œå¹¶å†™å…¥
+    /// `approvalInteractionId`ï¼ˆå®¢æˆ·ç«¯æ®æ¤æŠŠå·¥å…·å¡å’Œå®¡æ‰¹å¡å…³è”ï¼‰ã€‚`startedAt`
+    /// ä»ŽåŽŸè¡Œç»§æ‰¿â€”â€”å®¡æ‰¹ä¸æ˜¯é‡æ–°å¼€å§‹ï¼Œåªæ˜¯åŒä¸€ä¸ªè°ƒç”¨çš„ä¸é—´çŠ¶æ€ã€‚
     pub fn project_tool_pending_approval(
         &self,
         tool_call_id: &str,
@@ -2681,12 +3290,12 @@ impl Session {
     }
 }
 
-/// 行的 kind 判定（避免各处重复字面量比较）。
+/// è¡Œçš„ kind åˆ¤å®šï¼ˆé¿å…å„å¤„é‡å¤å—é¢é‡æ¯”è¾ƒï¼‰ã€‚
 fn row_kind_is(row: &Value, kind: &str) -> bool {
     row.get("kind").and_then(Value::as_str) == Some(kind)
 }
 
-/// 被截掉行里涉及的 turnId 集合。
+/// è¢«æˆªæŽ‰è¡Œé‡Œæ¶‰åŠçš„ turnId é›†åˆã€‚
 fn dropped_turn_ids(rows: &[Value]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for row in rows {
@@ -2706,8 +3315,8 @@ mod tests {
     use crate::store::TranscriptStore;
     use nc_code_provider::request::{ContentPart, MessageRole};
 
-    /// 测试 store 根目录带 pid 后缀：`--test-threads` 并行跑同一二进制时，固定名字
-    /// 会互相 `remove_dir_all`（这正是旧版把崩溃残留静默清掉的隐患）。
+    /// æµ‹è¯• store æ ¹ç›®å½•å¸¦ pid åŽç¼€ï¼š`--test-threads` å¹¶è¡Œè·‘åŒä¸€äºŒè¿›åˆ¶æ—¶ï¼Œå›ºå®šåå—
+    /// ä¼šäº’ç›¸ `remove_dir_all`ï¼ˆè¿™æ£æ˜¯æ—§ç‰ˆæŠŠå´©æºƒæ®‹ç•™é™é»˜æ¸…æŽ‰çš„éšæ‚£ï¼‰ã€‚
     fn test_store(id: &str) -> TranscriptStore {
         TranscriptStore::new(
             std::env::temp_dir().join(format!("zcode-host-test-{id}-{}", std::process::id())),
@@ -2715,7 +3324,7 @@ mod tests {
     }
 
     fn test_hook_admission(id: &str) -> Arc<crate::workspace_hooks::WorkspaceHookAdmission> {
-        // 测试不读工作区：空快照 + 独立台账文件，评审流程保持 idle。
+        // æµ‹è¯•ä¸è¯»å·¥ä½œåŒºï¼šç©ºå¿«ç…§ + ç‹¬ç«‹å°è´¦æ–‡ä»¶ï¼Œè¯„å®¡æµç¨‹ä¿æŒ idleã€‚
         let base = std::env::temp_dir().join(format!("hook-admission-{id}"));
         let store = std::sync::Arc::new(crate::workspace_hooks::TrustStore::new(
             base.join(crate::workspace_hooks::TRUST_STORE_FILE),
@@ -2731,9 +3340,9 @@ mod tests {
     fn test_session(id: &str) -> Arc<Session> {
         let store = test_store(id);
         let _ = std::fs::remove_dir_all(store.session_dir(id));
-        // 与 `create_session` 同一形状：transcript.jsonl 必须先存在，否则第一次
-        // 追加会因文件缺失失败（Unix) 或依赖 append 创建（Windows）——两种平台
-        // 行为不一致正是这里要消灭的。
+        // ä¸Ž `create_session` åŒä¸€å½¢çŠ¶ï¼štranscript.jsonl å¿…é¡»å…ˆå˜åœ¨ï¼Œå¦åˆ™ç¬¬ä¸€æ¬¡
+        // è¿½åŠ ä¼šå› æ–‡ä»¶ç¼ºå¤±å¤±è´¥ï¼ˆUnix) æˆ–ä¾èµ– append åˆ›å»ºï¼ˆWindowsï¼‰â€”â€”ä¸¤ç§å¹³å°
+        // è¡Œä¸ºä¸ä¸€è‡´æ£æ˜¯è¿™é‡Œè¦æ¶ˆççš„ã€‚
         store
             .create_session(&SessionMeta {
                 session_id: id.to_string(),
@@ -2801,7 +3410,7 @@ mod tests {
     fn set_phase_rejects_values_outside_schema_enum() {
         let session = test_session("phase");
         assert_eq!(session.phase(), "draft");
-        // "idle" 不在 sessionPhaseSchema 闭集里（旧 run_compact 会写它）。
+        // "idle" ä¸åœ¨ sessionPhaseSchema é—é›†é‡Œï¼ˆæ—§ run_compact ä¼šå†™å®ƒï¼‰ã€‚
         session.set_phase("idle");
         assert_eq!(session.phase(), "draft", "invalid phase must be rejected");
         session.set_phase("running");
@@ -2859,7 +3468,7 @@ mod tests {
         assert_eq!(session.rows_range(None, Some(2), None).len(), 2);
     }
 
-    // ── session memory（specs/rust-native-crates.md S3 规则 1-4）──
+    // â”€â”€ session memoryï¼ˆspecs/rust-native-crates.md S3 è§„åˆ™ 1-4ï¼‰â”€â”€
 
     #[test]
     fn history_accumulates_across_turns_instead_of_restarting() {
@@ -2875,7 +3484,7 @@ mod tests {
                 .expect("append");
         }
 
-        // 规则 1：第二轮的快照必须带上第一轮的问答，而不是只剩最后一条输入。
+        // è§„åˆ™ 1ï¼šç¬¬äºŒè½®çš„å¿«ç…§å¿…é¡»å¸¦ä¸Šç¬¬ä¸€è½®çš„é—®ç”ï¼Œè€Œä¸æ˜¯åªå‰©æœ€åŽä¸€æ¡è¾“å…¥ã€‚
         let snapshot = session.history_snapshot().expect("history readable");
         assert_eq!(snapshot.len(), 3);
         let texts: Vec<String> = snapshot
@@ -2907,8 +3516,8 @@ mod tests {
             .append_history(Message::text(MessageRole::Assistant, "done"))
             .expect("append assistant");
 
-        // 规则 2/4：重新打开 store 必须逐字段还原同一份历史（含 tool_call_id），
-        // 否则重启后模型会丢掉工具配对。
+        // è§„åˆ™ 2/4ï¼šé‡æ–°æ‰“å¼€ store å¿…é¡»é€å—æ®µè¿˜åŽŸåŒä¸€ä»½åŽ†å²ï¼ˆå« tool_call_idï¼‰ï¼Œ
+        // å¦åˆ™é‡å¯åŽæ¨¡åž‹ä¼šä¸¢æŽ‰å·¥å…·é…å¯¹ã€‚
         let replayed = test_store("history-restart")
             .load_transcript("history-restart")
             .expect("transcript replay")
@@ -2924,14 +3533,14 @@ mod tests {
         assert_eq!(replayed[2].role, MessageRole::Assistant);
     }
 
-    /// 分支截断必须把**被截掉那一轮自己的锚点**也删掉。
+    /// åˆ†æ”¯æˆªæ–å¿…é¡»æŠŠ**è¢«æˆªæŽ‰é‚£ä¸€è½®è‡ªå·±çš„é”šç‚¹**ä¹Ÿåˆ æŽ‰ã€‚
     ///
-    /// WHY 这条用例存在：目标轮的起始点正好等于保留长度 `history_keep`，早先只用
-    /// `start < history_keep` 过滤会把它的锚点留下；下一次 edit/retry 于是会对一个
-    /// 已经不存在的轮做截断，历史会被切到错误位置（回放侧同一 bug 由
-    /// `benches::replay_transcript_after_branch_cut` 钉住）。
-    /// 台账的两条 durable 性质：随 transcript 落盘（重启后还能 rewind），
-    /// 并且分支截断时**磁盘与内存一起裁**（否则重启会把已放弃的轮次又变成可回滚）。
+    /// WHY è¿™æ¡ç”¨ä¾‹å˜åœ¨ï¼šç›®æ ‡è½®çš„èµ·å§‹ç‚¹æ£å¥½ç‰äºŽä¿ç•™é•¿åº¦ `history_keep`ï¼Œæ—©å…ˆåªç”¨
+    /// `start < history_keep` è¿‡æ»¤ä¼šæŠŠå®ƒçš„é”šç‚¹ç•™ä¸‹ï¼›ä¸‹ä¸€æ¬¡ edit/retry äºŽæ˜¯ä¼šå¯¹ä¸€ä¸ª
+    /// å·²ç»ä¸å˜åœ¨çš„è½®åšæˆªæ–ï¼ŒåŽ†å²ä¼šè¢«åˆ‡åˆ°é”™è¯¯ä½ç½®ï¼ˆå›žæ”¾ä¾§åŒä¸€ bug ç”±
+    /// `benches::replay_transcript_after_branch_cut` é’‰ä½ï¼‰ã€‚
+    /// å°è´¦çš„ä¸¤æ¡ durable æ€§è´¨ï¼šéš transcript è½ç›˜ï¼ˆé‡å¯åŽè¿˜èƒ½ rewindï¼‰ï¼Œ
+    /// å¹¶ä¸”åˆ†æ”¯æˆªæ–æ—¶**ç£ç›˜ä¸Žå†…å˜ä¸€èµ·è£**ï¼ˆå¦åˆ™é‡å¯ä¼šæŠŠå·²æ”¾å¼ƒçš„è½®æ¬¡åˆå˜æˆå¯å›žæ»šï¼‰ã€‚
     #[test]
     fn file_ledger_is_durable_and_pruned_with_the_branch() {
         let session = test_session("ledger-durable");
@@ -2940,7 +3549,7 @@ mod tests {
                 .iter()
                 .enumerate()
         {
-            session.project_turn_started(turn_id, command_id, rows::TURN_ORIGIN_USER_INPUT);
+            session.project_turn_started(turn_id, command_id, rows::TURN_ORIGIN_USER_INPUT, "");
             session.project_user_input(turn_id, &format!("q{index}"), command_id, "c1");
             session
                 .append_history(Message::text(MessageRole::User, format!("q{index}")))
@@ -2968,11 +3577,11 @@ mod tests {
         assert_eq!(
             transcript.file_changes.len(),
             2,
-            "每一轮的文件变更都必须落进 transcript"
+            "æ¯ä¸€è½®çš„æ–‡ä»¶å˜æ›´éƒ½å¿…é¡»è½è¿› transcript"
         );
         assert_eq!(transcript.turn_history_starts.len(), 2);
 
-        // 截掉第二轮（它的 turnHeader 是 rowId 2，历史保留 1 条）。
+        // æˆªæŽ‰ç¬¬äºŒè½®ï¼ˆå®ƒçš„ turnHeader æ˜¯ rowId 2ï¼ŒåŽ†å²ä¿ç•™ 1 æ¡ï¼‰ã€‚
         let header_t2 = transcript
             .rows
             .iter()
@@ -2991,17 +3600,17 @@ mod tests {
         assert_eq!(
             after.file_changes.len(),
             1,
-            "被截断轮次的文件记录必须从磁盘消失，否则重启后又变成可回滚"
+            "è¢«æˆªæ–è½®æ¬¡çš„æ–‡ä»¶è®°å½•å¿…é¡»ä»Žç£ç›˜æ¶ˆå¤±ï¼Œå¦åˆ™é‡å¯åŽåˆå˜æˆå¯å›žæ»š"
         );
         assert_eq!(after.file_changes[0].turn_id, "t1");
         assert_eq!(
             session.file_ledger().for_turn("t2").len(),
             0,
-            "内存同样裁掉"
+            "å†…å˜åŒæ ·è£æŽ‰"
         );
         assert_eq!(session.file_ledger().for_turn("t1").len(), 1);
 
-        // 冷恢复：从 transcript 重建的会话必须带回剩下的那条记录与锚点。
+        // å†·æ¢å¤ï¼šä»Ž transcript é‡å»ºçš„ä¼šè¯å¿…é¡»å¸¦å›žå‰©ä¸‹çš„é‚£æ¡è®°å½•ä¸Žé”šç‚¹ã€‚
         let resumed = Session::new(SessionInit {
             id: session.id.clone(),
             workspace_root: session.workspace_root.clone(),
@@ -3036,19 +3645,19 @@ mod tests {
                 .summary_for_turn("t1")
                 .map(|s| s.files),
             Some(1),
-            "重启后仍能算出该轮改了 1 个文件（rewind 的门禁依赖它）"
+            "é‡å¯åŽä»èƒ½ç®—å‡ºè¯¥è½®æ”¹äº† 1 ä¸ªæ–‡ä»¶ï¼ˆrewind çš„é—¨ç¦ä¾èµ–å®ƒï¼‰"
         );
     }
 
     #[test]
     fn truncate_branch_prunes_the_truncated_turn_anchor() {
         let session = test_session("branch-prune");
-        // 两轮，每轮 2 条历史。
+        // ä¸¤è½®ï¼Œæ¯è½® 2 æ¡åŽ†å²ã€‚
         for (turn_id, command_id, text) in [
             ("t1", "cmd-1", "question one"),
             ("t2", "cmd-2", "question two"),
         ] {
-            session.project_turn_started(turn_id, command_id, rows::TURN_ORIGIN_USER_INPUT);
+            session.project_turn_started(turn_id, command_id, rows::TURN_ORIGIN_USER_INPUT, "");
             session.project_user_input(turn_id, text, command_id, "c1");
             session
                 .append_history(Message::text(MessageRole::User, text))
@@ -3091,8 +3700,8 @@ mod tests {
             .map(str::to_string)
             .collect();
         assert_eq!(surviving_turns, vec!["t1".to_string()]);
-        // 磁盘侧同样只剩 t1：冷恢复不会把已放弃的分支放回来（回放裁剪与内存裁剪
-        // 必须是同一条规则，否则第二次 edit 会拿到一个只在磁盘上存在的轮）。
+        // ç£ç›˜ä¾§åŒæ ·åªå‰© t1ï¼šå†·æ¢å¤ä¸ä¼šæŠŠå·²æ”¾å¼ƒçš„åˆ†æ”¯æ”¾å›žæ¥ï¼ˆå›žæ”¾è£å‰ªä¸Žå†…å˜è£å‰ª
+        // å¿…é¡»æ˜¯åŒä¸€æ¡è§„åˆ™ï¼Œå¦åˆ™ç¬¬äºŒæ¬¡ edit ä¼šæ‹¿åˆ°ä¸€ä¸ªåªåœ¨ç£ç›˜ä¸Šå˜åœ¨çš„è½®ï¼‰ã€‚
         let transcript = session
             .store
             .load_transcript(&session.id)
@@ -3132,19 +3741,19 @@ mod tests {
         let snapshot = session.history_snapshot().expect("history readable");
         assert_eq!(snapshot.len(), 1, "compaction replaced the whole history");
 
-        // 替换之后的新消息继续追加在压缩结果之后。
+        // æ›¿æ¢ä¹‹åŽçš„æ–°æ¶ˆæ¯ç»§ç»è¿½åŠ åœ¨åŽ‹ç¼©ç»“æžœä¹‹åŽã€‚
         session
             .append_history(Message::text(MessageRole::User, "next"))
             .expect("append after compaction");
         assert_eq!(session.history_snapshot().expect("readable").len(), 2);
     }
 
-    /// 真正打中 fail-closed 分支（review MINOR-1：旧用例只断言了成功路径，
-    /// 于是 MAJOR-1 才能一路溜过）。
+    /// çœŸæ£æ‰“ä¸ fail-closed åˆ†æ”¯ï¼ˆreview MINOR-1ï¼šæ—§ç”¨ä¾‹åªæ–è¨€äº†æˆåŠŸè·¯å¾„ï¼Œ
+    /// äºŽæ˜¯ MAJOR-1 æ‰èƒ½ä¸€è·¯æºœè¿‡ï¼‰ã€‚
     ///
-    /// 造真实的写失败：删掉 `transcript.jsonl`——`append_entry` 用 `.append(true)`
-    /// 且**没有** `.create(true)`，文件缺失时每次写都失败。断言三件事：
-    /// 写返回 Err（调用方能 fail-closed）、消息**不**进内存、内存不偏离磁盘。
+    /// é€ çœŸå®žçš„å†™å¤±è´¥ï¼šåˆ æŽ‰ `transcript.jsonl`â€”â€”`append_entry` ç”¨ `.append(true)`
+    /// ä¸”**æ²¡æœ‰** `.create(true)`ï¼Œæ–‡ä»¶ç¼ºå¤±æ—¶æ¯æ¬¡å†™éƒ½å¤±è´¥ã€‚æ–è¨€ä¸‰ä»¶äº‹ï¼š
+    /// å†™è¿”å›ž Errï¼ˆè°ƒç”¨æ–¹èƒ½ fail-closedï¼‰ã€æ¶ˆæ¯**ä¸**è¿›å†…å˜ã€å†…å˜ä¸åç¦»ç£ç›˜ã€‚
     #[test]
     fn failed_history_write_reports_error_and_keeps_memory_in_sync_with_disk() {
         let session = test_session("history-write-fail");
@@ -3163,8 +3772,8 @@ mod tests {
             session.history_snapshot().expect("readable").is_empty(),
             "a message that never reached disk must not enter memory"
         );
-        // 缺失文件现在走容错通路：返回空 transcript 但**带** skipped_lines，
-        // 这样 resume 的诊断才会响（review round2 MAJOR-2 的第二扇门）。
+        // ç¼ºå¤±æ–‡ä»¶çŽ°åœ¨èµ°å®¹é”™é€šè·¯ï¼šè¿”å›žç©º transcript ä½†**å¸¦** skipped_linesï¼Œ
+        // è¿™æ · resume çš„è¯Šæ–æ‰ä¼šå“ï¼ˆreview round2 MAJOR-2 çš„ç¬¬äºŒæ‰‡é—¨ï¼‰ã€‚
         let replayed = store
             .load_transcript("history-write-fail")
             .expect("load must not fail wholesale");
@@ -3180,9 +3789,9 @@ mod tests {
         );
     }
 
-    /// 压缩写失败必须可观测（review round2 NEW MAJOR-A）：`replace_history` 与
-    /// `append_history` 是同一条不变量的两个出口，静默吞掉会让磁盘永久停在
-    /// 压缩前的历史、内存停在压缩后，两者分叉且无信号。
+    /// åŽ‹ç¼©å†™å¤±è´¥å¿…é¡»å¯è§‚æµ‹ï¼ˆreview round2 NEW MAJOR-Aï¼‰ï¼š`replace_history` ä¸Ž
+    /// `append_history` æ˜¯åŒä¸€æ¡ä¸å˜é‡çš„ä¸¤ä¸ªå‡ºå£ï¼Œé™é»˜åžæŽ‰ä¼šè®©ç£ç›˜æ°¸ä¹…åœåœ¨
+    /// åŽ‹ç¼©å‰çš„åŽ†å²ã€å†…å˜åœåœ¨åŽ‹ç¼©åŽï¼Œä¸¤è€…åˆ†å‰ä¸”æ— ä¿¡å·ã€‚
     #[test]
     fn failed_replace_history_reports_error_and_keeps_memory_in_sync() {
         let session = test_session("history-replace-fail");
@@ -3209,15 +3818,15 @@ mod tests {
         );
     }
 
-    /// 历史锁中毒必须**失败**而不是返回空历史（review round2 MINOR-C）：
-    /// 返回 `Vec::new()` 会让 turn 拿空上下文去请求模型——正是这条防线要防的事。
+    /// åŽ†å²é”ä¸æ¯’å¿…é¡»**å¤±è´¥**è€Œä¸æ˜¯è¿”å›žç©ºåŽ†å²ï¼ˆreview round2 MINOR-Cï¼‰ï¼š
+    /// è¿”å›ž `Vec::new()` ä¼šè®© turn æ‹¿ç©ºä¸Šä¸‹æ–‡åŽ»è¯·æ±‚æ¨¡åž‹â€”â€”æ£æ˜¯è¿™æ¡é˜²çº¿è¦é˜²çš„äº‹ã€‚
     #[test]
     fn poisoned_history_lock_fails_instead_of_fabricating_empty_history() {
         use std::sync::Mutex;
 
-        // 直接测被毒化的 Mutex 上的取值形状。`Mutex` 不可重入，所以在**另一个线程**里
-        // panic——同一线程第二次 `lock()` 是阻塞等待而不是毒化，用例会死锁（第一版就
-        // 是这么挂住的）。
+        // ç›´æŽ¥æµ‹è¢«æ¯’åŒ–çš„ Mutex ä¸Šçš„å–å€¼å½¢çŠ¶ã€‚`Mutex` ä¸å¯é‡å…¥ï¼Œæ‰€ä»¥åœ¨**å¦ä¸€ä¸ªçº¿ç¨‹**é‡Œ
+        // panicâ€”â€”åŒä¸€çº¿ç¨‹ç¬¬äºŒæ¬¡ `lock()` æ˜¯é˜»å¡žç‰å¾…è€Œä¸æ˜¯æ¯’åŒ–ï¼Œç”¨ä¾‹ä¼šæ»é”ï¼ˆç¬¬ä¸€ç‰ˆå°±
+        // æ˜¯è¿™ä¹ˆæŒ‚ä½çš„ï¼‰ã€‚
         let poisoned: Arc<Mutex<Vec<Message>>> = Arc::new(Mutex::new(Vec::new()));
         let for_panic = Arc::clone(&poisoned);
         let handle = std::thread::spawn(move || {
@@ -3225,13 +3834,13 @@ mod tests {
             panic!("poison the history lock on purpose");
         });
         assert!(handle.join().is_err(), "the thread must have panicked");
-        // 这正是 `Session::history_snapshot` 的取值形状：中毒 → Err，绝不是空历史
-        // （空历史会让 turn 拿零上下文去请求模型）。
+        // è¿™æ£æ˜¯ `Session::history_snapshot` çš„å–å€¼å½¢çŠ¶ï¼šä¸æ¯’ â†’ Errï¼Œç»ä¸æ˜¯ç©ºåŽ†å²
+        // ï¼ˆç©ºåŽ†å²ä¼šè®© turn æ‹¿é›¶ä¸Šä¸‹æ–‡åŽ»è¯·æ±‚æ¨¡åž‹ï¼‰ã€‚
         assert!(poisoned.lock().map(|guard| guard.clone()).is_err());
     }
 
-    /// 容错回放（review MAJOR-2）：一行坏、其余好时，坏行被跳过并计数，**不**
-    /// 静默清空整份历史。
+    /// å®¹é”™å›žæ”¾ï¼ˆreview MAJOR-2ï¼‰ï¼šä¸€è¡Œåã€å…¶ä½™å¥½æ—¶ï¼Œåè¡Œè¢«è·³è¿‡å¹¶è®¡æ•°ï¼Œ**ä¸**
+    /// é™é»˜æ¸…ç©ºæ•´ä»½åŽ†å²ã€‚
     #[test]
     fn corrupt_line_is_skipped_and_counted_instead_of_erasing_history() {
         let session = test_session("history-tolerate");
@@ -3243,8 +3852,8 @@ mod tests {
             .append_history(Message::text(MessageRole::Assistant, "second"))
             .expect("append second");
 
-        // 追加一行截断的 JSON（模拟崩溃写到一半），再追加一行未来标签的条目
-        // （模拟旧二进制读新版本写的文件）。
+        // è¿½åŠ ä¸€è¡Œæˆªæ–çš„ JSONï¼ˆæ¨¡æ‹Ÿå´©æºƒå†™åˆ°ä¸€åŠï¼‰ï¼Œå†è¿½åŠ ä¸€è¡Œæœªæ¥æ ‡ç¾çš„æ¡ç›®
+        // ï¼ˆæ¨¡æ‹Ÿæ—§äºŒè¿›åˆ¶è¯»æ–°ç‰ˆæœ¬å†™çš„æ–‡ä»¶ï¼‰ã€‚
         let path = store
             .session_dir("history-tolerate")
             .join("transcript.jsonl");
@@ -3270,8 +3879,8 @@ mod tests {
         );
     }
 
-    /// 容错回放 + 压缩的组合：压缩事件之后出现坏行时，**不能**把压缩前的旧消息
-    /// 复活（那会是一条「看起来合理但已经作废」的历史，比丢消息更危险）。
+    /// å®¹é”™å›žæ”¾ + åŽ‹ç¼©çš„ç»„åˆï¼šåŽ‹ç¼©äº‹ä»¶ä¹‹åŽå‡ºçŽ°åè¡Œæ—¶ï¼Œ**ä¸èƒ½**æŠŠåŽ‹ç¼©å‰çš„æ—§æ¶ˆæ¯
+    /// å¤æ´»ï¼ˆé‚£ä¼šæ˜¯ä¸€æ¡ã€Œçœ‹èµ·æ¥åˆç†ä½†å·²ç»ä½œåºŸã€çš„åŽ†å²ï¼Œæ¯”ä¸¢æ¶ˆæ¯æ›´å±é™©ï¼‰ã€‚
     #[test]
     fn corrupt_line_after_compaction_does_not_resurrect_pre_compaction_history() {
         let session = test_session("history-compact-corrupt");
@@ -3319,8 +3928,8 @@ mod tests {
         );
     }
 
-    /// CRLF 容忍：Windows 编辑器写出的 transcript 行末带 `\\r` 时，行仍能被正确解析，
-    /// 且 `skipped_lines` 为空（不是把整行当成损坏）。
+    /// CRLF å®¹å¿ï¼šWindows ç¼–è¾‘å™¨å†™å‡ºçš„ transcript è¡Œæœ«å¸¦ `\\r` æ—¶ï¼Œè¡Œä»èƒ½è¢«æ£ç¡®è§£æžï¼Œ
+    /// ä¸” `skipped_lines` ä¸ºç©ºï¼ˆä¸æ˜¯æŠŠæ•´è¡Œå½“æˆæŸåï¼‰ã€‚
     #[test]
     fn crlf_terminated_lines_are_parsed_not_counted_as_corrupt() {
         let store = test_store("crlf-lines");
@@ -3345,7 +3954,7 @@ mod tests {
         };
         store.create_session(&meta).expect("create session");
 
-        // 手工写入带 CRLF 的 transcript（模拟 Windows 编辑器）。
+        // æ‰‹å·¥å†™å…¥å¸¦ CRLF çš„ transcriptï¼ˆæ¨¡æ‹Ÿ Windows ç¼–è¾‘å™¨ï¼‰ã€‚
         let path = store.session_dir("crlf-lines").join("transcript.jsonl");
         let line = "{\"t\":\"row\",\"row\":{\"rowId\":1,\"kind\":\"x\"}}\r\n";
         std::fs::write(&path, line).expect("write crlf transcript");
@@ -3410,7 +4019,7 @@ mod tests {
         session.append_row(json!({
             "rowId": 7, "kind": "assistantText", "text": "hi", "state": "complete"
         }));
-        // 设置 like
+        // è®¾ç½® like
         session
             .apply_assistant_feedback(7, Some("like"))
             .expect("assistantText row accepts feedback");
@@ -3421,7 +4030,7 @@ mod tests {
             .expect("row present");
         assert_eq!(row["feedback"], json!("like"));
 
-        // null → 清除字段
+        // null â†’ æ¸…é™¤å—æ®µ
         session
             .apply_assistant_feedback(7, None)
             .expect("null clears feedback");
@@ -3432,11 +4041,11 @@ mod tests {
             .expect("row present");
         assert!(row.get("feedback").is_none(), "feedback must be removed");
 
-        // 非 assistantText → 拒绝
+        // éž assistantText â†’ æ‹’ç»
         session.append_row(json!({"rowId": 8, "kind": "userInput", "text": "x"}));
         assert!(session.apply_assistant_feedback(8, Some("like")).is_err());
 
-        // 不存在的行 → 拒绝
+        // ä¸å˜åœ¨çš„è¡Œ â†’ æ‹’ç»
         assert!(session.apply_assistant_feedback(999, Some("like")).is_err());
     }
 }

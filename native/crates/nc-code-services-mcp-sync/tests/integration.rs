@@ -110,20 +110,30 @@ async fn full_local_lifecycle_upsert_enable_load_remove() {
 }
 
 #[tokio::test]
-async fn workspace_status_listing_is_explicitly_unavailable() {
+async fn workspace_status_listing_reports_each_server() {
     let tmp = TempDir::new().unwrap();
     let svc = McpSyncService::new(AppPaths::new(
         tmp.path().join("home"),
         tmp.path().join("data"),
     ));
-    let err = svc
+    let result = svc
         .call(
             &ctx(),
             "listWorkspaceMcpServerStatuses",
-            vec![WireValue::Json(json!({"workspacePath":"/w"}))],
+            vec![WireValue::Json(json!({
+                "workspacePath": "/w",
+                "mcpServers": [{"name":"broken","command":"definitely-not-a-real-mcp-binary"}]
+            }))],
             CancelToken::new(),
         )
         .await
-        .unwrap_err();
-    assert!(err.to_string().contains("unavailable"));
+        .expect("status map");
+    let WireValue::Json(value) = result else {
+        panic!("json");
+    };
+    assert_eq!(value["statuses"]["broken"]["status"], "failed");
+    assert_eq!(
+        value["statuses"]["broken"]["failureKind"],
+        "process_start_failed"
+    );
 }

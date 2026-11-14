@@ -39,12 +39,12 @@ workflow "<name>" {
 
 ## Types
 
-| NWS | JSON Schema it compiles to |
-| --- | --- |
-| `string` | `{"type":"string"}` |
-| `number` | `{"type":"number"}` |
-| `boolean` | `{"type":"boolean"}` |
-| `T[]` | `{"type":"array","items":…}` |
+| NWS          | JSON Schema it compiles to                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `string`     | `{"type":"string"}`                                                                               |
+| `number`     | `{"type":"number"}`                                                                               |
+| `boolean`    | `{"type":"boolean"}`                                                                              |
+| `T[]`        | `{"type":"array","items":…}`                                                                      |
 | `SchemaName` | a closed object: `{"type":"object","properties":{…},"required":[…],"additionalProperties":false}` |
 
 An optional field (`field?: string`) is omitted from `required`, never expressed as a nullable
@@ -53,19 +53,19 @@ violation, which turns a misunderstood ask into one clear repair prompt.
 
 ## Statements
 
-| statement | meaning |
-| --- | --- |
-| `phase "plan";` | opens a named stage. A marker only: no site id, no journal key of its own; it stamps the instances born after it |
-| `let x = …;` / `let x: T = …;` | one value per declaration. Redeclaring in the same block is an error; shadowing an outer block is legal |
-| `if (c) { … } else if (c) { … } else { … }` | conditional |
-| `while (c) { … }` | loop |
-| `for (const item of seq) { … }` | iterates an array by element, an object by its keys, a string by its characters |
-| `parallel { { … } { … } }` | structured concurrency: each `{ …}` group is one strand, all strands run together, the block ends when every strand has |
-| `report(item);` / `report(item, "board");` | one journaled progress finding, optionally routed to a declared card |
-| `return expr;` / `return;` | the run's output value. Not legal inside a `parallel` strand (`nws_return_in_parallel`) |
-| `{ … }` | a statement group sharing one declaration scope |
-| `try { … } catch (err) { … }` | recovers from one rejected facade call; `err` is the engine's structured error as JSON |
-| `await artifact.markdown(…);` | an expression statement whose effect is a facade call |
+| statement                                   | meaning                                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `phase "plan";`                             | opens a named stage. A marker only: no site id, no journal key of its own; it stamps the instances born after it        |
+| `let x = …;` / `let x: T = …;`              | one value per declaration. Redeclaring in the same block is an error; shadowing an outer block is legal                 |
+| `if (c) { … } else if (c) { … } else { … }` | conditional                                                                                                             |
+| `while (c) { … }`                           | loop                                                                                                                    |
+| `for (const item of seq) { … }`             | iterates an array by element, an object by its keys, a string by its characters                                         |
+| `parallel { { … } { … } }`                  | structured concurrency: each `{ …}` group is one strand, all strands run together, the block ends when every strand has |
+| `report(item);` / `report(item, "board");`  | one journaled progress finding, optionally routed to a declared card                                                    |
+| `return expr;` / `return;`                  | the run's output value. Not legal inside a `parallel` strand (`nws_return_in_parallel`)                                 |
+| `{ … }`                                     | a statement group sharing one declaration scope                                                                         |
+| `try { … } catch (err) { … }`               | recovers from one rejected facade call; `err` is the engine's structured error as JSON                                  |
+| `await artifact.markdown(…);`               | an expression statement whose effect is a facade call                                                                   |
 
 ## Facades
 
@@ -100,15 +100,15 @@ let diff   = await git.diff("HEAD", "src/app.ts");
 let recent = await git.log(10);
 ```
 
-| call | arguments |
-| --- | --- |
-| `files.glob(pattern)` | 1 |
-| `files.read(path)` | 1 |
-| `files.grep(pattern, glob?)` | 1–2 |
-| `git.changedFiles(base?)` | 0–1 |
-| `git.diff(base?, path?)` | 0–2 |
-| `git.status()` | 0 |
-| `git.log(count?)` | 0–1 |
+| call                         | arguments |
+| ---------------------------- | --------- |
+| `files.glob(pattern)`        | 1         |
+| `files.read(path)`           | 1         |
+| `files.grep(pattern, glob?)` | 1–2       |
+| `git.changedFiles(base?)`    | 0–1       |
+| `git.diff(base?, path?)`     | 0–2       |
+| `git.status()`               | 0         |
+| `git.log(count?)`            | 0–1       |
 
 `git.log` is a world read and the progress function `log(…)` is a different thing; the compiler
 tells them apart by their container, not by their name.
@@ -142,14 +142,14 @@ artifact.metrics("throughput", { metrics: [{ field: "found", label: "Found" }] }
 artifact.chart("trend", { x: { field: "round" }, y: [{ field: "found" }], type: "line" });
 ```
 
-| call | arguments |
-| --- | --- |
-| `artifact.file(id, path, opts?)` | 2–3 |
-| `artifact.markdown(id, content, opts?)` | 2–3 |
-| `artifact.chart(id, spec)` | 2 |
-| `artifact.table(id, spec)` | 2 |
-| `artifact.metrics(id, spec)` | 2 |
-| `artifact.board(id, spec)` | 2 |
+| call                                    | arguments |
+| --------------------------------------- | --------- |
+| `artifact.file(id, path, opts?)`        | 2–3       |
+| `artifact.markdown(id, content, opts?)` | 2–3       |
+| `artifact.chart(id, spec)`              | 2         |
+| `artifact.table(id, spec)`              | 2         |
+| `artifact.metrics(id, spec)`            | 2         |
+| `artifact.board(id, spec)`              | 2         |
 
 Every artifact `id` is a literal of 1–64 characters from `[A-Za-z0-9_.-]`, and one id belongs to
 exactly one member: using the same id for `markdown` and then `file` is `nws_artifact_kind_mismatch`,
@@ -187,17 +187,17 @@ come back in written order. An empty list is refused (`nws_empty_join`) — it w
 Values are JSON: strings, numbers, booleans, null, arrays, objects. An actor handle is a value
 too, but only ever reaches `.ask` through a binding the compiler proved holds one.
 
-| operator | semantics |
-| --- | --- |
-| `+` | concatenates when either side is text, adds otherwise (`"a" + 1` → `"a1"`, `1 + 2` → `3`) |
-| `- * / %` | numbers only; a text operand is a named runtime error rather than a coercion |
-| `== !=` | deep JSON equality; `1 == 1.0` |
-| `< <= > >=` | two numbers or two strings; mixed comparison is refused |
-| `&& \|\|` | short-circuit, and return an operand, not a boolean — `let t = args.title \|\| "untitled"` works |
-| `! -` | boolean negation; numeric negation |
-| `x.length` | array count, string character count |
-| `obj.key`, `arr[i]`, `str[i]` | a missing key or an out-of-range index is `null`, not an error |
-| `` `text ${expr}` `` | interpolation; every part renders as text |
+| operator                      | semantics                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `+`                           | concatenates when either side is text, adds otherwise (`"a" + 1` → `"a1"`, `1 + 2` → `3`)        |
+| `- * / %`                     | numbers only; a text operand is a named runtime error rather than a coercion                     |
+| `== !=`                       | deep JSON equality; `1 == 1.0`                                                                   |
+| `< <= > >=`                   | two numbers or two strings; mixed comparison is refused                                          |
+| `&& \|\|`                     | short-circuit, and return an operand, not a boolean — `let t = args.title \|\| "untitled"` works |
+| `! -`                         | boolean negation; numeric negation                                                               |
+| `x.length`                    | array count, string character count                                                              |
+| `obj.key`, `arr[i]`, `str[i]` | a missing key or an out-of-range index is `null`, not an error                                   |
+| `` `text ${expr}` ``          | interpolation; every part renders as text                                                        |
 
 There is no assignment statement: a slot holds what its `let` gave it, which is what lets a
 `parallel` strand take a copy of the frame instead of sharing it.
@@ -262,23 +262,23 @@ other site's id.
 Diagnostics are `L<line>:C<column> <code> <message>`, and any diagnostic refuses the run — no run
 row is created for a script that is not clean.
 
-| code | means |
-| --- | --- |
-| `nws_lex_error`, `nws_parse_error` | the text is not NWS |
-| `nws_unknown_identifier` | a name that is neither a local, `args`, nor a facade |
-| `nws_unknown_args_field` | `args.<field>` where the workflow does not declare that field |
-| `nws_unknown_schema`, `nws_recursive_schema`, `nws_empty_schema`, `nws_duplicate_schema_field` | schema declaration problems |
-| `nws_duplicate_declaration` | two `let` of one name in one block |
-| `nws_not_callable` | calling something that is not a facade — NWS has no user-defined functions |
-| `nws_facade_not_callable`, `nws_facade_member_not_called` | a facade container used as a value, or a member taken without calling it (no aliases, because each call carries a site id) |
-| `nws_unknown_facade_member` | a member that container does not offer |
-| `nws_arity_mismatch` | wrong argument count |
-| `nws_await_required`, `nws_await_misplaced` | the await rules above |
-| `nws_join_item_not_async`, `nws_join_needs_array_literal`, `nws_empty_join` | `Promise.all` shape |
-| `nws_ask_receiver_not_an_actor` | `.ask` on a value the compiler cannot prove is an actor |
-| `nws_literal_required`, `nws_artifact_id_invalid`, `nws_artifact_kind_mismatch`, `nws_artifact_redeclared`, `nws_undeclared_artifact_tag`, `nws_schema_argument_required` | values the compiler must see at compile time |
-| `nws_duplicate_actor_name`, `nws_fanout_actor_name` | a literal actor name used twice, or a fixed name inside a per-element body — the run would fail with `DuplicateActorName` |
-| `nws_phase_name_empty`, `nws_return_in_parallel`, `nws_statement_has_no_effect`, `nws_facade_returns_nothing` | statement-level mistakes |
+| code                                                                                                                                                                      | means                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `nws_lex_error`, `nws_parse_error`                                                                                                                                        | the text is not NWS                                                                                                        |
+| `nws_unknown_identifier`                                                                                                                                                  | a name that is neither a local, `args`, nor a facade                                                                       |
+| `nws_unknown_args_field`                                                                                                                                                  | `args.<field>` where the workflow does not declare that field                                                              |
+| `nws_unknown_schema`, `nws_recursive_schema`, `nws_empty_schema`, `nws_duplicate_schema_field`                                                                            | schema declaration problems                                                                                                |
+| `nws_duplicate_declaration`                                                                                                                                               | two `let` of one name in one block                                                                                         |
+| `nws_not_callable`                                                                                                                                                        | calling something that is not a facade — NWS has no user-defined functions                                                 |
+| `nws_facade_not_callable`, `nws_facade_member_not_called`                                                                                                                 | a facade container used as a value, or a member taken without calling it (no aliases, because each call carries a site id) |
+| `nws_unknown_facade_member`                                                                                                                                               | a member that container does not offer                                                                                     |
+| `nws_arity_mismatch`                                                                                                                                                      | wrong argument count                                                                                                       |
+| `nws_await_required`, `nws_await_misplaced`                                                                                                                               | the await rules above                                                                                                      |
+| `nws_join_item_not_async`, `nws_join_needs_array_literal`, `nws_empty_join`                                                                                               | `Promise.all` shape                                                                                                        |
+| `nws_ask_receiver_not_an_actor`                                                                                                                                           | `.ask` on a value the compiler cannot prove is an actor                                                                    |
+| `nws_literal_required`, `nws_artifact_id_invalid`, `nws_artifact_kind_mismatch`, `nws_artifact_redeclared`, `nws_undeclared_artifact_tag`, `nws_schema_argument_required` | values the compiler must see at compile time                                                                               |
+| `nws_duplicate_actor_name`, `nws_fanout_actor_name`                                                                                                                       | a literal actor name used twice, or a fixed name inside a per-element body — the run would fail with `DuplicateActorName`  |
+| `nws_phase_name_empty`, `nws_return_in_parallel`, `nws_statement_has_no_effect`, `nws_facade_returns_nothing`                                                             | statement-level mistakes                                                                                                   |
 
 ## Worked examples
 

@@ -73,9 +73,19 @@ export function layoutDag(nodes: DagNode[]): { placed: Placed[]; width: number; 
   return { placed, width, height };
 }
 
-export function NcagDagView({ nodes, onSelect }: { nodes: DagNode[]; onSelect?: (id: string) => void }) {
+export function NcagDagView({
+  nodes,
+  onSelect,
+}: {
+  nodes: DagNode[];
+  onSelect?: (id: string) => void;
+}) {
   if (nodes.length === 0) {
-    return <p className="py-8 text-center text-ui-sm text-foreground-subtle">No tasks in this plan yet.</p>;
+    return (
+      <p className="py-8 text-center text-ui-sm text-foreground-subtle">
+        No tasks in this plan yet.
+      </p>
+    );
   }
   const { placed, width, height } = layoutDag(nodes);
   const positions = new Map(placed.map((item) => [item.node.id, item]));
@@ -90,7 +100,15 @@ export function NcagDagView({ nodes, onSelect }: { nodes: DagNode[]; onSelect?: 
       className="overflow-visible"
     >
       <defs>
-        <marker id="ncag-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <marker
+          id="ncag-arrow"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
           <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
         </marker>
       </defs>
@@ -127,7 +145,10 @@ export function NcagDagView({ nodes, onSelect }: { nodes: DagNode[]; onSelect?: 
             width={NODE_WIDTH}
             height={NODE_HEIGHT}
             rx={8}
-            className={cn("fill-card stroke-current", toneClasses[taskTone(node.status)].split(" ")[0])}
+            className={cn(
+              "fill-card stroke-current",
+              toneClasses[taskTone(node.status)].split(" ")[0],
+            )}
             strokeWidth={1.2}
           />
           <text x={10} y={18} className="fill-foreground text-[11px] font-semibold">
@@ -157,8 +178,8 @@ function truncate(value: string, max: number): string {
 export function DagLegend(): ReactNode {
   return (
     <p className="mt-2 text-ui-2xs text-foreground-subtlest">
-      Arrows point from a dependency to its dependent task; the badge counts how many
-      tasks depend on that node (critical-path weight).
+      Arrows point from a dependency to its dependent task; the badge counts how many tasks depend
+      on that node (critical-path weight).
     </p>
   );
 }

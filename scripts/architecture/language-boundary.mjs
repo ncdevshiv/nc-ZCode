@@ -77,7 +77,10 @@ export async function checkLanguageBoundary({ cwd = process.cwd(), policy, basel
   const tsBaseline = baseline ?? (await readTsBaseline(cwd));
   const baselineDebt = tsBaseline.debt ?? {};
   const baselineEdges = tsBaseline.devToolingEdges ?? {};
-  const known = await repositoryFiles(cwd);
+  // `legacy/` is the archive of replaced implementation: it is not product
+  // code and must not count as language-boundary debt (moving a file there is
+  // the completion signal, not new back-end TS).
+  const known = (await repositoryFiles(cwd)).filter((file) => !file.startsWith("legacy/"));
   // 判定对象是 TS 家族；但 dev-tooling 依赖规则要解析到 .mjs/.js 的开发工具文件，
   // 所以已知文件集合必须覆盖全部源码扩展名，否则 `import "../../scripts/x.mjs"` 会绕过。
   const existing = await existingSourceFiles(

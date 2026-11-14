@@ -27,7 +27,7 @@ function schemaOf(entry, name) {
   const candidate =
     entry.inputJsonSchema ??
     entry.inputSchema ??
-    entry.metadata?.inputJsonSchema??
+    entry.metadata?.inputJsonSchema ??
     entry.metadata?.inputSchema;
   if (!candidate || typeof candidate.properties !== "object") {
     return { error: `${name}: input JSON Schema not found (entry shape changed)` };
@@ -42,8 +42,10 @@ async function tsSchemas() {
   const index = pathToFileURL(
     join(root, "apps/zcode-cli/packages/core/dist/tool/handlers/index.js"),
   ).href;
-  const module = await import(index);const entries = module.builtInTools ?? module.default?.builtInTools;
-  if (!Array.isArray(entries)) throw new Error("builtInTools is not an array (the exported shape has changed)");
+  const module = await import(index);
+  const entries = module.builtInTools ?? module.default?.builtInTools;
+  if (!Array.isArray(entries))
+    throw new Error("builtInTools is not an array (the exported shape has changed)");
   const out = new Map();
   const problems = [];
   for (const entry of entries) {
@@ -94,20 +96,32 @@ function diffTool(name, ts, rust, baseline) {
     );
   }
   for (const key of Object.keys(allowed)) {
-    if (!tsSet.has(key) || rustSet.has(key)) {problems.push(`${name}.${key}: baseline entry is rotten (TS no longer declares this parameter, or Rust has implemented it)`);
+    if (!tsSet.has(key) || rustSet.has(key)) {
+      problems.push(
+        `${name}.${key}: baseline entry is rotten (TS no longer declares this parameter, or Rust has implemented it)`,
+      );
     }
   }
   for (const key of rustSet) if (!tsSet.has(key)) notes.push(`${name}.${key}: only on Rust side`);
   for (const key of ts.required ?? []) {
     if (!(rust.required ?? []).includes(key) && rustSet.has(key)) {
-      problems.push(`${name}.${key}: TS required, Rust optional - constraints on both sides are inconsistent`);
+      problems.push(
+        `${name}.${key}: TS required, Rust optional - constraints on both sides are inconsistent`,
+      );
     }
   }
   return { problems, notes };
 }
 
 function selfTest() {
-  const baseline = { Foo: { tsOnly: { dropped: "Not needed on the R side, because this parameter is only valid in the cloud configuration" } } };
+  const baseline = {
+    Foo: {
+      tsOnly: {
+        dropped:
+          "Not needed on the R side, because this parameter is only valid in the cloud configuration",
+      },
+    },
+  };
   const cases = [
     [
       "Missing parameters need to be reported",
@@ -155,7 +169,8 @@ function selfTest() {
       "No report if the shape is the same",
       diffTool(
         "Foo",
-        { properties: ["a"], required: ["a"] },{ properties: ["a"], required: ["a"] },
+        { properties: ["a"], required: ["a"] },
+        { properties: ["a"], required: ["a"] },
         {},
       ).problems.length === 0,
     ],
@@ -189,8 +204,11 @@ for (const [name, schema] of ts) {
 if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ compared, problems, notes }, null, 2));
 } else {
-  console.log(`[tool-schemas] Reconciliation of ${compared} tools with the same name on both sides (TS declaration side vs Rust declaration side)`);
+  console.log(
+    `[tool-schemas] Reconciliation of ${compared} tools with the same name on both sides (TS declaration side vs Rust declaration side)`,
+  );
   for (const problem of problems) console.error(` ✗ ${problem}`);
-  if (problems.length === 0) console.log("[tool-schemas] ok: No parameters declared by TS but ignored by Rust");
+  if (problems.length === 0)
+    console.log("[tool-schemas] ok: No parameters declared by TS but ignored by Rust");
 }
 process.exit(problems.length === 0 ? 0 : 1);

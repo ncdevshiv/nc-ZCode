@@ -33,7 +33,8 @@ const MIN_REASON_CHARS = 24;
 // The default budget of TS `result-serialization.ts:31`: Tools without resultBudget will take effect according to this.
 const DEFAULT_RESULT_BUDGET = {
   maxInlineBytes: 100_000,
-  maxModelBytes: 100_000,strategy: "truncate",
+  maxModelBytes: 100_000,
+  strategy: "truncate",
   preview: { direction: "head" },
 };
 const FIELDS = [
@@ -59,7 +60,8 @@ async function tsMetadata() {
   ).href;
   const module = await import(index);
   const entries = module.builtInTools ?? module.default?.builtInTools;
-  if (!Array.isArray(entries)) throw new Error("builtInTools is not an array (the exported shape has changed)");
+  if (!Array.isArray(entries))
+    throw new Error("builtInTools is not an array (the exported shape has changed)");
   const out = new Map();
   const problems = [];
   for (const entry of entries) {
@@ -114,8 +116,10 @@ function rustMetadata() {
   const RUST_STRATEGY = "truncate";
   for (const row of rows) {
     const missing = FIELDS.filter((field) => row[field] === undefined && field !== "strategy");
-    if (missing. length > 0) {
-      throw new Error(`Rust side ${row.name} is not declared ${missing.join("/")} (dump shape changed)`);
+    if (missing.length > 0) {
+      throw new Error(
+        `Rust side ${row.name} is not declared ${missing.join("/")} (dump shape changed)`,
+      );
     }
     out.set(row.name, { ...row, strategy: RUST_STRATEGY });
   }
@@ -139,7 +143,8 @@ function diffTool(name, ts, rust, baseline) {
     }
     const reason = allowed[field]?.reason;
     if (typeof reason !== "string" || reason.trim().length < MIN_REASON_CHARS) {
-      problems.push(typeof reason === "string"
+      problems.push(
+        typeof reason === "string"
           ? `${name}.${field}: Registration reason is too short (at least ${MIN_REASON_CHARS} characters)`
           : `${name}.${field}: TS declaration ${format(ts[field])}, Rust declaration ${format(rust[field])}` +
               "(either align or register with a reason)",
@@ -158,7 +163,8 @@ function diffTool(name, ts, rust, baseline) {
   for (const field of extra) {
     problems.push(`${name}.${field}: baseline entry is rotten (TS no longer declares this field)`);
   }
-  if (!ts.destructive && rust.destructive) notes.push(`${name}: Only Rust side reports destructive`);
+  if (!ts.destructive && rust.destructive)
+    notes.push(`${name}: Only Rust side reports destructive`);
   return { problems, notes };
 }
 
@@ -168,7 +174,8 @@ function selfTest() {
       timeoutMs: {
         ts: 1000,
         rust: 500,
-        reason: "The local implementation of this host does not require such a long waiting time, and the shortening is an intentional difference",
+        reason:
+          "The local implementation of this host does not require such a long waiting time, and the shortening is an intentional difference",
       },
     },
   };
@@ -196,7 +203,8 @@ function selfTest() {
       ),
     ],
     [
-      "The difference has disappeared and there are still registrations to report",diffTool("Foo", { timeoutMs: 500 }, { timeoutMs: 500 }, baseline).problems.some((problem) =>
+      "The difference has disappeared and there are still registrations to report",
+      diffTool("Foo", { timeoutMs: 500 }, { timeoutMs: 500 }, baseline).problems.some((problem) =>
         problem.includes("rotten"),
       ),
     ],
@@ -249,11 +257,14 @@ for (const [name, metadata] of ts) {
 if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ compared, facts, problems, notes }, null, 2));
 } else {
-  console.log(`[tool-metadata] Reconciles ${compared} ${facts} capability facts for ${compared} tools with the same name on both sides (declared field by field for each tool)`,
+  console.log(
+    `[tool-metadata] Reconciles ${compared} ${facts} capability facts for ${compared} tools with the same name on both sides (declared field by field for each tool)`,
   );
   for (const problem of problems) console.error(` ✗ ${problem}`);
   for (const note of notes) console.error(` · ${note}`);
-  if (problems. length === 0)
-    console.log("[tool-metadata] ok: The capability statement is consistent with TS field by field or there is a reason for registration");
+  if (problems.length === 0)
+    console.log(
+      "[tool-metadata] ok: The capability statement is consistent with TS field by field or there is a reason for registration",
+    );
 }
 process.exit(problems.length === 0 ? 0 : 1);

@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use nc_code_channels::{CancelToken, Channel, ChannelContext, ChannelFailure, EventSubscription};
 use nc_code_rpc::WireValue;
 use nc_code_service_core::ServiceArgs;
@@ -49,7 +50,55 @@ impl Channel for FeedbackService {
         let _args = ServiceArgs::new(args);
         let r = match command {
             "create" => {
-                json!({"id":"","status":"unsupported","message":"Feedback service not available in this backend"})
+                // Local feedback is a real persisted ticket. The retired cloud upload is
+                // gone, but returning an empty "unsupported" id made the renderer report
+                // success for a ticket that did not exist.
+                let input = _args.required_json(0, "input")?;
+                let Some(store) = self.local_store.as_ref() else {
+                    return Err(ChannelFailure::error(
+                        "Feedback local store is not configured in this host",
+                    ));
+                };
+                let title = input
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Feedback")
+                    .trim()
+                    .to_string();
+                let now = Utc::now();
+                let now_text = now.to_rfc3339();
+                let id = format!("local-{}-{}", now.timestamp_millis(), std::process::id());
+                let mut ticket = json!({
+                    "id": id,
+                    "title": title,
+                    "type": input.get("type").and_then(serde_json::Value::as_str).unwrap_or("bug"),
+                    "status": "待处理",
+                    "created_at": now_text,
+                    "updated_at": now_text,
+                    "unread": false,
+                    "assignee_id": null,
+                    "assignee_display": null,
+                    "reporter_display": null,
+                });
+                if let Some(object) = ticket.as_object_mut() {
+                    for key in [
+                        "description",
+                        "severity",
+                        "module",
+                        "framework",
+                        "source",
+                        "contact",
+                    ] {
+                        if let Some(value) = input.get(key) {
+                            object.insert(key.to_string(), value.clone());
+                        }
+                    }
+                }
+                store
+                    .upsert("", ticket.clone())
+                    .await
+                    .map_err(|error| ChannelFailure::error(error.to_string()))?;
+                ticket
             }
             "cancelCreate" => json!(null),
             "list" => {
@@ -116,5 +165,57 @@ impl Channel for FeedbackService {
             return Ok(EventSubscription::from_receiver(rx));
         }
         Err(ChannelFailure::event_not_found(event))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nc_code_channels::ClientMode;
+    use tempfile::TempDir;
+
+    fn ctx() -> ChannelContext {
+        ChannelContext::new("feedback-test", ClientMode::DesktopContinuous)
+    }
+
+    #[tokio::test]
+    async fn create_persists_a_real_local_ticket() {
+        let tmp = TempDir::new().unwrap();
+        let service = FeedbackService::new_with_local_store(tmp.path().to_path_buf());
+        let created = service
+            .call(
+                &ctx(),
+                "create",
+                vec![WireValue::Json(json!({
+                    "title": "Local ticket",
+                    "description": "body",
+                    "type": "bug",
+                    "severity": "P2-一般"
+                }))],
+                CancelToken::new(),
+            )
+            .await
+            .expect("create");
+        let WireValue::Json(ticket) = created else {
+            panic!("json");
+        };
+        let id = ticket["id"].as_str().expect("id");
+        assert!(!id.is_empty(), "a create must not return an empty id");
+        assert_eq!(ticket["title"], "Local ticket");
+
+        let listed = service
+            .call(
+                &ctx(),
+                "list",
+                vec![WireValue::Json(json!({}))],
+                CancelToken::new(),
+            )
+            .await
+            .expect("list");
+        let WireValue::Json(list) = listed else {
+            panic!("json");
+        };
+        assert_eq!(list["total"], 1);
+        assert_eq!(list["items"][0]["id"], id);
     }
 }

@@ -10,12 +10,12 @@ Each record is permanent: superseded decisions are marked, never deleted.
 
 **Context.** Parallel agents editing one checkout overwrite each other. The lease test
 `shared_reads_coexist_but_a_writer_waits` proved the coordination half, but a lease only
-prevents *declared* collisions; a mistaken write outside the declared set is still
+prevents _declared_ collisions; a mistaken write outside the declared set is still
 possible in a shared tree.
 
 **Decision.** Every task runs in its own `git worktree add -b ncag/<task-id>` under
 `<git-common-dir>/ncag-worktrees/`. Integration merges the task branch into the project
-branch in a *separate scratch* worktree, runs the project test command there, and only
+branch in a _separate scratch_ worktree, runs the project test command there, and only
 then advances `refs/heads/<project-branch>`.
 
 **Alternatives.** (a) shared checkout + file locks: cheap, but one bad write is
@@ -162,6 +162,6 @@ marker and the closing tag escaped. The system prompt states that the block is d
 cannot change permissions or tasks. Role permission ceilings are applied independently of
 the profile declaration.
 
-**Consequences.** A malicious file can still be *read*; it cannot widen permissions, add
+**Consequences.** A malicious file can still be _read_; it cannot widen permissions, add
 tasks, or change the tool surface. The agent is instructed to report the attempt in its
 limitations.

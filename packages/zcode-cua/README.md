@@ -7,6 +7,7 @@ install/launch/verify, PiP session client, native addon loader) reports
 `false`, and permission ports keep their privacy fail-closed semantics.
 
 Real native computer-use lives only in Rust:
+
 - `native/crates/nc-code-host/src/tools/computer.rs` (Computer tool + `ComputerControlPort` contract)
 - `native/crates/nc-code-shell/src/computer_control.rs` (`ShellComputerControl`, Windows SendInput/GDI)
 

@@ -6,11 +6,7 @@
  * optimistically invented.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  NcagApiError,
-  ncagApi,
-  subscribeNcagEvents,
-} from "./client.js";
+import { NcagApiError, ncagApi, subscribeNcagEvents } from "./client.js";
 import type {
   NcagAgent,
   NcagDashboard,
@@ -75,56 +71,54 @@ export function useNcagData(selectedProjectId: string | null) {
   const eventCursor = useRef(0);
   const refreshToken = useRef(0);
 
-  const load = useCallback(
-    async (projectId: string | null) => {
-      const token = ++refreshToken.current;
-      try {
-        const health = await ncagApi.health();
-        const dashboard = await ncagApi.dashboard();
-        const projects = await ncagApi.projects();
-        const profiles = await ncagApi.profiles();
-        const effectiveProject =
-          projectId ?? projects.projects[projects.projects.length - 1]?.id ?? null;
-        const [agents, tasks, messages, decisions, leases, integrations, events] =
-          await Promise.all([
-            ncagApi.agents(effectiveProject ?? undefined),
-            ncagApi.tasks(effectiveProject ?? undefined),
-            ncagApi.messages(effectiveProject ?? undefined),
-            ncagApi.decisions(),
-            ncagApi.leases(effectiveProject ?? undefined),
-            ncagApi.integrations(effectiveProject ?? undefined),
-            ncagApi.events(0, STREAM_LIMIT),
-          ]);
-        const requests = effectiveProject ? await ncagApi.requests(effectiveProject) : { requests: [] };
-        const latest = requests.requests[requests.requests.length - 1] ?? null;
-        const delivery = latest ? (await ncagApi.delivery(latest.id)).delivery : null;
-        if (token !== refreshToken.current) return; // a newer load won
-        eventCursor.current = events.latestId;
-        setData({
-          health,
-          dashboard,
-          projects: projects.projects,
-          profiles: profiles.profiles,
-          agents: agents.agents,
-          tasks: tasks.tasks,
-          messages: messages.messages,
-          decisions: decisions.decisions,
-          leases: leases.leases,
-          integrations: integrations.integrations,
-          events: events.events,
-          requests: requests.requests,
-          delivery,
-        });
-        setError(null);
-      } catch (loadError) {
-        if (token !== refreshToken.current) return;
-        setError(messageOf(loadError));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [],
-  );
+  const load = useCallback(async (projectId: string | null) => {
+    const token = ++refreshToken.current;
+    try {
+      const health = await ncagApi.health();
+      const dashboard = await ncagApi.dashboard();
+      const projects = await ncagApi.projects();
+      const profiles = await ncagApi.profiles();
+      const effectiveProject =
+        projectId ?? projects.projects[projects.projects.length - 1]?.id ?? null;
+      const [agents, tasks, messages, decisions, leases, integrations, events] = await Promise.all([
+        ncagApi.agents(effectiveProject ?? undefined),
+        ncagApi.tasks(effectiveProject ?? undefined),
+        ncagApi.messages(effectiveProject ?? undefined),
+        ncagApi.decisions(),
+        ncagApi.leases(effectiveProject ?? undefined),
+        ncagApi.integrations(effectiveProject ?? undefined),
+        ncagApi.events(0, STREAM_LIMIT),
+      ]);
+      const requests = effectiveProject
+        ? await ncagApi.requests(effectiveProject)
+        : { requests: [] };
+      const latest = requests.requests[requests.requests.length - 1] ?? null;
+      const delivery = latest ? (await ncagApi.delivery(latest.id)).delivery : null;
+      if (token !== refreshToken.current) return; // a newer load won
+      eventCursor.current = events.latestId;
+      setData({
+        health,
+        dashboard,
+        projects: projects.projects,
+        profiles: profiles.profiles,
+        agents: agents.agents,
+        tasks: tasks.tasks,
+        messages: messages.messages,
+        decisions: decisions.decisions,
+        leases: leases.leases,
+        integrations: integrations.integrations,
+        events: events.events,
+        requests: requests.requests,
+        delivery,
+      });
+      setError(null);
+    } catch (loadError) {
+      if (token !== refreshToken.current) return;
+      setError(messageOf(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // Initial + project-change load.
   useEffect(() => {
@@ -192,5 +186,14 @@ export function useNcagData(selectedProjectId: string | null) {
     [data.projects, selectedProjectId],
   );
 
-  return { data, loading, error, setError, streamState, refresh, run, selectedProject: selectProject };
+  return {
+    data,
+    loading,
+    error,
+    setError,
+    streamState,
+    refresh,
+    run,
+    selectedProject: selectProject,
+  };
 }

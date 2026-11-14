@@ -13,11 +13,11 @@
 
 ZCode is an AI coding workspace with desktop, browser, and terminal interfaces. This repository contains the clients, backend services, shared UI, and Agent CLI and runtime source code.
 
-| Interface                    | Purpose                                                                                   | Development command            |
-| ---------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------ |
-| Desktop                      | Tauri desktop application (Electron fallback) | `bun run dev:desktop` (→ `dev:tauri`) |
-| Web / ZCode CLI distribution | Terminal and browser workspace; packages the TUI, Web client, backend, and Agent together | `bun run dev:web`                 |
-| Agent CLI                    | The `zcode` terminal interface, which also provides the Agent runtime for Desktop and Web | `bun run --filter @zcode/cli dev` |
+| Interface                    | Purpose                                                                                   | Development command                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
+| Desktop                      | Tauri desktop application (Electron fallback)                                             | `bun run dev:desktop` (→ `dev:tauri`) |
+| Web / ZCode CLI distribution | Terminal and browser workspace; packages the TUI, Web client, backend, and Agent together | `bun run dev:web`                     |
+| Agent CLI                    | The `zcode` terminal interface, which also provides the Agent runtime for Desktop and Web | `bun run --filter @zcode/cli dev`     |
 
 ## Setup
 
@@ -33,9 +33,9 @@ The Agent CLI and runtime source code lives in [apps/zcode-cli/](apps/zcode-cli/
 
 Additional setup and build commands:
 
-| Command                        | Purpose                                                                                                                             |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `bun install`                 | Install dependencies                                                                                                                |
+| Command                           | Purpose                                                                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `bun install`                     | Install dependencies                                                                                                                |
 | `bun run prepare:desktop-runtime` | Prepare desktop runtime assets, including remote assets by default                                                                  |
 | `bun run prepare:remote-assets`   | Prepare remote runtime assets separately                                                                                            |
 | `bun run bootstrap:with-remote`   | Set up dependencies and local and remote assets, then build the relevant packages sequentially; skip the desktop application bundle |
@@ -73,7 +73,7 @@ bun run dev:web
 ZCODE_SERVER_WORKSPACE=/path/to/project bun run dev:web
 ```
 
-This starts both the Web development server (default: `http://localhost:5173`) and the backend (default: `http://localhost:3030`). Open the Web development server in your browser. `/ws` and general `/api` requests are proxied to the local backend; `/api/v1/oauth/token` is proxied separately to the configured product service.
+This starts both the Web development server (default: `http://localhost:5273`) and the backend (default: `http://localhost:3073`). Open the Web development server in your browser. `/ws` and general `/api` requests are proxied to the local backend; `/api/v1/oauth/token` is proxied separately to the configured product service.
 
 After changing Agent source code, run `bun run --filter @zcode/cli... build` and restart the service. To validate the complete distribution, extract and run it as described under Packaging → ZCode CLI distribution below.
 
@@ -89,7 +89,7 @@ zcode
 zcode --web
 
 # Set the project and port without opening a browser automatically
-zcode --web --workspace /path/to/project --port 3030 --no-open
+zcode --web --workspace /path/to/project --port 3073 --no-open
 
 # Show CLI or Web options
 zcode --help
@@ -188,16 +188,16 @@ node dist/zcode/debug/zcode/bin/zcode.mjs
 
 # Start Web mode
 node dist/zcode/debug/zcode/bin/zcode.mjs --web \
-  --workspace "$PWD" --port 3030 --no-open
+  --workspace "$PWD" --port 3073 --no-open
 ```
 
-Open `http://127.0.0.1:3030` to validate the complete flow, with one backend serving the Web pages and running the Agent. The port must be available; if `bun run dev:web` is already running, choose another `--port`.
+Open `http://127.0.0.1:3073` to validate the complete flow, with one backend serving the Web pages and running the Agent. The port must be available; if `bun run dev:web` is already running, choose another `--port`.
 
 ## Repository Structure
 
 | Directory                                            | Responsibility                                                                          |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `packages/desktop`                                   | Tauri shell (Electron fallback) Main, Host, Renderer, and desktop packaging                    |
+| `packages/desktop`                                   | Tauri shell (Electron fallback) Main, Host, Renderer, and desktop packaging             |
 | `packages/web`                                       | Web client                                                                              |
 | `packages/server`                                    | HTTP / WebSocket services and remote connections                                        |
 | `packages/zcode-server-cli`                          | Standalone server startup and process management                                        |

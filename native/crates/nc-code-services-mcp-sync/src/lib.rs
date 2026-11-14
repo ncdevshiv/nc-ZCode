@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use nc_code_channels::{CancelToken, Channel, ChannelContext, ChannelFailure};
+use nc_code_host::mcp::{McpError, McpPool};
 use nc_code_rpc::WireValue;
 use nc_code_service_core::atomic::atomic_write_text;
 use nc_code_service_core::{AppPaths, ServiceArgs, ServiceError};
@@ -588,6 +590,27 @@ impl McpSyncService {
         Ok(json!({ "results": results }))
     }
 
+    /// `listWorkspaceMcpServerStatuses`: connect to the enabled servers the renderer
+    /// passed and report the real tool count, or an honest failure. The TS service
+    /// delegates this to the agent runtime because MCP processes are workspace/PATH
+    /// scoped; the Rust equivalent does the same probe in-process.
+    async fn list_workspace_mcp_server_statuses(
+        &self,
+        args: &ServiceArgs,
+    ) -> Result<Value, ServiceError> {
+        let params = args.required_json(0, "params")?;
+        let servers = params
+            .get("mcpServers")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let updated_at = Utc::now().to_rfc3339();
+        let statuses = tokio::task::spawn_blocking(move || probe_mcp_servers(servers, &updated_at))
+            .await
+            .map_err(|error| ServiceError::new(format!("mcp status probe failed: {error}")))?;
+        Ok(json!({ "statuses": statuses }))
+    }
+
     async fn check_remote_user_mcp_write_access(&self) -> Result<Value, ServiceError> {
         let dir = self
             .zcode_config_path()
@@ -623,9 +646,7 @@ impl Channel for McpSyncService {
         let result = match command {
             "loadMcpFromUserDirectory" => self.load_mcp_from_user_directory(&args).await,
             "listWorkspaceMcpServerStatuses" => {
-                return Err(ChannelFailure::error(
-                    "MCP server status listing is unavailable in this runtime",
-                ));
+                self.list_workspace_mcp_server_statuses(&args).await
             }
             "saveMcpToUserDirectory" => self.save_mcp_to_user_directory(&args).await,
             "listLocalUserMcpCandidates" => self.list_local_user_mcp_candidates().await,
@@ -637,6 +658,115 @@ impl Channel for McpSyncService {
         };
         result.map(WireValue::Json).map_err(ChannelFailure::from)
     }
+}
+
+/// Probe the enabled MCP servers the renderer supplied. Every server gets an entry:
+/// connected with its real tool count, or failed with a stable failure kind. A
+/// missing server is a status, never silently dropped.
+fn probe_mcp_servers(servers: Vec<Value>, updated_at: &str) -> BTreeMap<String, Value> {
+    let mut statuses = BTreeMap::new();
+    for (index, server) in servers.iter().enumerate() {
+        let name = server
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("server-{index}"));
+        let transport = server
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("stdio");
+        let pool = McpPool::new();
+        let result = if transport == "http" || transport == "sse" {
+            let url = server
+                .get("url")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            match url {
+                Some(url) => {
+                    let headers = string_pairs(server.get("headers"));
+                    pool.connect_http(&name, url, headers)
+                }
+                None => Err(McpError::Spawn {
+                    server: name.clone(),
+                    message: "http MCP server is missing url".to_string(),
+                }),
+            }
+        } else {
+            let command = server
+                .get("command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            match command {
+                Some(command) => {
+                    let args = string_list(server.get("args"));
+                    let env = string_pairs(server.get("env"));
+                    pool.connect_stdio_with_env(&name, command, &args, &env)
+                }
+                None => Err(McpError::Spawn {
+                    server: name.clone(),
+                    message: "stdio MCP server is missing command".to_string(),
+                }),
+            }
+        };
+        let value = match result {
+            Ok(tool_count) => json!({
+                "status": "connected",
+                "transport": transport,
+                "toolCount": tool_count,
+                "updatedAt": updated_at,
+            }),
+            Err(error) => {
+                let failure_kind = match &error {
+                    McpError::Spawn { .. } => "process_start_failed",
+                    McpError::Protocol { .. } => "connection_failed",
+                    McpError::ToolFailed { .. } => "tool_list_failed",
+                };
+                json!({
+                    "status": "failed",
+                    "transport": transport,
+                    "toolCount": 0,
+                    "updatedAt": updated_at,
+                    "error": error.to_string(),
+                    "failureKind": failure_kind,
+                })
+            }
+        };
+        statuses.insert(name, value);
+    }
+    statuses
+}
+
+fn string_list(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn string_pairs(value: Option<&Value>) -> Vec<(String, String)> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let name = item.get("name").and_then(Value::as_str)?;
+                    let value = item.get("value").and_then(Value::as_str)?;
+                    Some((name.to_string(), value.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -651,6 +781,61 @@ mod tests {
 
     fn ctx() -> ChannelContext {
         ChannelContext::new("mcp-sync", ClientMode::DesktopContinuous)
+    }
+
+    #[test]
+    fn mcp_status_reports_a_missing_command_as_a_failure() {
+        let statuses = probe_mcp_servers(
+            vec![json!({"name":"broken","command":"definitely-not-a-real-mcp-binary"})],
+            "2026-01-01T00:00:00Z",
+        );
+        let row = &statuses["broken"];
+        assert_eq!(row["status"], "failed");
+        assert_eq!(row["transport"], "stdio");
+        assert_eq!(row["failureKind"], "process_start_failed");
+        assert!(row["error"].as_str().unwrap_or_default().len() > 0);
+    }
+
+    #[test]
+    fn mcp_status_connects_to_a_real_stdio_server_and_counts_tools() {
+        if std::process::Command::new("node")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("[skip] node is not on PATH");
+            return;
+        }
+        let script = r#"
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk.toString();
+  for (;;) {
+    const index = buffer.indexOf("\n");
+    if (index < 0) break;
+    const line = buffer.slice(0, index);
+    buffer = buffer.slice(index + 1);
+    if (!line.trim()) continue;
+    const message = JSON.parse(line);
+    if (message.id === undefined) continue;
+    let result = {};
+    if (message.method === "initialize") {
+      result = { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "fixture", version: "1" } };
+    } else if (message.method === "tools/list") {
+      result = { tools: [{ name: "echo", description: "echo", inputSchema: { type: "object" } }] };
+    }
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\n");
+  }
+});
+"#;
+        let statuses = probe_mcp_servers(
+            vec![json!({"name":"fixture","command":"node","args":["-e",script]})],
+            "2026-01-01T00:00:00Z",
+        );
+        let row = &statuses["fixture"];
+        assert_eq!(row["status"], "connected", "{row}");
+        assert_eq!(row["toolCount"], 1);
+        assert_eq!(row["transport"], "stdio");
     }
 
     #[tokio::test]
@@ -704,19 +889,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_workspace_statuses_is_unavailable() {
+    async fn list_workspace_statuses_returns_a_status_map_for_an_empty_request() {
         let tmp = TempDir::new().unwrap();
         let svc = McpSyncService::new(paths(tmp.path()));
-        let err = svc
+        let result = svc
             .call(
                 &ctx(),
                 "listWorkspaceMcpServerStatuses",
-                vec![WireValue::Json(json!({}))],
+                vec![WireValue::Json(json!({ "workspacePath": tmp.path() }))],
                 CancelToken::new(),
             )
             .await
-            .unwrap_err();
-        assert!(err.to_string().contains("unavailable"));
+            .expect("empty status request is valid");
+        let WireValue::Json(value) = result else {
+            panic!("json");
+        };
+        assert_eq!(value["statuses"], json!({}));
     }
 }
 

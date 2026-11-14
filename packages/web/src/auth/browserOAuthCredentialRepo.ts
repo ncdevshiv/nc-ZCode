@@ -1,13 +1,15 @@
+// OAuth 已随 ZCode 云端账号体系退役。这个仓储只剩本地清理/读取职责：
+// 读取历史 localStorage 里的 JWT（分享落地页 getAccessToken）与登出清空。
+// 不再有 provider 登录写入路径；zaiWebOAuthProvider.ts / webZaiOAuthConfig.ts /
+// oauthStateCodec.ts / webAuthLocale.ts / WebCallbackPage.tsx 一并退役删除。
 import {
   BIGMODEL_PROVIDER_ID,
   ZAI_PROVIDER_ID,
   type OAuthProviderId,
-  type OAuthTokenSet,
   type OAuthCachedSessionRestoreResult,
   type UserInfo,
   resolveJwtExpiration,
 } from "@zcode/shared";
-import { toUserInfo } from "./zaiWebOAuthProvider.js";
 
 const ACTIVE_PROVIDER_KEY = "oauth:active_provider";
 const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
@@ -18,19 +20,13 @@ const BIGMODEL_USER_INFO_KEY = "oauth:bigmodel:user_info";
 const OAUTH_PENDING_NONCE_KEY = "oauth_pending_nonce";
 const OAUTH_PENDING_PROVIDER_KEY = "oauth_pending_provider";
 
-/** 本仓支持的登录 provider。private 分享的 owner 身份是 provider 特定的，两边都要能登。 */
+/** 历史遗留的 provider id 集合（仅用于按 key 段清理，不再产生新登录）。 */
 export type WebOAuthProviderId = typeof ZAI_PROVIDER_ID | typeof BIGMODEL_PROVIDER_ID;
 
 function isWebOAuthProviderId(value: unknown): value is WebOAuthProviderId {
   return value === ZAI_PROVIDER_ID || value === BIGMODEL_PROVIDER_ID;
 }
 
-/**
- * 每个 provider 用独立的 key 段。
- *
- * 刻意不复用一套「中性」key：zai 的两个 key 已经在线上承载着 /remote 的登录态，换 key 会
- * 让所有已登录用户在发版当天掉线。加一段 bigmodel 前缀是零风险的做法，代价只是多一个映射。
- */
 function providerKeys(provider: WebOAuthProviderId): { accessToken: string; userInfo: string } {
   return provider === BIGMODEL_PROVIDER_ID
     ? { accessToken: BIGMODEL_ACCESS_TOKEN_KEY, userInfo: BIGMODEL_USER_INFO_KEY }
@@ -46,12 +42,6 @@ interface BrowserOAuthCredentialRepoOptions {
   now?: () => number;
 }
 
-interface WebZaiTokenSet {
-  zcodeJwtToken: string;
-  zaiAccessToken: string;
-  expiresAt?: number;
-}
-
 function getBrowserStorage(): BrowserOAuthCredentialRepoStorage {
   return {
     localStorage: window.localStorage,
@@ -61,6 +51,67 @@ function getBrowserStorage(): BrowserOAuthCredentialRepoStorage {
 
 function hasText(value: string | null): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function normalizeBackendAvatarUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  if (/^data:image\/[^;]+;base64,/i.test(trimmed) || /^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed) && trimmed.length >= 16) {
+    return `data:image/png;base64,${trimmed}`;
+  }
+
+  return trimmed;
+}
+
+function toUserInfo(user: unknown): UserInfo | null {
+  if (!isRecord(user)) {
+    return null;
+  }
+
+  if (
+    typeof user.id === "string" &&
+    typeof user.username === "string" &&
+    typeof user.displayName === "string"
+  ) {
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      ...(typeof user.avatarUrl === "string" ? { avatarUrl: user.avatarUrl } : {}),
+    };
+  }
+
+  const id = typeof user.user_id === "string" ? user.user_id : "unknown";
+  const name = typeof user.name === "string" ? user.name.trim() : "";
+  const email = typeof user.email === "string" ? user.email.trim() : "";
+  const username = name || email || id;
+  if (!name && !email && id === "unknown") {
+    return null;
+  }
+
+  return {
+    id,
+    username,
+    displayName: username,
+    ...(normalizeBackendAvatarUrl(user.avatar)
+      ? { avatarUrl: normalizeBackendAvatarUrl(user.avatar) }
+      : {}),
+  };
 }
 
 /** 浏览器 OAuth 凭据仓储：统一收敛 localStorage/sessionStorage 读写，避免业务层散落认证状态判断。 */
@@ -76,33 +127,6 @@ export class BrowserOAuthCredentialRepo {
     this.localStorage = storage.localStorage;
     this.sessionStorage = storage.sessionStorage;
     this.now = options.now ?? Date.now;
-  }
-
-  saveTokenSet(tokenSet: WebZaiTokenSet | OAuthTokenSet, provider: WebOAuthProviderId): void {
-    const accessToken =
-      "zaiAccessToken" in tokenSet ? tokenSet.zaiAccessToken : tokenSet.accessToken;
-    const zcodeJwtToken = tokenSet.zcodeJwtToken;
-
-    this.localStorage.setItem(providerKeys(provider).accessToken, accessToken);
-    if (zcodeJwtToken) {
-      this.localStorage.setItem(ZCODE_JWT_TOKEN_KEY, zcodeJwtToken);
-    } else {
-      this.localStorage.removeItem(ZCODE_JWT_TOKEN_KEY);
-    }
-  }
-
-  saveUserInfo(user: unknown, provider: WebOAuthProviderId): void {
-    const rawUserInfo = JSON.stringify(user);
-    this.localStorage.setItem(providerKeys(provider).userInfo, rawUserInfo);
-  }
-
-  setActiveProvider(provider: WebOAuthProviderId | null): void {
-    if (!provider) {
-      this.localStorage.removeItem(ACTIVE_PROVIDER_KEY);
-      return;
-    }
-
-    this.localStorage.setItem(ACTIVE_PROVIDER_KEY, provider);
   }
 
   getActiveProvider(): OAuthProviderId | null {
@@ -175,36 +199,8 @@ export class BrowserOAuthCredentialRepo {
     this.localStorage.removeItem(ZAI_USER_INFO_KEY);
     this.localStorage.removeItem(BIGMODEL_ACCESS_TOKEN_KEY);
     this.localStorage.removeItem(BIGMODEL_USER_INFO_KEY);
-  }
-
-  savePendingNonce(nonce: string): void {
-    this.sessionStorage.setItem(OAUTH_PENDING_NONCE_KEY, nonce);
-  }
-
-  loadPendingNonce(): string | null {
-    return this.sessionStorage.getItem(OAUTH_PENDING_NONCE_KEY);
-  }
-
-  clearPendingNonce(): void {
+    // 登录流程已移除，pending 状态一并清理。
     this.sessionStorage.removeItem(OAUTH_PENDING_NONCE_KEY);
-  }
-
-  /**
-   * 记住这次跳出去登录用的是哪个 provider。
-   *
-   * 回调页必须知道用哪个 provider 换 token（authorize 参数名、token 响应里 access_token
-   * 的位置都不同）。跟 nonce 放同一个 sessionStorage：两者本来就要一起校验、一起清。
-   */
-  savePendingProvider(provider: WebOAuthProviderId): void {
-    this.sessionStorage.setItem(OAUTH_PENDING_PROVIDER_KEY, provider);
-  }
-
-  loadPendingProvider(): WebOAuthProviderId | null {
-    const stored = this.sessionStorage.getItem(OAUTH_PENDING_PROVIDER_KEY);
-    return isWebOAuthProviderId(stored) ? stored : null;
-  }
-
-  clearPendingProvider(): void {
     this.sessionStorage.removeItem(OAUTH_PENDING_PROVIDER_KEY);
   }
 }

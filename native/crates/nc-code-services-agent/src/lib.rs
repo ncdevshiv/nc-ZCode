@@ -15,6 +15,7 @@ pub mod snapshot;
 pub mod task;
 pub mod task_snapshot;
 pub mod task_store;
+pub mod workspace_config;
 
 use std::sync::Arc;
 

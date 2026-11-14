@@ -66,8 +66,9 @@ workflow "readme-plan" {
 ```
 
 Grammar (v1):
+
 - `schema Name { field: type ... }` with `string | number | boolean | string[] |
-  number[] | nested schema`, compiled to JSON Schema for typed asks. Optional
+number[] | nested schema`, compiled to JSON Schema for typed asks. Optional
   fields use `field?: type`.
 - `workflow "name" { ... }` with an optional `args { ... }` block derived from the
   saved workflow's argument declaration.
@@ -75,7 +76,7 @@ Grammar (v1):
   `report(expr[, artifactId]);`, `if/else`, `while`, `for (const x of expr)`,
   `parallel { ... }` (structured concurrency), expression statements, `await expr`.
   Artifacts are facade calls (`artifact.markdown/file` publish, `artifact.chart/
-  table/metrics/board` declare presets); there is no separate declaration statement.
+table/metrics/board` declare presets); there is no separate declaration statement.
 - `args` is contextual: `args { ... }` declares the workflow arguments; elsewhere
   `args` is the bound argument object.
 - Expressions: literals (string/number/bool/null), arrays/objects, identifier,
@@ -116,13 +117,13 @@ NWS source
 
 ## What we reuse from `G:\nc-sdk\ai-sdk`
 
-| Crate | Use |
-| --- | --- |
-| `ai-workflows` | Reference design for sequence/parallel/conditional nodes and checkpointing. We keep our journal-backed engine (richer semantics); borrow the node composition patterns. |
-| `ai-agents` | HITL/`AwaitingInput` pattern and sub-agent/swarm event model; informs ask/escalation semantics. |
-| `ai-orchestra` | Planner/mailbox/watchdog patterns for future hierarchical workflows. |
-| `ai-tools` / `ai-protocols` | Tool/MCP abstractions; candidate for the S5 ecosystem consolidation. |
-| `ai-runtime` | Retry/concurrency helpers; candidate where the host has no equivalent. |
+| Crate                       | Use                                                                                                                                                                     |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai-workflows`              | Reference design for sequence/parallel/conditional nodes and checkpointing. We keep our journal-backed engine (richer semantics); borrow the node composition patterns. |
+| `ai-agents`                 | HITL/`AwaitingInput` pattern and sub-agent/swarm event model; informs ask/escalation semantics.                                                                         |
+| `ai-orchestra`              | Planner/mailbox/watchdog patterns for future hierarchical workflows.                                                                                                    |
+| `ai-tools` / `ai-protocols` | Tool/MCP abstractions; candidate for the S5 ecosystem consolidation.                                                                                                    |
+| `ai-runtime`                | Retry/concurrency helpers; candidate where the host has no equivalent.                                                                                                  |
 
 No new runtime dependency is added in v1: the host already has provider/tool/session
 abstractions, and a second provider stack would duplicate ownership. Dependencies
@@ -130,22 +131,22 @@ are re-evaluated when the S5 Rust server replaces the TS services.
 
 ## Feature parity contract (old → NWS)
 
-| Old capability | NWS v1 |
-| --- | --- |
-| `phase("x")` | `phase "x"` |
-| `agent(name, persona)` | `agent("name", "persona")` |
-| typed `ask<T>()` | `ask` with a `schema` declaration; validator preserves TS ask repair loop |
-| untyped ask | `ask` without annotation (untyped spec, as today) |
-| `files.read`/world reads | facade calls; journal-first |
-| `report` | `report(expr[, artifactId])` |
-| artifact announce/publish | `declare artifact` / `await artifact.*` |
-| parallel strands | `parallel { ... }` and `Promise.all([...])` |
-| loops/conditionals | `while`, `for..of`, `if/else` |
-| return value | `return expr` |
+| Old capability                                                                                        | NWS v1                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `phase("x")`                                                                                          | `phase "x"`                                                                                                             |
+| `agent(name, persona)`                                                                                | `agent("name", "persona")`                                                                                              |
+| typed `ask<T>()`                                                                                      | `ask` with a `schema` declaration; validator preserves TS ask repair loop                                               |
+| untyped ask                                                                                           | `ask` without annotation (untyped spec, as today)                                                                       |
+| `files.read`/world reads                                                                              | facade calls; journal-first                                                                                             |
+| `report`                                                                                              | `report(expr[, artifactId])`                                                                                            |
+| artifact announce/publish                                                                             | `declare artifact` / `await artifact.*`                                                                                 |
+| parallel strands                                                                                      | `parallel { ... }` and `Promise.all([...])`                                                                             |
+| loops/conditionals                                                                                    | `while`, `for..of`, `if/else`                                                                                           |
+| return value                                                                                          | `return expr`                                                                                                           |
 | rejected publish / failed ask, recovered by the script (`try { await artifact.file(…) } catch { … }`) | `try { … } catch (err) { … }`; `err` is the engine's `{ code, message, violations? }`, with no `throw` and no `finally` |
-| abort/cancel | run cancellation; `abort` builtin (same stop reason) |
-| resume/import cache | unchanged engine semantics keyed by site id |
-| script hash | sha256 of NWS source |
+| abort/cancel                                                                                          | run cancellation; `abort` builtin (same stop reason)                                                                    |
+| resume/import cache                                                                                   | unchanged engine semantics keyed by site id                                                                             |
+| script hash                                                                                           | sha256 of NWS source                                                                                                    |
 
 ## Benchmarks and audit (no fabricated numbers)
 
@@ -190,13 +191,13 @@ are re-evaluated when the S5 Rust server replaces the TS services.
 
 Acceptance 1-4 are met, with the evidence named rather than implied:
 
-| layer | where | proof |
-| --- | --- | --- |
-| lexer / parser | `native/crates/zcode-workflow/src/script/{lexer,parser}.rs` | 14 tests: templates with interpolation, operator precedence, positioned rejects |
-| resolver + lowering to a plan | `script/{facade,ir,lower,lower_expr,plan}.rs` | 20 `script::plan` tests: source-order site ids, typed and untyped ask specs, closed-object JSON Schema, phase table with its alongside table, submit profiles (`untyped` / `mono` / `generic`), duplicate and fan-out actor names, facade misuse, literal-id rules |
-| interpreter | `script/{value,interpret}.rs` | 9 `script::value` tests for the JSON semantics; `tests/nws_interpret_e2e.rs` 10 tests over the real engine and journal: settlement, event vocabulary, loop ordinals, `Promise.all`, `parallel`, resume with `cached` replays and zero re-reads, wall-clock timeout, external stop, ask rejection keeping `ValidationFailed` |
-| host wiring | `native/crates/zcode-host/src/workflow_service/compile.rs`, `service.rs`, `tools/workflow/service_port.rs` | routing by the script's own first token (`schema` / `workflow` ⇒ NWS), one compile surface (`CompiledWorkflow`) feeding both runtimes; `an_nws_run_settles_through_the_service_without_node` (not gated on node or dist), `an_nws_diagnostic_refuses_the_run_before_any_row`, `a_typescript_script_still_routes_to_the_kernel_stack` |
-| benchmarks | `workflow_engine_bench` now reports both runtimes in one run | `specs/nc-code-workflow-benchmark.md`: linear 69.452 → 1.303 ms and fanout 69.543 → 0.975 ms median (50 runs, two quiet windows), warm compile 66.149 → 0.061 ms, kernel startup 387.847 ms removed entirely |
+| layer                         | where                                                                                                      | proof                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| lexer / parser                | `native/crates/zcode-workflow/src/script/{lexer,parser}.rs`                                                | 14 tests: templates with interpolation, operator precedence, positioned rejects                                                                                                                                                                                                                                                      |
+| resolver + lowering to a plan | `script/{facade,ir,lower,lower_expr,plan}.rs`                                                              | 20 `script::plan` tests: source-order site ids, typed and untyped ask specs, closed-object JSON Schema, phase table with its alongside table, submit profiles (`untyped` / `mono` / `generic`), duplicate and fan-out actor names, facade misuse, literal-id rules                                                                   |
+| interpreter                   | `script/{value,interpret}.rs`                                                                              | 9 `script::value` tests for the JSON semantics; `tests/nws_interpret_e2e.rs` 10 tests over the real engine and journal: settlement, event vocabulary, loop ordinals, `Promise.all`, `parallel`, resume with `cached` replays and zero re-reads, wall-clock timeout, external stop, ask rejection keeping `ValidationFailed`          |
+| host wiring                   | `native/crates/zcode-host/src/workflow_service/compile.rs`, `service.rs`, `tools/workflow/service_port.rs` | routing by the script's own first token (`schema` / `workflow` ⇒ NWS), one compile surface (`CompiledWorkflow`) feeding both runtimes; `an_nws_run_settles_through_the_service_without_node` (not gated on node or dist), `an_nws_diagnostic_refuses_the_run_before_any_row`, `a_typescript_script_still_routes_to_the_kernel_stack` |
+| benchmarks                    | `workflow_engine_bench` now reports both runtimes in one run                                               | `specs/nc-code-workflow-benchmark.md`: linear 69.452 → 1.303 ms and fanout 69.543 → 0.975 ms median (50 runs, two quiet windows), warm compile 66.149 → 0.061 ms, kernel startup 387.847 ms removed entirely                                                                                                                         |
 
 Acceptance 3 is asserted by the absence of the sandbox's own artifact rather than by a process
 count: the Node path writes `<cwd>/.zcode/workflow-runs/<runId>.mjs` before every launch, and

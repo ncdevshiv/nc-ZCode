@@ -1,8 +1,10 @@
 # Decision: workflow engine core ported to Rust; native host is the conversation runtime
 
 > **WARNING**: Never trust docs/logs without fully auditing code. Always verify against actual implementation.
-Status: **updated** (2026-11-06 docs sync) — originally accepted 2026-10-27 stating engine stays TypeScript; code audit shows engine is implemented in Rust (`native/crates/nc-code-workflow`) and integrated into `native/crates/nc-code-host/src/workflow_service/`. TS compiler/sandbox may still be used in some paths per design; see `specs/disabled-features.md §3.3`. **Always audit code, not just docs.**
+> Status: **updated** (2026-11-06 docs sync) — originally accepted 2026-10-27 stating engine stays TypeScript; code audit shows engine is implemented in Rust (`native/crates/nc-code-workflow`) and integrated into `native/crates/nc-code-host/src/workflow_service/`. TS compiler/sandbox may still be used in some paths per design; see `specs/disabled-features.md §3.3`. **Always audit code, not just docs.**
+
 <!-- trace:2026-11-06 — 4 workflow commands + 7 run-read methods are wired (handlers live); prior UNROUTED-only wording superseded. discardSharedContext remains genuinely unrouted (no producer). -->
+
 Scope: `native/crates/zcode-host` v4 surface — the four workflow commands and the
 seven `workflowRun*` read methods, plus `discardSharedContext`.
 
@@ -13,8 +15,8 @@ Two v4 capability groups have no implementation in the native host:
 - **dynamic workflow**: `startSavedWorkflow`, `resumeWorkflowRun`,
   `amendWorkflowRunSettings`, `cancelBackgroundWork`, and the reads
   `v4/conversation/workflowRuns|workflowRunEvents|workflowRunArtifacts|
-  workflowRunArtifactData|workflowRunArtifactRead|workflowRunWorkspace|
-  workflowRunNodeResult`.
+workflowRunArtifactData|workflowRunArtifactRead|workflowRunWorkspace|
+workflowRunNodeResult`.
 - **shared context**: `discardSharedContext` (import provenance is produced by the
   Desktop share flow, not by this host).
 
@@ -44,7 +46,7 @@ product, not a port.
    request methods wired. Only `discardSharedContext` remains fail-closed
    (no shared-context producer; a command that could only ever answer
    "not pending" would be a fake surface).
-3.5. **Agent-channel mirror (2026-11-08):** `zcode-agent` exposes the same seven reads as
+   3.5. **Agent-channel mirror (2026-11-08):** `zcode-agent` exposes the same seven reads as
    `conversationWorkflowRun*V4` members (`nc-code-services-agent/src/service.rs`) and forwards
    them to `v4/conversation/workflowRun*` — one projection (the host workflow service), no
    second store. The live Tauri UI calls these during conversation mount; before this they
@@ -63,7 +65,7 @@ product, not a port.
 - **Resumption path.** If the product later decides to ship a workflow sidecar
   (Node process speaking the journal protocol), the integration contract is:
   the host owns run identity (`runId ≡ workId`), proxies `cancel/resume/amend/
-  start` to the sidecar with idempotent command ids, and projects
+start` to the sidecar with idempotent command ids, and projects
   `backgroundWorks`/`workflowRuns` **only** from sidecar journal events. Until
   that contract exists, the in-process Rust service above is the live path and
   this decision stands only for the sidecar question.

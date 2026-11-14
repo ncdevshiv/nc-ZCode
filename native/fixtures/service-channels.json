@@ -1,7 +1,7 @@
 {
   "generator": "native/tools/inventory-service-channels.mjs",
   "typescriptVersion": "6.0.2",
-  "generatedAt": "2026-11-08",
+  "generatedAt": "2026-11-10",
   "note": "Generated from the TypeScript checker. Do not hand-edit; regenerate after changing any service interface.",
   "declaredChannels": {
     "File": "file",

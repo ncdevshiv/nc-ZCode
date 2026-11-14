@@ -51,7 +51,7 @@ profile、冷恢复 resume。**多回合 agent 循环**：模型回合与工具�
 ListModels/ReadImage/Skill/ReadSessionContext/TaskOutput/TaskStop/
 EnterPlanMode/js/Cron{Create,List,Update,Delete}/ListWorkflowRuns/
 GetWorkflowRun/ResolveWorkflowQuestion/ListSavedWorkflows/OffPeak{Create,List}/
-RespondToCoordinator/submit_result/escalate + 11 异步 AskUser/ExitPlanMode/
+RespondToCoordinator/submit*result/escalate + 11 异步 AskUser/ExitPlanMode/
 Agent(Task)/SendMessage/CreateWorkflow/AmendWorkflow/SaveWorkflow/
 EvalWorkflowSnippet/ResumeWorkflowRun/Browser/Computer；另叠加 nc-tools kernel
 89 typed 适配器 `src/nc_tools.rs:1`，经 `nct-mcp`/`nct-core` 注入
@@ -67,8 +67,8 @@ AGENTS.md/CLAUDE.md 发现 + 环境事实）；机械 microcompact（阈值 120k
 `transcript.jsonl`（`t:"history"`），turn 只追加不重建——第 N 轮的请求体带着前 N-1
 轮的全部问答，重启后回放同一份历史。V4 接线 31/31：`src/rpc.rs:56`
 `V4_METHODS_UNIMPLEMENTED = &[]` —— 已接线 31 个请求方法（`V4_METHODS_ALL`
-31 条，见 `is_implemented_method`），通知另见 `NOTIFICATION_*` 常量，
-无 `-32601` 兜底。
+31 条，见 `is_implemented_method`），通知另见 `NOTIFICATION**`常量，
+无`-32601` 兜底。
 
 ## 原生 Browser 工具（`BrowserControlPort`）
 
@@ -168,9 +168,9 @@ node_repl `agent.browsers` 提供；Rust host 没有 JS 插件运行时，因此
     fault，成功时 settle accepted 并投影 `{"type":"compact"}`。
 21. **分支裁剪只支持"最后一轮"**。`editUserQuery` / `retryTurn`（ENTRY 050）会
     同时截行集与模型历史：`t:"rowsTruncated"`（与 `row.removed{fromRowId}` 同语义）
-    + 一条 `t:"historyCompacted"` 保留前缀，回放与内存走同一条裁剪规则。
-    `forkAssistant` 仍是 fail-closed：真正的分支树（同会话多分支并存、按 entityId
-    解析稳定目标）需要每轮带分支身份，本 host 的历史仍是一条线性追加。
+    - 一条 `t:"historyCompacted"` 保留前缀，回放与内存走同一条裁剪规则。
+      `forkAssistant` 仍是 fail-closed：真正的分支树（同会话多分支并存、按 entityId
+      解析稳定目标）需要每轮带分支身份，本 host 的历史仍是一条线性追加。
 22. **工具回合的 assistant 消息只带 `tool_calls`、不带正文**；TS 的
     `message-history.ts:179` `addAssistant` 会把 `content` 与 `toolCalls` 一起记录。
     本 host 只把**终态**回答作为 assistant 消息入史（历史里不会出现「有正文却无

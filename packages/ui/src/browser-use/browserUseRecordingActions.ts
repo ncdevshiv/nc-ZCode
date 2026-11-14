@@ -123,10 +123,7 @@ export function waitForSelectorScript(selector: string, state: string): string {
 })()`;
 }
 
-async function evaluate(
-  ctx: RecordingActionContext,
-  expression: string,
-): Promise<unknown> {
+async function evaluate(ctx: RecordingActionContext, expression: string): Promise<unknown> {
   const result = (await ctx.cdp("Runtime.evaluate", {
     expression,
     returnByValue: true,
@@ -262,10 +259,7 @@ async function executeAction(
     return;
   }
   if (action.type === "type") {
-    const filled = await evaluate(
-      ctx,
-      fillSelectorScript(action.selector, action.text),
-    );
+    const filled = await evaluate(ctx, fillSelectorScript(action.selector, action.text));
     if (filled !== true) {
       throw new Error(`recording selector '${action.selector}' is not fillable`);
     }
@@ -287,23 +281,13 @@ async function executeAction(
     return;
   }
   if (action.type === "scroll") {
-    await scrollBy(
-      ctx,
-      pointer,
-      action.deltaX ?? 0,
-      action.deltaY,
-      action.durationMs ?? 0,
-    );
+    await scrollBy(ctx, pointer, action.deltaX ?? 0, action.deltaY, action.durationMs ?? 0);
     return;
   }
   if (action.type === "scrollTo") {
-    const current = readScroll(
-      await evaluate(ctx, "({ x: window.scrollX, y: window.scrollY })"),
-    );
+    const current = readScroll(await evaluate(ctx, "({ x: window.scrollX, y: window.scrollY })"));
     const target = action.selector
-      ? readPoint(
-          await evaluate(ctx, selectorScrollTargetScript(action.selector)),
-        )
+      ? readPoint(await evaluate(ctx, selectorScrollTargetScript(action.selector)))
       : {
           x: action.x ?? current.x,
           y: action.y ?? current.y,
@@ -376,10 +360,10 @@ async function executeAction(
     const state = action.state ?? "visible";
     while (Date.now() < deadline) {
       assertActive(ctx);
-      const probe = (await evaluate(
-        ctx,
-        waitForSelectorScript(action.selector, state),
-      )) as { attached?: unknown; visible?: unknown } | null;
+      const probe = (await evaluate(ctx, waitForSelectorScript(action.selector, state))) as {
+        attached?: unknown;
+        visible?: unknown;
+      } | null;
       const attached = probe?.attached === true;
       const visible = probe?.visible === true;
       const satisfied =

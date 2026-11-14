@@ -1,0 +1,13 @@
+{
+  "name": "@zcode/server-cli",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stage": "bun src/packaging/stageCli.ts",
+    "lint": "oxlint src"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^6.0.2"
+  }
+}

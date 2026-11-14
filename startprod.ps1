@@ -15,7 +15,7 @@
        hashed entry asset it references.
 
 .PARAMETER Port
-    Port the Rust backend binds and serves the app from (default 3030).
+    Port the Rust backend binds and serves the app from (default 3073).
 
 .PARAMETER HostAddress
     Bind address; anything but loopback requires -AuthToken.
@@ -49,7 +49,7 @@
 #>
 [CmdletBinding()]
 param(
-    [int]$Port = 3030,
+    [int]$Port = 3073,
     [string]$HostAddress = '127.0.0.1',
     [string]$WorkspacePath = '',
     [ValidateSet('', 'test', 'production')]

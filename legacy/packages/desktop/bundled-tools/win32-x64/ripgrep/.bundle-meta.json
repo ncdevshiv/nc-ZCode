@@ -1,0 +1,11 @@
+{
+  "archiveSha256": "ede1d7f533f30d7e2870f77139d0fb9d7591daad5260b80d6a525e0bb5bd440e",
+  "binaryName": "rg.exe",
+  "platform": "win32-x64",
+  "provider": "native-search-tool",
+  "release": "v14.1.1-1",
+  "sha256": "57aec5102a212204920d089562d9dbcaa438e9f2222d9a370d439622441b64f0",
+  "source": "official",
+  "toolId": "ripgrep",
+  "version": "14.1.1"
+}

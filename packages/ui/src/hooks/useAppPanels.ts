@@ -325,14 +325,11 @@ export function useAppPanels(options: {
 
   const publishBrowserUseSnapshot = useCallback(() => {
     publishBrowserUseTabSnapshot(
-      buildBrowserUseTabSnapshot(
-        latestSidePaneMemoryRef.current.sidePaneState,
-        {
-          workspaceKey: activeWorkspaceKeyRef.current,
-          remoteSessionId: workspaceRemoteSessionId ?? undefined,
-          sessionId: sidePaneOwnerIdRef.current,
-        },
-      ),
+      buildBrowserUseTabSnapshot(latestSidePaneMemoryRef.current.sidePaneState, {
+        workspaceKey: activeWorkspaceKeyRef.current,
+        remoteSessionId: workspaceRemoteSessionId ?? undefined,
+        sessionId: sidePaneOwnerIdRef.current,
+      }),
     );
   }, [workspaceRemoteSessionId]);
 

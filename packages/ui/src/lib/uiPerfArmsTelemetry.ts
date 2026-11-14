@@ -2,22 +2,10 @@ import {
   sanitizeTelemetryModelValue,
   type ArmsCustomEventPayload,
   type IPlatformService,
-  type LaunchMarks,
 } from "@zcode/shared";
 import { logger } from "@/logger.js";
 
 const UI_PERF_ARMS_GROUP = "ui_perf";
-
-const UI_PERF_EVENT_LAUNCH_TO_INPUT = "perf_ui_launch_to_input";
-const UI_PERF_EVENT_LAUNCH_ELECTRON_INIT = "perf_ui_launch_electron_init_ms";
-const UI_PERF_EVENT_LAUNCH_APP_READY = "perf_ui_launch_app_ready_ms";
-const UI_PERF_EVENT_LAUNCH_WINDOW = "perf_ui_launch_window_ms";
-const UI_PERF_EVENT_LAUNCH_RENDERER_LOAD = "perf_ui_launch_renderer_load_ms";
-const UI_PERF_EVENT_LAUNCH_REACT_COMMIT = "perf_ui_launch_react_commit_ms";
-const UI_PERF_EVENT_LAUNCH_STARTUP_GATE = "perf_ui_launch_startup_gate_ms";
-
-// 总时长超过该值视为时钟异常/挂起，整批丢弃，避免污染分布。
-const LAUNCH_TO_INPUT_SANITY_MAX_MS = 300000;
 
 const UI_PERF_EVENT_FIRST_TOKEN = "perf_ui_first_token";
 const UI_PERF_EVENT_MESSAGE_COMPLETE = "perf_ui_message_complete";
@@ -71,18 +59,6 @@ function emit(payload: ArmsCustomEventPayload): void {
   }
 }
 
-interface LaunchToInputTimings {
-  marks: LaunchMarks;
-  /** renderer/src/main.tsx 模块顶部 Date.now()（T4） */
-  rendererStart: number;
-  /** zcode-react-startup-ready 触发时 Date.now()（T5） */
-  reactCommit: number;
-  /** 启动门禁清除、输入框可用时 Date.now()（T6） */
-  inputReady: number;
-  /** 同一次启动的关联键 */
-  sessionId: string;
-}
-
 function clampMs(ms: number): number {
   return Math.max(0, Math.round(ms));
 }
@@ -93,54 +69,6 @@ function optionalRoundedNumber(value: number | undefined): number | undefined {
   }
   const rounded = Math.round(value);
   return rounded >= 0 ? rounded : undefined;
-}
-
-export function reportUiLaunchToInput(timings: LaunchToInputTimings): void {
-  const { marks, rendererStart, reactCommit, inputReady, sessionId } = timings;
-  const total = inputReady - marks.createdAt;
-  // 6 段原始时长(未钳)。在发送前全部算出,以便整批校验。
-  const stageMs = {
-    electronInit: marks.mainStart - marks.createdAt,
-    appReady: marks.appReady - marks.mainStart,
-    window: marks.loadUrl - marks.appReady,
-    rendererLoad: rendererStart - marks.loadUrl,
-    reactCommit: reactCommit - rendererStart,
-    startupGate: inputReady - reactCommit,
-  };
-  // 哨兵:异常总时长(时钟跳变/进程挂起)整批丢弃。
-  if (total < 0 || total > LAUNCH_TO_INPUT_SANITY_MAX_MS) {
-    logger.warn("[ui-perf] launch_to_input 总时长异常,丢弃", { total });
-    return;
-  }
-  // 任一段为负(主进程 T0–T3 与渲染进程 T4–T6 间跨进程时钟偏移)则整批丢弃,
-  // 否则 sum(6 段) != total,破坏看板依赖的恒等式。与总时长哨兵保持全有或全无。
-  const negativeStage = Object.entries(stageMs).find(([, ms]) => ms < 0);
-  if (negativeStage) {
-    logger.warn("[ui-perf] launch_to_input 某段为负(跨进程时钟偏移/回拨),整批丢弃", {
-      stage: negativeStage[0],
-      ms: negativeStage[1],
-    });
-    return;
-  }
-  const properties = { session_id: sessionId };
-  // 至此各段保证 >= 0,clampMs 的 max(0,...) 为冗余保险,仅用于一致的 Math.round 取整。
-  const stages: { name: string; ms: number }[] = [
-    { name: UI_PERF_EVENT_LAUNCH_TO_INPUT, ms: total },
-    { name: UI_PERF_EVENT_LAUNCH_ELECTRON_INIT, ms: stageMs.electronInit },
-    { name: UI_PERF_EVENT_LAUNCH_APP_READY, ms: stageMs.appReady },
-    { name: UI_PERF_EVENT_LAUNCH_WINDOW, ms: stageMs.window },
-    { name: UI_PERF_EVENT_LAUNCH_RENDERER_LOAD, ms: stageMs.rendererLoad },
-    { name: UI_PERF_EVENT_LAUNCH_REACT_COMMIT, ms: stageMs.reactCommit },
-    { name: UI_PERF_EVENT_LAUNCH_STARTUP_GATE, ms: stageMs.startupGate },
-  ];
-  for (const stage of stages) {
-    emit({
-      name: stage.name,
-      group: UI_PERF_ARMS_GROUP,
-      value: clampMs(stage.ms),
-      properties,
-    });
-  }
 }
 
 export function reportUiFirstToken(params: {

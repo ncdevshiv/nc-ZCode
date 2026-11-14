@@ -54,6 +54,10 @@ test("connect body carries the workspace target and identity", () => {
   // No identity supplied: the key is omitted rather than sent as null.
   const noIdentity = buildRemoteConnectBody(sshTarget, { workspacePath: "/srv/app" });
   assert.equal("workspaceIdentity" in noIdentity, false);
+  // The supervisor echoes this id on connection logs; absent means absent.
+  const withRequest = buildRemoteConnectBody(sshTarget, context, "req-9");
+  assert.equal(withRequest.requestId, "req-9");
+  assert.equal("requestId" in buildRemoteConnectBody(sshTarget, context), false);
 });
 
 test("a real registry reply becomes a session id", () => {
@@ -116,6 +120,7 @@ test("connectRemote POSTs to the Rust route and returns the server verdict", asy
     workspacePath: "/srv/app",
     workspaceIdentity: "/srv/app",
     target: sshTarget,
+    requestId: "req-1",
   });
 });
 

@@ -38,7 +38,7 @@ esbuild.buildSync({
       export * from "./channelClient.js";
       export * from "./channelServer.js";
     `,
-resolveDir: join(repoRoot, "packages", "rpc", "src"),
+    resolveDir: join(repoRoot, "packages", "rpc", "src"),
     sourcefile: "golden-entry.ts",
     loader: "ts",
   },

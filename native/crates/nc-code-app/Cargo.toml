@@ -22,6 +22,7 @@ nc-code-services-extensions = { path = "../nc-code-services-extensions" }
 nc-code-services-git = { path = "../nc-code-services-git" }
 nc-code-services-git-checkpoint = { path = "../nc-code-services-git-checkpoint" }
 nc-code-services-offpeak = { path = "../nc-code-services-offpeak" }
+nc-code-services-oauth = { path = "../nc-code-services-oauth" }
 nc-code-services-plugins = { path = "../nc-code-services-plugins" }
 nc-code-services-provider = { path = "../nc-code-services-provider" }
 nc-code-services-terminal = { path = "../nc-code-services-terminal" }

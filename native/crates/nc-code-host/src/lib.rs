@@ -184,6 +184,9 @@ pub struct HostServer {
     outbox: UnboundedSender<String>,
     id_counter: AtomicU64,
     turn_deps: TurnDeps,
+    /// Live MCP transports for this host; child PIDs are exposed through
+    /// `process/childProcesses` and the agent runtime projection.
+    mcp_pool: Arc<crate::mcp::McpPool>,
     /// In-process channel host mode: frames are delivered in the response's post-frames
     /// instead of waiting for the stdio writer. Set by `set_inline_responses`.
     inline_responses: std::sync::atomic::AtomicBool,
@@ -297,6 +300,7 @@ impl HostServer {
             outbox,
             id_counter: AtomicU64::new(1),
             turn_deps,
+            mcp_pool: Arc::clone(&mcp_pool),
             inline_responses: std::sync::atomic::AtomicBool::new(false),
             automation_port: Mutex::new(None),
             browser_port: Mutex::new(None),
@@ -466,6 +470,18 @@ impl HostServer {
         self.ttft_emit(fact);
     }
 
+    /// `readSessionEvents` (agent + session channels): the persisted ledger.
+    /// Cold-resumes a session that is not in memory, like the other read paths.
+    pub fn session_events(
+        &self,
+        session_id: &str,
+        after_seq: u64,
+        limit: Option<usize>,
+    ) -> Option<Vec<Value>> {
+        let session = self.load_session(session_id)?;
+        Some(session.read_session_events(after_seq, limit))
+    }
+
     /// Load a session from the in-memory registry, or cold-resume it from disk.
     ///
     /// This is the only cold-read entry point used by the channel layer; it never
@@ -534,6 +550,38 @@ impl HostServer {
         if let Some(phase) = restored_phase {
             session.set_phase(&phase);
         }
+        // The ledger survives the process; the resume event is the new fact: this
+        // host now owns the session again.
+        let rows = session.rows_snapshot();
+        let interrupted = rows
+            .iter()
+            .filter(|row| {
+                row.get("kind").and_then(Value::as_str) == Some("toolCall")
+                    && matches!(
+                        row.get("status").and_then(Value::as_str),
+                        Some("running") | Some("pendingApproval")
+                    )
+            })
+            .count();
+        let messages = rows
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row.get("kind").and_then(Value::as_str),
+                    Some("userInput") | Some("assistantText")
+                )
+            })
+            .count();
+        session.append_session_event(
+            "session.resumed",
+            None,
+            json!({
+                "directory": self.workspace.to_string_lossy(),
+                "interruptedToolCount": interrupted,
+                "messageCount": messages,
+                "partCount": rows.len(),
+            }),
+        );
         session.ensure_hook_review(now_ms());
         session.run_session_start_hooks("resume");
         self.register_session(Arc::clone(&session));
@@ -604,6 +652,11 @@ impl HostServer {
 
     pub fn session_usage(&self, session_id: &str) -> Option<Value> {
         Some(self.session(session_id)?.usage_report())
+    }
+
+    /// `process/childProcesses` projection: real stdio MCP child PIDs.
+    pub fn mcp_child_processes(&self) -> Vec<Value> {
+        self.mcp_pool.child_processes()
     }
 
     /// `<data-dir>/sessions/<id>` — the session's own directory (attachments, subagent output).
@@ -1593,11 +1646,11 @@ impl HostServer {
             .sessions
             .lock()
             .ok()
-            .map(|mut guard| guard.remove(session_id).is_some())
-            .unwrap_or(false);
-        if !removed {
+            .and_then(|mut guard| guard.remove(session_id));
+        let Some(session) = removed else {
             return Err(session_not_found(session_id));
-        }
+        };
+        session.append_session_event("session.closed", None, json!({"reason": "user_closed"}));
         let ack = json!({
             "commandId": envelope.command_id,
             "status": "accepted",
@@ -1761,6 +1814,28 @@ impl HostServer {
                 .max()
                 .unwrap_or(0)
                 + 1;
+            let restored_part_count = transcript.rows.len();
+            let restored_message_count = transcript
+                .rows
+                .iter()
+                .filter(|row| {
+                    matches!(
+                        row.get("kind").and_then(Value::as_str),
+                        Some("userInput") | Some("assistantText")
+                    )
+                })
+                .count();
+            let restored_interrupted_tools = transcript
+                .rows
+                .iter()
+                .filter(|row| {
+                    row.get("kind").and_then(Value::as_str) == Some("toolCall")
+                        && matches!(
+                            row.get("status").and_then(Value::as_str),
+                            Some("running") | Some("pendingApproval")
+                        )
+                })
+                .count();
             let hooks = self.build_hook_admission(&meta.workspace_identity);
             let session = Session::new(SessionInit {
                 id: session_id.clone(),
@@ -1795,6 +1870,16 @@ impl HostServer {
             }
             session.ensure_hook_review(now_ms());
             session.run_session_start_hooks("resume");
+            session.append_session_event(
+                "session.resumed",
+                None,
+                json!({
+                    "directory": self.workspace.to_string_lossy(),
+                    "interruptedToolCount": restored_interrupted_tools,
+                    "messageCount": restored_message_count,
+                    "partCount": restored_part_count,
+                }),
+            );
             self.register_session(session);
             resumed += 1;
         }

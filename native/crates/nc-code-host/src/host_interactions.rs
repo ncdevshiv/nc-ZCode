@@ -256,6 +256,35 @@ impl Session {
         self.register_waiter(&interaction_id, sender);
         self.emit_frames(self.project_interactions_update());
         self.emit_frames(self.project_tool_pending_approval(tool_call_id, &interaction_id));
+        // Ledger fact: the user was asked. `riskLevel` comes from the same tool
+        // classification the permission engine uses, not a hardcoded guess.
+        let risk_level = crate::permission::risk_level_for_tool(tool_name);
+        self.append_session_event(
+            "permission.requested",
+            None,
+            json!({
+                "requestId": interaction_id,
+                "toolCallId": tool_call_id,
+                "toolName": tool_name,
+                "riskLevel": risk_level,
+                "reason": summary,
+                "input": detail,
+                "options": [
+                    {
+                        "optionId": "allow",
+                        "kind": "allow",
+                        "name": "Allow",
+                        "response": {"decision": "allow"}
+                    },
+                    {
+                        "optionId": "deny",
+                        "kind": "deny",
+                        "name": "Deny",
+                        "response": {"decision": "deny"}
+                    }
+                ],
+            }),
+        );
 
         loop {
             tokio::select! {
@@ -263,19 +292,61 @@ impl Session {
                     return match answer {
                         Ok(answer) => match Resolution::permission_from(&answer) {
                             (true, grant_full_access) => {
+                                self.append_session_event(
+                                    "permission.resolved",
+                                    None,
+                                    json!({
+                                        "requestId": interaction_id,
+                                        "toolCallId": tool_call_id,
+                                        "toolName": tool_name,
+                                        "decision": "allow",
+                                    }),
+                                );
                                 if grant_full_access {
                                     self.set_full_access_flag(true);
                                 }
                                 PermissionOutcome::Allowed
                             }
-                            (false, _) => PermissionOutcome::Denied,
+                            (false, _) => {
+                                self.append_session_event(
+                                    "permission.resolved",
+                                    None,
+                                    json!({
+                                        "requestId": interaction_id,
+                                        "toolCallId": tool_call_id,
+                                        "toolName": tool_name,
+                                        "decision": "deny",
+                                    }),
+                                );
+                                PermissionOutcome::Denied
+                            }
                         },
-                        Err(_) => PermissionOutcome::Cancelled,
+                        Err(_) => {
+                            self.append_session_event(
+                                "permission.resolved",
+                                None,
+                                json!({
+                                    "requestId": interaction_id,
+                                    "toolCallId": tool_call_id,
+                                    "toolName": tool_name,
+                                }),
+                            );
+                            PermissionOutcome::Cancelled
+                        }
                     };
                 }
                 _ = tokio::time::sleep(Duration::from_millis(100)) => {
                     if self.is_cancelled() {
                         self.close_interaction(&interaction_id);
+                        self.append_session_event(
+                            "permission.resolved",
+                            None,
+                            json!({
+                                "requestId": interaction_id,
+                                "toolCallId": tool_call_id,
+                                "toolName": tool_name,
+                            }),
+                        );
                         return PermissionOutcome::Cancelled;
                     }
                 }

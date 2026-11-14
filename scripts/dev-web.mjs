@@ -30,8 +30,8 @@ await main();
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
-  const apiPort = readPort(flags["api-port"], 3030, "--api-port");
-  const webPort = readPort(flags["web-port"], 5173, "--web-port");
+  const apiPort = readPort(flags["api-port"], 3073, "--api-port");
+  const webPort = readPort(flags["web-port"], 5273, "--web-port");
   const workspace = await resolveWorkspace(flags.workspace);
   const noWatch = Boolean(flags["no-watch"]);
 
@@ -39,10 +39,15 @@ async function main() {
   if (typeof flags["data-dir"] === "string") process.env.ZCODE_DATA_BASE_DIR = flags["data-dir"];
   // The backend reads the token from the environment: a command-line secret is
   // readable by any process through the Windows process list.
-  const token = (typeof flags.token === "string" ? flags.token : (process.env.ZCODE_SERVER_AUTH_TOKEN ?? "")).trim();
+  const token = (
+    typeof flags.token === "string" ? flags.token : (process.env.ZCODE_SERVER_AUTH_TOKEN ?? "")
+  ).trim();
   if (token) process.env.ZCODE_SERVER_AUTH_TOKEN = token;
 
   const backendArgs = ["--host", "127.0.0.1", "--port", String(apiPort), "--workspace", workspace];
+  // Vite reads these in its config so /api and /ws proxy to the chosen port.
+  process.env.ZCODE_DEV_API_HOST = "127.0.0.1";
+  process.env.ZCODE_DEV_API_PORT = String(apiPort);
   const authTokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
   const healthUrl = `http://127.0.0.1:${apiPort}/healthz${authTokenQuery}`;
 

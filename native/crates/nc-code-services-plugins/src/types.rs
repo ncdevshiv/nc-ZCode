@@ -11,6 +11,29 @@ pub const INSTALLED_PLUGINS_FILE: &str = "installed_plugins.json";
 pub const MARKETPLACE_FILE: &str = "marketplace.json";
 pub const DEFAULT_VERSION: &str = "0.0.0";
 
+/// Built-in marketplace defaults (`packages/shared/src/plugin-marketplaces.ts`
+/// `DEFAULT_PLUGIN_MARKETPLACES`). `source` is the raw string form; the known-
+/// marketplaces seed converts it to a url source record.
+pub struct DefaultPluginMarketplace {
+    pub id: String,
+    pub source: String,
+    pub name: String,
+    pub description: String,
+    pub plugin_count: u64,
+}
+
+pub fn default_plugin_marketplaces() -> Vec<DefaultPluginMarketplace> {
+    vec![DefaultPluginMarketplace {
+        id: OFFICIAL_MARKETPLACE_ID.to_string(),
+        source: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json".to_string(),
+        name: OFFICIAL_MARKETPLACE_ID.to_string(),
+        description:
+            "Official ZCode plugins marketplace: built-in and community plugins for ZCode."
+                .to_string(),
+        plugin_count: 0,
+    }]
+}
+
 pub fn is_official_marketplace_id(id: &str) -> bool {
     id == OFFICIAL_MARKETPLACE_ID
 }

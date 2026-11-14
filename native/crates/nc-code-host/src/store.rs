@@ -271,6 +271,12 @@ impl TranscriptStore {
         self.session_dir(session_id).join("transcript.jsonl")
     }
 
+    /// Protocol event ledger (`SessionEventStorePort`). Append-only JSONL, one
+    /// protocol event per line, written by [`Session::append_session_event`].
+    fn events_path(&self, session_id: &str) -> PathBuf {
+        self.session_dir(session_id).join("events.jsonl")
+    }
+
     pub fn create_session(&self, meta: &SessionMeta) -> Result<(), StoreError> {
         fs::create_dir_all(self.session_dir(&meta.session_id))?;
         self.write_meta(meta)?;
@@ -279,7 +285,58 @@ impl TranscriptStore {
             .create(true)
             .append(true)
             .open(self.transcript_path(&meta.session_id))?;
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.events_path(&meta.session_id))?;
         Ok(())
+    }
+
+    /// Append one protocol event. The caller assigns `seq`; this layer only
+    /// guarantees a complete line hits disk (append mode, one write per event).
+    pub fn append_event(&self, session_id: &str, event: &Value) -> Result<(), StoreError> {
+        let path = self.events_path(session_id);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut line = serde_json::to_vec(event).map_err(|error| StoreError::Corrupt {
+            path: path.clone(),
+            message: error.to_string(),
+        })?;
+        line.push(b'\n');
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
+        file.write_all(&line)?;
+        Ok(())
+    }
+
+    /// Replay the event ledger. A malformed line is skipped (never silently
+    /// renumbered: the surviving events keep their persisted `seq`).
+    pub fn load_events(&self, session_id: &str) -> Result<Vec<Value>, StoreError> {
+        let path = self.events_path(session_id);
+        let raw = match fs::read_to_string(&path) {
+            Ok(raw) => raw,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(StoreError::Io(error)),
+        };
+        let mut events = Vec::new();
+        for line in raw.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<Value>(line) {
+                Ok(event) if event.get("seq").and_then(Value::as_u64).is_some() => {
+                    events.push(event);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    eprintln!("[zcode-host] events.jsonl line skipped for {session_id}: {error}")
+                }
+            }
+        }
+        Ok(events)
     }
 
     pub fn write_meta(&self, meta: &SessionMeta) -> Result<(), StoreError> {

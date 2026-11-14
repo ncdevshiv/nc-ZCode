@@ -393,6 +393,7 @@ pub async fn ensure_marketplace_manifest_available(
     cancelled: &AtomicBool,
 ) -> Result<Option<KnownMarketplace>, ServiceError> {
     check(cancelled)?;
+    crate::marketplace_store::ensure_default_plugin_marketplaces(storage_root).await?;
     if load_marketplace_manifest(storage_root, marketplace)
         .await
         .is_some()
@@ -428,6 +429,7 @@ pub async fn update_marketplace(
     marketplace: Option<&str>,
     cancelled: &AtomicBool,
 ) -> Result<Vec<KnownMarketplace>, ServiceError> {
+    crate::marketplace_store::ensure_default_plugin_marketplaces(storage_root).await?;
     let known = load_known_marketplaces(storage_root).await?;
     let selected: Vec<KnownMarketplace> = match marketplace {
         Some(id) => known.into_iter().filter(|record| record.id == id).collect(),

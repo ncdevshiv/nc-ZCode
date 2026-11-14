@@ -22,8 +22,8 @@ tokens; no new visual language is invented).
    - `measured`: obtained by this harness's real measurements (connectivity, whether it
      actually produces tool_calls, whether it produces a reasoning/thinking channel,
      throughput). Measured facts always override the previous two.
-   Never present an inference as a fact: heuristic and measured must be visually
-   distinguishable in the UI.
+     Never present an inference as a fact: heuristic and measured must be visually
+     distinguishable in the UI.
 3. **One-click actions**: select all / multi-select / single-select → Add all / Add
    selected; for models that already exist → Remove (multi/single select). Add reuses the
    existing `addPersonalModel`/`savePersonalModelDraft` write path; no second persistence

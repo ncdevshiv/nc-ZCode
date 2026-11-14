@@ -214,6 +214,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitrary"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
+dependencies = [
+ "derive_arbitrary",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1590,6 +1599,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "derive_arbitrary"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
+]
+
+[[package]]
 name = "derive_builder"
 version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2185,6 +2205,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs2"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
+dependencies = [
+ "libc",
+ "winapi",
 ]
 
 [[package]]
@@ -4147,6 +4177,7 @@ dependencies = [
  "nc-code-services-git",
  "nc-code-services-git-checkpoint",
  "nc-code-services-mcp-sync",
+ "nc-code-services-oauth",
  "nc-code-services-offpeak",
  "nc-code-services-plugin-sync",
  "nc-code-services-plugins",
@@ -4330,9 +4361,14 @@ dependencies = [
  "nc-code-app",
  "nc-code-channels",
  "nc-code-orchestrator",
+ "nc-code-proc",
  "nc-code-rpc",
  "nc-code-service-core",
+ "nc-code-services-agent",
  "nc-code-services-client",
+ "nc-code-services-config",
+ "nc-code-services-provider",
+ "nc-code-testkit",
  "percent-encoding",
  "rand 0.8.8",
  "serde",
@@ -4342,6 +4378,25 @@ dependencies = [
  "tokio-tungstenite 0.24.0",
  "tower",
  "tower-http",
+]
+
+[[package]]
+name = "nc-code-server-cli"
+version = "3.14.0"
+dependencies = [
+ "async-trait",
+ "clap",
+ "flate2",
+ "futures",
+ "nc-code-proc",
+ "rand 0.8.8",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tokio",
+ "zip 2.6.1",
 ]
 
 [[package]]
@@ -4416,6 +4471,7 @@ name = "nc-code-services-client"
 version = "3.14.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "futures",
  "nc-code-channels",
  "nc-code-proc",
@@ -4425,6 +4481,7 @@ dependencies = [
  "nc-code-services-provider",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "tokio-tungstenite 0.24.0",
 ]
@@ -4511,6 +4568,7 @@ name = "nc-code-services-feedback"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "nc-code-channels",
  "nc-code-rpc",
  "nc-code-service-core",
@@ -4600,7 +4658,9 @@ name = "nc-code-services-mcp-sync"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "nc-code-channels",
+ "nc-code-host",
  "nc-code-rpc",
  "nc-code-service-core",
  "serde",
@@ -4714,6 +4774,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "fs2",
  "futures",
  "nc-code-channels",
  "nc-code-proc",
@@ -4724,6 +4785,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
 ]
 
@@ -4872,8 +4934,10 @@ dependencies = [
  "nc-code-cdp",
  "nc-code-host",
  "nc-code-orchestrator",
+ "nc-code-rpc",
  "nc-code-server",
  "nc-code-service-core",
+ "nc-code-services-agent",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -4910,6 +4974,10 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
+
+[[package]]
+name = "nc-code-testkit"
+version = "0.1.0"
 
 [[package]]
 name = "nc-code-v4-wire"
@@ -10388,6 +10456,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "zip"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1dcb24d0152526ae49b9b96c1dcf71850ca1e0b882e4e28ed898a93c41334744"
+dependencies = [
+ "arbitrary",
+ "crc32fast",
+ "crossbeam-utils",
+ "flate2",
+ "indexmap 2.14.2",
+ "memchr",
+ "zopfli",
 ]
 
 [[package]]

@@ -9,7 +9,14 @@ fn ctx() -> ChannelContext {
 
 #[tokio::test]
 async fn contract_alignment_local_defaults_and_named_failures() {
-    let s = UsageStatsService::new();
+    // 隔离：new() 会读 ZCODE_DATA_BASE_DIR（缺省 ~/.zcode）。在真实使用机上那里存在
+    // 带真实用量的 agent 转录，断言「诚实零默认」就会拿到真实 totalTokens 而误报。
+    // 被测契约是「空存储 → 零默认」，因此显式给一个空的临时 agent 根目录。
+    let agent_root =
+        std::env::temp_dir().join(format!("usage-stats-contract-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&agent_root);
+    std::fs::create_dir_all(&agent_root).expect("empty agent root");
+    let s = UsageStatsService::with_agent_root(&agent_root);
     let r = s
         .call(
             &ctx(),

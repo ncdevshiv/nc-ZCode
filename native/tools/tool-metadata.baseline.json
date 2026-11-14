@@ -39,7 +39,8 @@
   },
   "TaskOutput": {
     "strategy": {
-      "ts": "artifact","rust": "truncate",
+      "ts": "artifact",
+      "rust": "truncate",
       "reason": "Same as above: there is no product externalization layer; the complete output of the background command is originally in sessions/<id>/background/<workId>.log, and the model can use other methods to read the full output."
     }
   },
@@ -73,7 +74,8 @@
     },
     "sideEffectScope": {
       "ts": "session",
-      "rust": "workspace","reason": "The child agent runs the real writing tool in the workspace, and the declared workspace is consistent with the full_access of child_deps; the session declaration of TS is only established under its call-by-call permission model (task #23)"
+      "rust": "workspace",
+      "reason": "The child agent runs the real writing tool in the workspace, and the declared workspace is consistent with the full_access of child_deps; the session declaration of TS is only established under its call-by-call permission model (task #23)"
     }
   },
   "GetWorkflowRun": {

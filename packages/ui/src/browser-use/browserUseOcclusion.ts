@@ -40,10 +40,7 @@ export const BROWSER_OCCLUDER_SELECTOR = [
   "[data-browser-occluder]",
 ].join(",");
 
-export function rectsOverlap(
-  left: BrowserOcclusionRect,
-  right: BrowserOcclusionRect,
-): boolean {
+export function rectsOverlap(left: BrowserOcclusionRect, right: BrowserOcclusionRect): boolean {
   return (
     left.width > 0 &&
     left.height > 0 &&

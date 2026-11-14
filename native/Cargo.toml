@@ -36,8 +36,21 @@ split-debuginfo = "packed"
 debug = false
 
 [profile.test]
-debug = 1
+# Test binaries do not need full debug info. Measured 2026-11-11: 228 test
+# targets produced 1,368 PDBs / 31.3 GB under target/debug/deps; a tiny crate's
+# two test targets emitted 3.0 MB + 3.6 MB PDBs at debug = 1. debug = 0 shrinks
+# the MSVC PDB (2.9-3.1 MB in the same sample) but link.exe still emits one; the
+# CI wrapper (scripts/native-test-ci.mjs) adds /DEBUG:NONE to suppress PDBs
+# entirely. For a one-off local backtrace with line tables, rebuild the affected
+# package with CARGO_PROFILE_TEST_DEBUG=1.
+debug = 0
+# Kept for that temporary debug=1 override; irrelevant while debug = 0.
 split-debuginfo = "packed"
+# Test targets are built in batches. Incremental sessions were measured at
+# 65 GB under target/debug/incremental and are not reused across test-target
+# hash changes, so the test profile does not keep them. `[profile.dev]` keeps
+# incremental for the iterative server/host loop.
+incremental = false
 
 [profile.release]
 debug = false

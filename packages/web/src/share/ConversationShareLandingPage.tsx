@@ -87,8 +87,9 @@ interface Copy {
   artifactCountOther: string;
 }
 
-// 站点首页本身就是下载入口，没有 /download 这个 path（单独的下载链接会 404）。
-const ZCODE_DOWNLOAD_URL = "https://zcode.z.ai";
+// 分享页兜底链接。产品已完全本地化：不再指向 zcode.z.ai 下载站，
+// 未拿到 preview 时回退到站点根（由本地 Rust server 提供的 SPA）。
+const ZCODE_DOWNLOAD_URL = "/";
 
 const COPY: Record<ConversationShareLandingLocale, Copy> = {
   "zh-CN": {

@@ -170,8 +170,8 @@ struct StateFile {
 }
 
 /// `BeforeState`(providerProvisioningTarget.ts:160-164) - Rollback baseline.
-/// `credentials` uses ordered Vec instead of HashMap, maintaining the insertion order of TS `Map` (oauth allowlist →
-/// physical key → envelope key), the rollback traversal order is therefore consistent with TS.
+/// `credentials` uses ordered Vec instead of HashMap, maintaining the insertion order of TS `Map` (oauth allowlist ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢
+/// physical key ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ envelope key), the rollback traversal order is therefore consistent with TS.
 struct BeforeState {
     personal: StoreSnapshot,
     settings: Value,
@@ -236,7 +236,12 @@ impl ProviderProvisioningTargetService {
     pub async fn apply(&self, input: &Value) -> Result<ProvisioningResult, ServiceError> {
         let envelope = parse_envelope(input)?;
         let state_file = self.state_file();
-        // TS:58 —— `withFileLock(stateFilePath, …)`; see file_lock.rs (cross-process) for lock semantics.
+        // A fresh remote environment has no runtime/provider directory yet.
+        // TS `withFileLock` creates it; do the same before locking/writing.
+        if let Some(parent) = state_file.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        // TS:58 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `withFileLock(stateFilePath, ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦)`; see file_lock.rs (cross-process) for lock semantics.
         file_lock::with_file_lock(&state_file, file_lock::LockOptions::default(), || async {
             self.apply_locked(&envelope, &state_file).await
         })
@@ -263,7 +268,7 @@ impl ProviderProvisioningTargetService {
 
         // TS:70 - The credential key must fall within the allowlist and the scope matches the key category.
         validate_credential_entries(&envelope.credentials)?;
-        // TS:71 —— `providerRuntime.start()`: The Rust side corresponds to "personal provider store is ready".
+        // TS:71 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `providerRuntime.start()`: The Rust side corresponds to "personal provider store is ready".
         self.store.snapshot().await?;
 
         let before = self.capture_before_state(envelope).await?;
@@ -366,7 +371,7 @@ impl ProviderProvisioningTargetService {
             status: ProvisioningStatus::Applied,
             personal_provider_count: personal_update.providers.len(),
             credential_count: envelope.credentials.len(),
-            // TS:127 `snapshot.sourceRevisions.config` – The config revision number of the Rust personal store.
+            // TS:127 `snapshot.sourceRevisions.config` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“ The config revision number of the Rust personal store.
             config_revision: Some(refreshed.revision.to_string()),
             error_message: None,
             rolled_back: false,
@@ -438,7 +443,7 @@ impl ProviderProvisioningTargetService {
     }
 
     /// `rollback`(providerProvisioningTarget.ts:206-274) - fixed order:
-    /// Personal Config → Credentials → Account Settings → refresh.
+    /// Personal Config ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Credentials ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Account Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ refresh.
     async fn rollback(&self, before: &BeforeState, applied: &AppliedState) -> Option<ServiceError> {
         let mut errors: Vec<String> = Vec::new();
 
@@ -457,7 +462,7 @@ impl ProviderProvisioningTargetService {
                         return Err(ServiceError::new(PERSONAL_CONFIG_SKIP_ROLLBACK_MESSAGE));
                     }
                     // Rollback restores semantic content; the revision of the store is the CAS token on the Rust side and remains monotonically increasing.
-                    // (There is no revision field in the TS file, see specs/rust-backend-replacement.md §8).
+                    // (There is no revision field in the TS file, see specs/rust-backend-replacement.md Ãƒâ€šÃ‚Â§8).
                     *snapshot = before_snapshot;
                     Ok(())
                 })
@@ -547,7 +552,7 @@ impl Channel for ProviderProvisioningTargetService {
         match command {
             "apply" => {
                 ensure_trusted_host(ctx)?;
-                // Positional parameter array (specs/rust-backend-replacement.md §1/§8.4): single-parameter object reads index 0.
+                // Positional parameter array (specs/rust-backend-replacement.md Ãƒâ€šÃ‚Â§1/Ãƒâ€šÃ‚Â§8.4): single-parameter object reads index 0.
                 let args = ServiceArgs::new(args);
                 let envelope = args.required_json(0, "envelope")?;
                 let result = self.apply(&envelope).await?;
@@ -565,6 +570,148 @@ impl Channel for ProviderProvisioningTargetService {
 /// `client_mode` has been carried, and `nc-code-server` can only consume one-time host capability in `/ws/host`
 /// `DesktopContinuous` (crates/nc-code-server/src/lib.rs:224-246) is given later.
 /// Therefore, what is done here is the same real trust chain, rather than placeholder judgment.
+/// Local provider/settings/credential source for cross-environment provisioning.
+///
+/// TS peer: `providerProvisioningSource.ts`. It reads the local ProviderStore,
+/// account settings and the provisioning credential allowlist and emits the
+/// exact `providerProvisioningEnvelopeSchema` shape consumed by
+/// [`ProviderProvisioningTargetService::apply`] on the remote host.
+pub struct ProviderProvisioningSource {
+    paths: AppPaths,
+    store: Arc<ProviderStore>,
+    settings: Arc<SettingService>,
+    credentials: Arc<CredentialService>,
+}
+
+impl ProviderProvisioningSource {
+    pub fn new(
+        paths: AppPaths,
+        store: Arc<ProviderStore>,
+        settings: Arc<SettingService>,
+        credentials: Arc<CredentialService>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            paths,
+            store,
+            settings,
+            credentials,
+        })
+    }
+
+    /// Build the envelope for `syncId`. A missing provider file is an empty
+    /// personal config (same as TS); unreadable/corrupt state fails closed.
+    pub async fn read(&self, sync_id: &str) -> Result<Value, ServiceError> {
+        let sync_id = sync_id.trim();
+        if sync_id.is_empty() {
+            return Err(ServiceError::invalid_params("syncId is required"));
+        }
+        let (personal, settings) = tokio::join!(self.store.reload(), self.settings.get());
+        let personal = personal?;
+        let settings = settings?;
+
+        let listed = list_provisioning_credential_keys(&self.paths).await?;
+        let mut keys: Vec<String> = Vec::new();
+        for key in PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS
+            .iter()
+            .map(|key| (*key).to_string())
+            .chain(listed)
+        {
+            if keys.contains(&key) {
+                continue;
+            }
+            if !is_oauth_credential_key(&key)
+                && !is_provider_provisioning_account_credential_key(&key)
+            {
+                continue;
+            }
+            keys.push(key);
+        }
+        let mut credentials = Vec::new();
+        for key in keys {
+            let Some(value) = self.credentials.load(&key).await? else {
+                continue;
+            };
+            let scope = if is_oauth_credential_key(&key) {
+                "oauth-session"
+            } else {
+                "account-provider"
+            };
+            credentials.push(json!({"scope": scope, "key": key, "value": value}));
+        }
+
+        let domain = settings
+            .get("providerFamilyDomain")
+            .cloned()
+            .filter(|value| !value.is_null());
+        let selections = settings
+            .get("providerFamilyConnectionSelections")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+
+        Ok(json!({
+            "schemaVersion": PROVISIONING_SCHEMA_VERSION,
+            "syncId": sync_id,
+            "personalConfig": personal_config_wire(&personal),
+            "accountSettings": {
+                "providerFamilyDomain": domain.unwrap_or(Value::Null),
+                "providerFamilyConnectionSelections": selections,
+            },
+            "credentials": credentials,
+        }))
+    }
+}
+
+/// Store snapshot -> `personalConfig` wire shape (`providerConfigRules` /
+/// `modelConfigRules` / `providerOrder` / `defaultModelSelection`).
+fn personal_config_wire(snapshot: &StoreSnapshot) -> Value {
+    let provider_rules: Vec<Value> = snapshot
+        .providers
+        .iter()
+        .map(|provider| {
+            let mut rule = json!({
+                "providerId": provider.provider_id,
+                "providerName": provider.provider_name,
+                "enabled": provider.enabled,
+                "config": provider.config,
+            });
+            if let Some(template_id) = &provider.template_id {
+                rule["templateId"] = json!(template_id);
+            }
+            rule
+        })
+        .collect();
+    let mut smart = Vec::new();
+    let mut manual = Vec::new();
+    for provider in &snapshot.providers {
+        for model in &provider.models {
+            let rule = json!({
+                "providerId": provider.provider_id,
+                "modelId": model.model_id,
+                "config": model.config,
+            });
+            if model.use_recommended {
+                smart.push(rule);
+            } else {
+                manual.push(rule);
+            }
+        }
+    }
+    let mut personal = json!({
+        "providerConfigRules": { "providerRules": provider_rules },
+        "modelConfigRules": {
+            "providerModelRules": smart,
+            "manualProviderModelRules": manual,
+        },
+    });
+    if !snapshot.provider_order.is_empty() {
+        personal["providerOrder"] = json!(snapshot.provider_order);
+    }
+    if let Some(selection) = &snapshot.default_model_selection {
+        personal["defaultModelSelection"] = selection.clone();
+    }
+    personal
+}
+
 fn ensure_trusted_host(ctx: &ChannelContext) -> Result<(), ServiceError> {
     if ctx.client_mode != ClientMode::DesktopContinuous {
         return Err(ServiceError::new(TRUSTED_HOST_REQUIRED_MESSAGE));
@@ -946,7 +1093,7 @@ pub fn is_provider_provisioning_account_credential_key(key: &str) -> bool {
 }
 
 //--------------------------------------------------------------------------------
-// Personal Provider Config: envelope → Rust personal provider store
+// Personal Provider Config: envelope ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Rust personal provider store
 //--------------------------------------------------------------------------------
 
 /// `parsePersonalConfig` (providerProvisioningTarget.ts:174-177): Envelope and local storage reuse
@@ -1174,7 +1321,7 @@ fn default_selection_supported(snapshot: &StoreSnapshot, selection: &Value) -> b
 // Set up patches and projections
 //--------------------------------------------------------------------------------
 
-/// TS:85-89 —— `providerFamilyDomain ?? undefined`. ProxyChannel takes JSON,
+/// TS:85-89 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `providerFamilyDomain ?? undefined`. ProxyChannel takes JSON,
 /// `undefined` will be discarded, so when domain is null, the patch **does not contain the key** (maintains the current value),
 /// Instead of clearing it.
 fn settings_patch(account: &AccountSettings) -> Value {
@@ -1401,7 +1548,8 @@ mod tests {
     fn temp_paths(tag: &str) -> AppPaths {
         let name = format!("zcode-prov-e2e-{}-{}", std::process::id(), tag);
         let root = std::env::temp_dir().join(name);
-        std::fs::create_dir_all(&root).expect("mkdir");
+        std::fs::create_dir_all(root.join("home")).expect("mkdir home");
+        std::fs::create_dir_all(root.join("data")).expect("mkdir data");
         AppPaths::new(root.join("home"), root.join("data"))
     }
 
@@ -1445,5 +1593,138 @@ mod tests {
             .await
             .expect_err("unknown method");
         assert!(unknown.to_string().contains("Method not found"));
+    }
+
+    #[tokio::test]
+    async fn source_envelope_round_trips_through_the_target() {
+        let source_paths = temp_paths("source-read");
+        let source_store = ProviderStore::new(source_paths.clone());
+        source_store
+            .mutate(|snapshot| {
+                snapshot.providers.push(ProviderRecord {
+                    provider_id: "personal:1".to_string(),
+                    provider_name: "Test Provider".to_string(),
+                    template_id: None,
+                    enabled: true,
+                    config: json!({
+                        "group": "standard-personal",
+                        "visibility": "visible",
+                        "api": {"type": "openai-chat-completions", "baseUrl": "https://api.example.com/v1"},
+                        "access": {"type": "api-key", "apiKey": "sk-test-secret"}
+                    }),
+                    models: vec![ModelRecord {
+                        model_id: "test-model".to_string(),
+                        config: default_model_config(),
+                        enabled: true,
+                        use_recommended: true,
+                    }],
+                });
+                snapshot.provider_order.push("personal:1".to_string());
+                snapshot.default_model_selection = Some(json!({
+                    "providerId": "personal:1",
+                    "modelId": "test-model"
+                }));
+                Ok(())
+            })
+            .await
+            .expect("seed store");
+        let source_settings = Arc::new(SettingService::new(source_paths.clone()));
+        source_settings
+            .update(&json!({"providerFamilyDomain": "zai"}), None)
+            .await
+            .expect("settings");
+        let source_credentials = Arc::new(CredentialService::new(source_paths.clone()));
+        source_credentials
+            .save("account-provider:personal:1:api-key", "sk-test-secret")
+            .await
+            .expect("credential");
+        let source = ProviderProvisioningSource::new(
+            source_paths,
+            Arc::clone(&source_store),
+            source_settings,
+            source_credentials,
+        );
+        let envelope = source.read("sync-source-1").await.expect("read envelope");
+        if let Ok(path) = std::env::var("ZCODE_PROVISIONING_PARITY_OUT") {
+            std::fs::write(
+                path,
+                serde_json::to_vec_pretty(&envelope).unwrap_or_default(),
+            )
+            .expect("write parity fixture");
+        }
+
+        assert_eq!(
+            envelope["schemaVersion"],
+            json!(PROVISIONING_SCHEMA_VERSION)
+        );
+        assert_eq!(envelope["syncId"], json!("sync-source-1"));
+        let rule = &envelope["personalConfig"]["providerConfigRules"]["providerRules"][0];
+        assert_eq!(rule["providerId"], json!("personal:1"));
+        assert_eq!(rule["enabled"], json!(true));
+        assert_eq!(
+            envelope["personalConfig"]["modelConfigRules"]["providerModelRules"][0]["modelId"],
+            json!("test-model")
+        );
+        assert_eq!(
+            envelope["accountSettings"]["providerFamilyDomain"],
+            json!("zai")
+        );
+        let credential = envelope["credentials"]
+            .as_array()
+            .expect("credentials")
+            .iter()
+            .find(|entry| entry["key"] == json!("account-provider:personal:1:api-key"))
+            .expect("api key entry");
+        assert_eq!(credential["scope"], json!("account-provider"));
+        assert_eq!(credential["value"], json!("sk-test-secret"));
+        // The target's strict parser accepts the source envelope.
+        assert!(parse_envelope(&envelope).is_ok());
+
+        // Apply into a second environment and read the facts back.
+        let target_paths = temp_paths("source-apply");
+        // The target's state-file lock lives under appConfigDir/runtime/provider.
+        std::fs::create_dir_all(
+            target_paths
+                .app_config_dir()
+                .join("runtime")
+                .join("provider"),
+        )
+        .expect("provisioning dir");
+        let target_store = ProviderStore::new(target_paths.clone());
+        let target_settings = Arc::new(SettingService::new(target_paths.clone()));
+        let target_credentials = Arc::new(CredentialService::new(target_paths.clone()));
+        let target = ProviderProvisioningTargetService::new(
+            target_paths,
+            Arc::clone(&target_store),
+            Arc::clone(&target_settings),
+            Arc::clone(&target_credentials),
+            ProviderSettingsService::new(Arc::clone(&target_store), EventBus::default()),
+        );
+        let result = target
+            .call(
+                &ctx(ClientMode::DesktopContinuous),
+                "apply",
+                vec![WireValue::Json(envelope)],
+                CancelToken::new(),
+            )
+            .await
+            .expect("apply");
+        let WireValue::Json(result) = result else {
+            panic!("apply must return JSON");
+        };
+        assert_eq!(result["status"], json!("applied"), "{result}");
+        let applied = target_store.reload().await.expect("target store");
+        assert!(applied
+            .providers
+            .iter()
+            .any(|provider| provider.provider_id == "personal:1"));
+        assert_eq!(
+            target_credentials
+                .load("account-provider:personal:1:api-key")
+                .await
+                .expect("load credential")
+                .as_deref(),
+            Some("sk-test-secret")
+        );
     }
 }

@@ -2,7 +2,7 @@
 //!
 //! Builds the channel registry from real service implementations. Each service crate
 //! owns its channels; this crate owns the assembly order and the shared paths. A
-//! channel is registered only when its implementation is complete — the registry is
+//! channel is registered only when its implementation is complete â€” the registry is
 //! never populated with placeholders.
 
 /// Handoff skeleton (pure data/types): serde persistence structs, port trait, Send/Sync markers.
@@ -23,6 +23,7 @@ use nc_code_services_feedback::FeedbackService;
 use nc_code_services_git::GitServices;
 use nc_code_services_git_checkpoint::GitCheckpointServices;
 use nc_code_services_mcp_sync::McpSyncService;
+use nc_code_services_oauth::OAuthService;
 use nc_code_services_offpeak::DisabledOffPeakTaskService;
 use nc_code_services_plugin_sync::PluginSyncService;
 use nc_code_services_plugins::PluginManagementService;
@@ -163,9 +164,46 @@ pub fn build_with_ports(
     registry.register("plugin-management", plugin_management)?;
     // client's window-controller is only a router: the source of task truth is the agent's tasks facade,
     // so it must be constructed after agent (the AGENTS.md single-owner rule).
-    // Remote scopes resolve through the window registry (spec §2): one registry
+    // Remote scopes resolve through the window registry (spec Â§2): one registry
     // per window host, fed by remote connects (SSH/WSL/Docker forwards).
     let remotes = nc_code_services_client::RemoteConnectionRegistry::new();
+    // Cross-environment provider provisioning: the local store/settings/credential
+    // source feeds the remote host's `provider-provisioning-target` after connect
+    // (TS `ProviderProvisioningSource` -> target sync).
+    struct ProvisioningSourceAdapter(
+        Arc<nc_code_services_provider::provisioning::ProviderProvisioningSource>,
+    );
+    #[async_trait::async_trait]
+    impl nc_code_services_client::remote_registry::RemoteProvisioningSource
+        for ProvisioningSourceAdapter
+    {
+        async fn read(
+            &self,
+            sync_id: &str,
+        ) -> Result<serde_json::Value, nc_code_service_core::ServiceError> {
+            self.0.read(sync_id).await
+        }
+    }
+    remotes.set_provisioning_source(Arc::new(ProvisioningSourceAdapter(
+        nc_code_services_provider::provisioning::ProviderProvisioningSource::new(
+            paths.clone(),
+            Arc::clone(&provider.store),
+            Arc::clone(&config.setting),
+            Arc::clone(&config.credential),
+        ),
+    )));
+    // Provider mutations re-sync every connected remote environment, matching the
+    // TS `ProviderProvisioningEnvironmentCoordinator.requestAll` behavior.
+    struct ProviderChangeRefresh(Arc<nc_code_services_client::RemoteConnectionRegistry>);
+    #[async_trait::async_trait]
+    impl nc_code_services_provider::settings::ProviderSettingsChangeListener for ProviderChangeRefresh {
+        async fn provider_settings_changed(&self) {
+            self.0.reprovision_all("provider-settings-changed").await;
+        }
+    }
+    provider
+        .settings
+        .set_change_listener(Arc::new(ProviderChangeRefresh(Arc::clone(&remotes))));
     let client = ClientServices::new(Arc::clone(&agent.tasks), Arc::clone(&remotes));
     client.register(&registry)?;
     // The commit-message generator and the agent share the same provider store (single source of truth).
@@ -178,21 +216,39 @@ pub fn build_with_ports(
     // the standalone SystemService here double-registered "system" and broke
     // composition. Single owner per the AGENTS.md rule.
     registry.register("conversation-share", ConversationShareService::new())?;
-    // off-peak-task: cloud scheduling is disabled per user policy (specs/disabled-features.md §2.1).
+    // oauth: account services are disabled in this product, but the channel must still
+    // exist with the same signed-out/empty contract the TS desktop served. Without it,
+    // renderer calls such as providerFamilyDomainMigration.getActiveProvider() reject
+    // with "Unknown channel" instead of seeing a signed-out result.
+    registry.register("oauth", OAuthService::new())?;
+    // off-peak-task: cloud scheduling is disabled per user policy (specs/disabled-features.md Â§2.1).
     // The channel registers in disabled form; the frontend hides the entry based on feature_disabled from getCodingPlanSupport.
     registry.register("off-peak-task", DisabledOffPeakTaskService::new())?;
     registry.register(
         "prompt-attachment-transfer",
         PromptAttachmentTransferService::new(),
     )?;
-    registry.register("usage-stats", UsageStatsService::new())?;
-    registry.register("mcp-sync", McpSyncService::new(paths.clone()))?;
+    let usage_stats = UsageStatsService::new();
+    registry.register("usage-stats", usage_stats.clone())?;
+    let mcp_sync = McpSyncService::new(paths.clone());
+    registry.register("mcp-sync", mcp_sync.clone())?;
+    // Alias members on zcode-agent route to the real owner channels; no second
+    // implementation and no reduced boundary.
+    agent.service.attach_alias_channels(
+        Arc::clone(&provider.settings) as Arc<dyn nc_code_channels::Channel>,
+        Arc::clone(&extensions.hooks) as Arc<dyn nc_code_channels::Channel>,
+        mcp_sync.clone() as Arc<dyn nc_code_channels::Channel>,
+        usage_stats.clone() as Arc<dyn nc_code_channels::Channel>,
+    );
     registry.register("plugin-sync", PluginSyncService::new(paths.clone()))?;
     registry.register("skill-sync", SkillSyncService::new(paths.clone()))?;
-    registry.register("feedback", FeedbackService::new())?;
+    registry.register(
+        "feedback",
+        FeedbackService::new_with_local_store(paths.feedback_root_dir()),
+    )?;
     registry.register("settings-sync", SettingsSyncService::new())?;
     // file/file-watcher/media-preview + system are owned by WorkspaceServices
-    // (spec §2.1); the standalone crates for the same channels are NOT
+    // (spec Â§2.1); the standalone crates for the same channels are NOT
     // re-registered here (\"channel already registered\" broke composition).
     Ok(Backend {
         registry,
@@ -239,12 +295,156 @@ mod tests {
             "git",
             "provider-settings",
             "model-selection",
+            "oauth",
         ] {
             assert!(
                 backend.registry.get(channel).is_some(),
                 "channel {channel} must be registered"
             );
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn agent_alias_members_route_to_the_owner_channels() {
+        use nc_code_channels::{CancelToken, ChannelContext, ClientMode};
+        use nc_code_rpc::WireValue;
+        use serde_json::json;
+
+        let root = std::env::temp_dir().join(format!("zcode-app-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("data dir");
+        let backend = super::build(nc_code_service_core::AppPaths::new(
+            root.clone(),
+            root.clone(),
+        ))
+        .expect("build");
+        let agent = backend.registry.get("zcode-agent").expect("agent");
+        let ctx = ChannelContext::new("alias-test", ClientMode::DesktopContinuous);
+
+        let mcp = agent
+            .call(
+                &ctx,
+                "listMcpServerStatuses",
+                vec![WireValue::Json(json!({
+                    "workspace": {"workspacePath": root.to_string_lossy()},
+                    "mcpServers": []
+                }))],
+                CancelToken::new(),
+            )
+            .await
+            .expect("mcp alias");
+        assert!(mcp.as_json().expect("json")["statuses"].is_object());
+
+        let connectivity = agent
+            .call(
+                &ctx,
+                "testModelConnectivity",
+                vec![WireValue::Json(
+                    json!({"providerId": "missing", "modelId": "missing"}),
+                )],
+                CancelToken::new(),
+            )
+            .await;
+        let message = connectivity
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(
+            !message.contains("AliasChannelUnavailable")
+                && !message.contains("Method not found")
+                && !message.is_empty(),
+            "testModelConnectivity must reach provider-settings: {message}"
+        );
+
+        let hook = agent
+            .call(
+                &ctx,
+                "grantWorkspaceHookTrust",
+                vec![WireValue::Json(json!({
+                    "workspace": {"workspacePath": root.to_string_lossy()},
+                    "bundleDigest": "x",
+                    "hookDeclarationDigest": "y"
+                }))],
+                CancelToken::new(),
+            )
+            .await;
+        let message = hook
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(
+            !message.contains("AliasChannelUnavailable") && !message.contains("Method not found"),
+            "grantWorkspaceHookTrust must reach hooks: {message}"
+        );
+
+        let usage = agent
+            .call(
+                &ctx,
+                "getAppUsageStats",
+                vec![WireValue::Json(json!({"range": "all"}))],
+                CancelToken::new(),
+            )
+            .await
+            .expect("usage alias");
+        assert!(usage.as_json().expect("json")["summary"].is_object());
+
+        let children = agent
+            .call(
+                &ctx,
+                "collectLocalRuntimeChildProcesses",
+                vec![],
+                CancelToken::new(),
+            )
+            .await
+            .expect("process projection");
+        assert_eq!(children.as_json().expect("json"), &json!([]));
+
+        let storage = agent
+            .call(
+                &ctx,
+                "getStorageStartupState",
+                vec![WireValue::Json(
+                    json!({"workspacePath": root.to_string_lossy()}),
+                )],
+                CancelToken::new(),
+            )
+            .await
+            .expect("storage state");
+        assert_eq!(storage.as_json().expect("json")["state"]["phase"], "ready");
+
+        let cua = agent
+            .call(
+                &ctx,
+                "hasActiveCuaOperationTurn",
+                vec![],
+                CancelToken::new(),
+            )
+            .await
+            .expect("cua state");
+        assert_eq!(cua.as_json().expect("json"), &json!(false));
+
+        let task_usage = agent
+            .call(
+                &ctx,
+                "getTaskTokenUsage",
+                vec![WireValue::Json(json!({
+                    "workspace": {"workspacePath": root.to_string_lossy()},
+                    "sessionId": "missing"
+                }))],
+                CancelToken::new(),
+            )
+            .await;
+        let message = task_usage
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(
+            !message.contains("AliasChannelUnavailable")
+                && !message.contains("Method not found")
+                && !message.is_empty(),
+            "getTaskTokenUsage must reach the host runtime: {message}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

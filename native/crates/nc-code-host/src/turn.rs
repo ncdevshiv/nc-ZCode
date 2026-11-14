@@ -1,17 +1,17 @@
-//! Turn 执行：admission → context 装配 → 模型/工具循环 → settle 的完整生命周期。
+//! Turn æ‰§è¡Œï¼šadmission â†’ context è£…é… â†’ æ¨¡åž‹/å·¥å…·å¾ªçŽ¯ â†’ settle çš„å®Œæ•´ç”Ÿå‘½å‘¨æœŸã€‚
 //!
-//! 与 TS runtime 的关系（specs/rust-native-crates.md S3 验收）：本 increment 的
-//! turn 是「多回合 agent 循环」——模型回合与工具回合交替直到模型给出无工具调用
-//! 的终态文本。admission 语义完整（串行 gate、幂等重提、cancel 走
-//! `zcode-core` CommandInbox）；工具层见 `tools/`（六工具 + 权限闸门）；context
-//! 装配见 `turn_context.rs`。
+//! ä¸Ž TS runtime çš„å…³ç³»ï¼ˆspecs/rust-native-crates.md S3 éªŒæ”¶ï¼‰ï¼šæœ¬ increment çš„
+//! turn æ˜¯ã€Œå¤šå›žåˆ agent å¾ªçŽ¯ã€â€”â€”æ¨¡åž‹å›žåˆä¸Žå·¥å…·å›žåˆäº¤æ›¿ç›´åˆ°æ¨¡åž‹ç»™å‡ºæ— å·¥å…·è°ƒç”¨
+//! çš„ç»ˆæ€æ–‡æœ¬ã€‚admission è¯­ä¹‰å®Œæ•´ï¼ˆä¸²è¡Œ gateã€å¹‚ç­‰é‡æã€cancel èµ°
+//! `zcode-core` CommandInboxï¼‰ï¼›å·¥å…·å±‚è§ `tools/`ï¼ˆå…­å·¥å…· + æƒé™é—¸é—¨ï¼‰ï¼›context
+//! è£…é…è§ `turn_context.rs`ã€‚
 //!
-//! fail-closed 纪律：没有 provider 配置时不发起任何模型调用，turn 以
-//! `ModelErrorCode::ProviderNotConfigured` 终态投影（turnHeader failed +
-//! sessionErrorInfo），命令 settle 为 failed——绝不伪造 provider、绝不吞错误。
+//! fail-closed çºªå¾‹ï¼šæ²¡æœ‰ provider é…ç½®æ—¶ä¸å‘èµ·ä»»ä½•æ¨¡åž‹è°ƒç”¨ï¼Œturn ä»¥
+//! `ModelErrorCode::ProviderNotConfigured` ç»ˆæ€æŠ•å½±ï¼ˆturnHeader failed +
+//! sessionErrorInfoï¼‰ï¼Œå‘½ä»¤ settle ä¸º failedâ€”â€”ç»ä¸ä¼ªé€  providerã€ç»ä¸åžé”™è¯¯ã€‚
 //!
-//! 防跑飞（不是 tool-count 硬停止）：连续 3 次相同 (tool, input) 签名 → typed
-//! fault 终止；单 turn 模型/工具回合上限 64 → typed fault 终止。
+//! é˜²è·‘é£žï¼ˆä¸æ˜¯ tool-count ç¡¬åœæ­¢ï¼‰ï¼šè¿žç»­ 3 æ¬¡ç›¸åŒ (tool, input) ç­¾å â†’ typed
+//! fault ç»ˆæ­¢ï¼›å• turn æ¨¡åž‹/å·¥å…·å›žåˆä¸Šé™ 64 â†’ typed fault ç»ˆæ­¢ã€‚
 
 use std::sync::Arc;
 
@@ -36,35 +36,35 @@ use crate::store::now_ms;
 use crate::tools::{ToolContext, ToolError, ToolErrorCode, ToolRegistry};
 use crate::turn_context::{self, ContextFacts};
 
-/// host 定义的 fault code（TS 侧 fault 词表的完整移植尚未完成，README 差异表记录）。
+/// host å®šä¹‰çš„ fault codeï¼ˆTS ä¾§ fault è¯è¡¨çš„å®Œæ•´ç§»æ¤å°šæœªå®Œæˆï¼ŒREADME å·®å¼‚è¡¨è®°å½•ï¼‰ã€‚
 pub const FAULT_PROVIDER_NOT_CONFIGURED: &str = "fault.model.providerNotConfigured";
 pub const FAULT_TURN_STOPPED: &str = "fault.turn.stopped";
 pub const FAULT_MODEL_FAILED: &str = "fault.model.requestFailed";
 pub const FAULT_TOOL_ROUND_LIMIT: &str = "fault.turn.roundLimitExceeded";
 pub const FAULT_REPEATED_TOOL_CALL: &str = "fault.turn.repeatedToolCall";
-/// 本轮输入/回合增量无法落进 transcript：会话记忆不可信，turn 以 typed fault
-/// 结束（review MAJOR-1 的 fail-closed 出口）。不用更泛的 `fault.model.*` 是因为
-/// 根因不是模型——模型根本没被正确告知用户在说什么。
+/// æœ¬è½®è¾“å…¥/å›žåˆå¢žé‡æ— æ³•è½è¿› transcriptï¼šä¼šè¯è®°å¿†ä¸å¯ä¿¡ï¼Œturn ä»¥ typed fault
+/// ç»“æŸï¼ˆreview MAJOR-1 çš„ fail-closed å‡ºå£ï¼‰ã€‚ä¸ç”¨æ›´æ³›çš„ `fault.model.*` æ˜¯å› ä¸º
+/// æ ¹å› ä¸æ˜¯æ¨¡åž‹â€”â€”æ¨¡åž‹æ ¹æœ¬æ²¡è¢«æ­£ç¡®å‘ŠçŸ¥ç”¨æˆ·åœ¨è¯´ä»€ä¹ˆã€‚
 pub const FAULT_HISTORY_NOT_PERSISTED: &str = "fault.turn.historyNotPersisted";
-/// 用户提示被 UserPromptSubmit hook 阻断（动作未执行）。
+/// ç”¨æˆ·æç¤ºè¢« UserPromptSubmit hook é˜»æ–­ï¼ˆåŠ¨ä½œæœªæ‰§è¡Œï¼‰ã€‚
 pub const FAULT_HOOK_PROMPT_BLOCKED: &str = "hook.promptBlocked";
-/// hook 进程失败（非 0/2 退出、超时、输出不合法）。
+/// hook è¿›ç¨‹å¤±è´¥ï¼ˆéž 0/2 é€€å‡ºã€è¶…æ—¶ã€è¾“å‡ºä¸åˆæ³•ï¼‰ã€‚
 pub const FAULT_HOOK_FAILED: &str = "hook.failed";
 
 const MAX_TOOL_ROUNDS: usize = 64;
 const REPEATED_TOOL_CALL_LIMIT: usize = 3;
-/// TS `MAX_STOP_HOOK_CONTINUATIONS`：Stop hook 最多把同一轮延长 3 次。
+/// TS `MAX_STOP_HOOK_CONTINUATIONS`ï¼šStop hook æœ€å¤šæŠŠåŒä¸€è½®å»¶é•¿ 3 æ¬¡ã€‚
 const MAX_STOP_HOOK_CONTINUATIONS: u32 = 3;
-/// 触发 LLM 摘要压缩的历史消息条数（> 该值时压缩旧部分，保留最近若干条）。
+/// è§¦å‘ LLM æ‘˜è¦åŽ‹ç¼©çš„åŽ†å²æ¶ˆæ¯æ¡æ•°ï¼ˆ> è¯¥å€¼æ—¶åŽ‹ç¼©æ—§éƒ¨åˆ†ï¼Œä¿ç•™æœ€è¿‘è‹¥å¹²æ¡ï¼‰ã€‚
 const COMPACT_HISTORY_THRESHOLD_MESSAGES: usize = 24;
 
-/// turn 依赖（host 级只读事实，每 host 构建一次）。
+/// turn ä¾èµ–ï¼ˆhost çº§åªè¯»äº‹å®žï¼Œæ¯ host æž„å»ºä¸€æ¬¡ï¼‰ã€‚
 pub struct TurnDeps {
     pub registry: Arc<ToolRegistry>,
     pub context: ContextFacts,
-    /// `--full-access`：destructive 工具调用自动允许；缺省 fail-closed。
+    /// `--full-access`ï¼šdestructive å·¥å…·è°ƒç”¨è‡ªåŠ¨å…è®¸ï¼›ç¼ºçœ fail-closedã€‚
     pub full_access: bool,
-    /// host 级 provider 配置（ListModels 的事实来源）。
+    /// host çº§ provider é…ç½®ï¼ˆListModels çš„äº‹å®žæ¥æºï¼‰ã€‚
     pub provider_config: Option<Arc<ProviderConfig>>,
     /// Self-reference for tools that need host-level services (plan controller,
     /// subagent runner, session context). Set once in `HostServer::new`.
@@ -81,11 +81,11 @@ struct RoundResult {
     throughput: Option<Value>,
 }
 
-/// 一轮的输入形态。`GoalContinuation` 是 **model-only** 输入（TS
-/// `inputVisibility: "model-only"`）：它进模型历史，但不产生可见的 userInput 行。
-/// `BackgroundResult` 是宿主自己发起的后台完成通知轮：输入是
-/// `<task-notification>` XML，既有可见的 userInput 行（origin=backgroundResult），
-/// 也进模型历史（下一轮模型据此读取 TaskOutput）。
+/// ä¸€è½®çš„è¾“å…¥å½¢æ€ã€‚`GoalContinuation` æ˜¯ **model-only** è¾“å…¥ï¼ˆTS
+/// `inputVisibility: "model-only"`ï¼‰ï¼šå®ƒè¿›æ¨¡åž‹åŽ†å²ï¼Œä½†ä¸äº§ç”Ÿå¯è§çš„ userInput è¡Œã€‚
+/// `BackgroundResult` æ˜¯å®¿ä¸»è‡ªå·±å‘èµ·çš„åŽå°å®Œæˆé€šçŸ¥è½®ï¼šè¾“å…¥æ˜¯
+/// `<task-notification>` XMLï¼Œæ—¢æœ‰å¯è§çš„ userInput è¡Œï¼ˆorigin=backgroundResultï¼‰ï¼Œ
+/// ä¹Ÿè¿›æ¨¡åž‹åŽ†å²ï¼ˆä¸‹ä¸€è½®æ¨¡åž‹æ®æ­¤è¯»å– TaskOutputï¼‰ã€‚
 pub(crate) enum TurnInput<'a> {
     User {
         text: &'a str,
@@ -101,8 +101,8 @@ pub(crate) enum TurnInput<'a> {
     },
 }
 
-/// 一轮的执行请求。`admitted` 为 None 的是宿主自己发起的轮（goal 续跑），
-/// 没有 inbox ticket 可 settle。
+/// ä¸€è½®çš„æ‰§è¡Œè¯·æ±‚ã€‚`admitted` ä¸º None çš„æ˜¯å®¿ä¸»è‡ªå·±å‘èµ·çš„è½®ï¼ˆgoal ç»­è·‘ï¼‰ï¼Œ
+/// æ²¡æœ‰ inbox ticket å¯ settleã€‚
 pub(crate) struct TurnRequest<'a> {
     pub input: TurnInput<'a>,
     pub turn_id: &'a str,
@@ -111,7 +111,7 @@ pub(crate) struct TurnRequest<'a> {
     pub admitted: Option<Admitted>,
 }
 
-/// 轮的结果（goal 循环据此决定续跑 / 暂停 / 结束）。
+/// è½®çš„ç»“æžœï¼ˆgoal å¾ªçŽ¯æ®æ­¤å†³å®šç»­è·‘ / æš‚åœ / ç»“æŸï¼‰ã€‚
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TurnState {
     Completed,
@@ -157,7 +157,7 @@ pub(crate) async fn run_subagent_turn(
     .await
 }
 
-/// 执行一个 admitted 的 sendText turn。返回需要广播的帧行（由调用方写入 stdout）。
+/// æ‰§è¡Œä¸€ä¸ª admitted çš„ sendText turnã€‚è¿”å›žéœ€è¦å¹¿æ’­çš„å¸§è¡Œï¼ˆç”±è°ƒç”¨æ–¹å†™å…¥ stdoutï¼‰ã€‚
 pub async fn run_turn(
     session: Arc<Session>,
     provider: Option<&ProviderConfig>,
@@ -172,8 +172,8 @@ pub async fn run_turn(
         .unwrap_or_default()
         .to_string();
     let source_command_id = admitted.envelope.command_id.clone();
-    // turnHeader.origin：edit/retry 的重放轮标成 editRerun，UI 与审计据此区分
-    // 「重跑」与「新输入」，不用文本内容猜（TS 的 origin 闭集）。
+    // turnHeader.originï¼šedit/retry çš„é‡æ”¾è½®æ ‡æˆ editRerunï¼ŒUI ä¸Žå®¡è®¡æ®æ­¤åŒºåˆ†
+    // ã€Œé‡è·‘ã€ä¸Žã€Œæ–°è¾“å…¥ã€ï¼Œä¸ç”¨æ–‡æœ¬å†…å®¹çŒœï¼ˆTS çš„ origin é—­é›†ï¼‰ã€‚
     let origin = if matches!(
         admitted.envelope.command_type.as_str(),
         "retryTurn" | "editUserQuery"
@@ -208,8 +208,8 @@ pub async fn run_turn(
     .lines
 }
 
-/// goal 续跑轮：model-only 输入 + `turnHeader.origin = goalContinuation`，
-/// 不 settle 任何命令（宿主自己的轮）。
+/// goal ç»­è·‘è½®ï¼šmodel-only è¾“å…¥ + `turnHeader.origin = goalContinuation`ï¼Œ
+/// ä¸ settle ä»»ä½•å‘½ä»¤ï¼ˆå®¿ä¸»è‡ªå·±çš„è½®ï¼‰ã€‚
 pub(crate) async fn run_goal_turn(
     session: Arc<Session>,
     provider: Option<&ProviderConfig>,
@@ -230,8 +230,8 @@ pub(crate) async fn run_goal_turn(
     .await
 }
 
-/// 后台任务完成通知轮：宿主自己发起，输入是 `<task-notification>` XML；
-/// `turnHeader` / `userInput` 都用 `backgroundResult` origin，不 settle 任何命令。
+/// åŽå°ä»»åŠ¡å®Œæˆé€šçŸ¥è½®ï¼šå®¿ä¸»è‡ªå·±å‘èµ·ï¼Œè¾“å…¥æ˜¯ `<task-notification>` XMLï¼›
+/// `turnHeader` / `userInput` éƒ½ç”¨ `backgroundResult` originï¼Œä¸ settle ä»»ä½•å‘½ä»¤ã€‚
 pub(crate) async fn run_background_result_turn(
     session: Arc<Session>,
     provider: Option<&ProviderConfig>,
@@ -320,7 +320,7 @@ async fn run_turn_request(
     // Usage fact window starts here: request/error deltas and the first-content
     // timestamp below are the per-turn facts the app-usage aggregate reads.
     session.begin_turn_usage();
-    lines.extend(session.project_turn_started(turn_id, source_command_id, origin));
+    lines.extend(session.project_turn_started(turn_id, source_command_id, origin, &history_input));
     if let Some((text, client_id, attachments)) = &user_row {
         lines.extend(session.project_user_input_with_origin(
             turn_id,
@@ -331,8 +331,8 @@ async fn run_turn_request(
             attachments,
         ));
     }
-    // SessionStart 的 additionalContext 只注入本会话第一条用户消息；UserPromptSubmit
-    // hook 在用户提示进入模型历史**之前**运行：block/deny 时本轮不调模型（动作未执行）。
+    // SessionStart çš„ additionalContext åªæ³¨å…¥æœ¬ä¼šè¯ç¬¬ä¸€æ¡ç”¨æˆ·æ¶ˆæ¯ï¼›UserPromptSubmit
+    // hook åœ¨ç”¨æˆ·æç¤ºè¿›å…¥æ¨¡åž‹åŽ†å²**ä¹‹å‰**è¿è¡Œï¼šblock/deny æ—¶æœ¬è½®ä¸è°ƒæ¨¡åž‹ï¼ˆåŠ¨ä½œæœªæ‰§è¡Œï¼‰ã€‚
     let mut hook_block: Option<(String, String)> = None;
     if matches!(input, TurnInput::User { .. }) {
         let mut contexts: Vec<String> = Vec::new();
@@ -383,14 +383,14 @@ async fn run_turn_request(
     let response_id = format!("resp-{source_command_id}");
     let row_id = session.project_assistant_row(turn_id, &response_id, model_label);
 
-    // 会话模型历史由 Session 拥有（specs/rust-native-crates.md S3 session memory
-    // 规则 1）：本轮输入**追加**到既有历史末尾，而不是用 `vec![user text]` 重新
-    // 起头。旧实现每轮重建 vector，模型在第 2 轮之后就失忆了。
+    // ä¼šè¯æ¨¡åž‹åŽ†å²ç”± Session æ‹¥æœ‰ï¼ˆspecs/rust-native-crates.md S3 session memory
+    // è§„åˆ™ 1ï¼‰ï¼šæœ¬è½®è¾“å…¥**è¿½åŠ **åˆ°æ—¢æœ‰åŽ†å²æœ«å°¾ï¼Œè€Œä¸æ˜¯ç”¨ `vec![user text]` é‡æ–°
+    // èµ·å¤´ã€‚æ—§å®žçŽ°æ¯è½®é‡å»º vectorï¼Œæ¨¡åž‹åœ¨ç¬¬ 2 è½®ä¹‹åŽå°±å¤±å¿†äº†ã€‚
     //
-    // 写失败 = 本轮输入无法被记住 = **fail-closed 结束本轮**（review MAJOR-1）。
-    // 继续跑的话，请求体来自 `history_snapshot()`，里面**没有**用户这句话，
-    // 模型会去回答一个从未收到的问题，而 UI 上仍显示用户的问题与一个对不上的
-    // 回答。宁可这一轮失败，也不能伪造上下文。
+    // å†™å¤±è´¥ = æœ¬è½®è¾“å…¥æ— æ³•è¢«è®°ä½ = **fail-closed ç»“æŸæœ¬è½®**ï¼ˆreview MAJOR-1ï¼‰ã€‚
+    // ç»§ç»­è·‘çš„è¯ï¼Œè¯·æ±‚ä½“æ¥è‡ª `history_snapshot()`ï¼Œé‡Œé¢**æ²¡æœ‰**ç”¨æˆ·è¿™å¥è¯ï¼Œ
+    // æ¨¡åž‹ä¼šåŽ»å›žç­”ä¸€ä¸ªä»Žæœªæ”¶åˆ°çš„é—®é¢˜ï¼Œè€Œ UI ä¸Šä»æ˜¾ç¤ºç”¨æˆ·çš„é—®é¢˜ä¸Žä¸€ä¸ªå¯¹ä¸ä¸Šçš„
+    // å›žç­”ã€‚å®å¯è¿™ä¸€è½®å¤±è´¥ï¼Œä¹Ÿä¸èƒ½ä¼ªé€ ä¸Šä¸‹æ–‡ã€‚
     let mut user_message = Message::text(MessageRole::User, history_input.as_str());
     if let Some((_, _, attachments)) = &user_row {
         if !attachments.is_empty() {
@@ -408,8 +408,8 @@ async fn run_turn_request(
     let input_persisted = match session.append_history(user_message) {
         Ok(()) => true,
         Err(error) => {
-            // 与中途/压缩写失败同样要**出声**：typed fault 会走协议，但诊断也要有，
-            // 否则运维只能从用户报的「答非所问」往回推。
+            // ä¸Žä¸­é€”/åŽ‹ç¼©å†™å¤±è´¥åŒæ ·è¦**å‡ºå£°**ï¼štyped fault ä¼šèµ°åè®®ï¼Œä½†è¯Šæ–­ä¹Ÿè¦æœ‰ï¼Œ
+            // å¦åˆ™è¿ç»´åªèƒ½ä»Žç”¨æˆ·æŠ¥çš„ã€Œç­”éžæ‰€é—®ã€å¾€å›žæŽ¨ã€‚
             ServiceLogger::new("zcode-host").error(
                 None,
                 format!(
@@ -426,13 +426,13 @@ async fn run_turn_request(
 
     let outcome = match provider {
         Some(config) if input_persisted && hook_block.is_none() => {
-            // 从会话历史起手（含本轮已追加的 user 输入）：工作副本。锁中毒 = 无
-            // 法保证所有权，**不**用空历史凑合（见 `history_snapshot` 的注释）。
+            // ä»Žä¼šè¯åŽ†å²èµ·æ‰‹ï¼ˆå«æœ¬è½®å·²è¿½åŠ çš„ user è¾“å…¥ï¼‰ï¼šå·¥ä½œå‰¯æœ¬ã€‚é”ä¸­æ¯’ = æ—
+            // æ³•ä¿è¯æ‰€æœ‰æƒï¼Œ**ä¸**ç”¨ç©ºåŽ†å²å‡‘åˆï¼ˆè§ `history_snapshot` çš„æ³¨é‡Šï¼‰ã€‚
             let history = match session.history_snapshot() {
                 Ok(history) => history,
                 Err(error) => {
-                    // 已走 fail_history_turn typed fault（协议侧可见），这里补
-                    // session/turn/command 上下文让运维日志能定位到具体轮次。
+                    // å·²èµ° fail_history_turn typed faultï¼ˆåè®®ä¾§å¯è§ï¼‰ï¼Œè¿™é‡Œè¡¥
+                    // session/turn/command ä¸Šä¸‹æ–‡è®©è¿ç»´æ—¥å¿—èƒ½å®šä½åˆ°å…·ä½“è½®æ¬¡ã€‚
                     ServiceLogger::new("zcode-host").error(
                         None,
                         format!(
@@ -470,11 +470,11 @@ async fn run_turn_request(
                 &mut lines,
             )
             .await;
-            // 持久化本轮增量。无论本轮成功、失败还是被取消都照实落盘：模型确实收到
-            // 过这些内容，下一轮理应看到，否则等于伪造上下文。压缩发生过的轮次走
-            // 整体替换（工作副本就是压缩后的真相），否则追加——顺序即落盘顺序，
-            // 重启回放得到同一份历史。两条写路径的失败都并进同一份记账
-            // （review round2 NEW MAJOR-A：压缩写失败同样会永久分叉，不能静默）。
+            // æŒä¹…åŒ–æœ¬è½®å¢žé‡ã€‚æ— è®ºæœ¬è½®æˆåŠŸã€å¤±è´¥è¿˜æ˜¯è¢«å–æ¶ˆéƒ½ç…§å®žè½ç›˜ï¼šæ¨¡åž‹ç¡®å®žæ”¶åˆ°
+            // è¿‡è¿™äº›å†…å®¹ï¼Œä¸‹ä¸€è½®ç†åº”çœ‹åˆ°ï¼Œå¦åˆ™ç­‰äºŽä¼ªé€ ä¸Šä¸‹æ–‡ã€‚åŽ‹ç¼©å‘ç”Ÿè¿‡çš„è½®æ¬¡èµ°
+            // æ•´ä½“æ›¿æ¢ï¼ˆå·¥ä½œå‰¯æœ¬å°±æ˜¯åŽ‹ç¼©åŽçš„çœŸç›¸ï¼‰ï¼Œå¦åˆ™è¿½åŠ â€”â€”é¡ºåºå³è½ç›˜é¡ºåºï¼Œ
+            // é‡å¯å›žæ”¾å¾—åˆ°åŒä¸€ä»½åŽ†å²ã€‚ä¸¤æ¡å†™è·¯å¾„çš„å¤±è´¥éƒ½å¹¶è¿›åŒä¸€ä»½è®°è´¦
+            // ï¼ˆreview round2 NEW MAJOR-Aï¼šåŽ‹ç¼©å†™å¤±è´¥åŒæ ·ä¼šæ°¸ä¹…åˆ†å‰ï¼Œä¸èƒ½é™é»˜ï¼‰ã€‚
             let persist_result = if compacted {
                 session.replace_history(&history)
             } else {
@@ -497,10 +497,10 @@ async fn run_turn_request(
             FAULT_HISTORY_NOT_PERSISTED.to_string(),
         )),
     };
-    // 本轮历史无法持久化时的 typed fault。它是**独立字段**而不是塞进
-    // `AdapterError::new(code, message)` 的 message：settle 映射按 `error.code`
-    // 选择 fault（见下），放进 message 会被 `FAULT_MODEL_FAILED` 覆盖，fault 词表
-    // 里就多一条任何消费者都读不到的字符串（review round2 MAJOR-1 的实测反证）。
+    // æœ¬è½®åŽ†å²æ— æ³•æŒä¹…åŒ–æ—¶çš„ typed faultã€‚å®ƒæ˜¯**ç‹¬ç«‹å­—æ®µ**è€Œä¸æ˜¯å¡žè¿›
+    // `AdapterError::new(code, message)` çš„ messageï¼šsettle æ˜ å°„æŒ‰ `error.code`
+    // é€‰æ‹© faultï¼ˆè§ä¸‹ï¼‰ï¼Œæ”¾è¿› message ä¼šè¢« `FAULT_MODEL_FAILED` è¦†ç›–ï¼Œfault è¯è¡¨
+    // é‡Œå°±å¤šä¸€æ¡ä»»ä½•æ¶ˆè´¹è€…éƒ½è¯»ä¸åˆ°çš„å­—ç¬¦ä¸²ï¼ˆreview round2 MAJOR-1 çš„å®žæµ‹åè¯ï¼‰ã€‚
     let history_fault = (history_persist_failed || !input_persisted)
         .then(|| FAULT_HISTORY_NOT_PERSISTED.to_string());
 
@@ -518,8 +518,8 @@ async fn run_turn_request(
         let info = snapshot::session_error_info(&reason, &message, false, "hook", now_ms());
         (streamed_text, "failed", Some(info))
     } else if let Some(fault) = history_fault.clone() {
-        // 历史丢失优先于模型错误表达：即使本轮已经因为别的原因失败，用户更需要知道
-        // 「这段对话没存住」，否则重启后他会以为模型只是不记得。
+        // åŽ†å²ä¸¢å¤±ä¼˜å…ˆäºŽæ¨¡åž‹é”™è¯¯è¡¨è¾¾ï¼šå³ä½¿æœ¬è½®å·²ç»å› ä¸ºåˆ«çš„åŽŸå› å¤±è´¥ï¼Œç”¨æˆ·æ›´éœ€è¦çŸ¥é“
+        // ã€Œè¿™æ®µå¯¹è¯æ²¡å­˜ä½ã€ï¼Œå¦åˆ™é‡å¯åŽä»–ä¼šä»¥ä¸ºæ¨¡åž‹åªæ˜¯ä¸è®°å¾—ã€‚
         let info = snapshot::session_error_info(
             &fault,
             "conversation history could not be persisted; this turn was not recorded",
@@ -608,7 +608,7 @@ async fn run_turn_request(
     }
 }
 
-/// `formatLifecycleHookAdditionalContextBody`：Stop 续跑的上下文带编号与标题。
+/// `formatLifecycleHookAdditionalContextBody`ï¼šStop ç»­è·‘çš„ä¸Šä¸‹æ–‡å¸¦ç¼–å·ä¸Žæ ‡é¢˜ã€‚
 fn format_stop_hook_context(contexts: &[String]) -> String {
     let body = contexts
         .iter()
@@ -619,7 +619,7 @@ fn format_stop_hook_context(contexts: &[String]) -> String {
     wrap_hook_context(&[format!("Stop hook additional context: \n{body}")])
 }
 
-/// hook 追加的上下文以 system-reminder 围栏注入模型输入（与 TS 的注入形状一致）。
+/// hook è¿½åŠ çš„ä¸Šä¸‹æ–‡ä»¥ system-reminder å›´æ æ³¨å…¥æ¨¡åž‹è¾“å…¥ï¼ˆä¸Ž TS çš„æ³¨å…¥å½¢çŠ¶ä¸€è‡´ï¼‰ã€‚
 fn wrap_hook_context(contexts: &[String]) -> String {
     let body = contexts
         .iter()
@@ -641,8 +641,8 @@ fn input_accepted_result(command_id: &str) -> Value {
     })
 }
 
-/// 逐条追加本轮增量，第一条失败就返回该错误（后续消息不再尝试——内存与磁盘已经
-/// 分叉，继续写只会把「缺了哪一段」变得更难解释）。
+/// é€æ¡è¿½åŠ æœ¬è½®å¢žé‡ï¼Œç¬¬ä¸€æ¡å¤±è´¥å°±è¿”å›žè¯¥é”™è¯¯ï¼ˆåŽç»­æ¶ˆæ¯ä¸å†å°è¯•â€”â€”å†…å­˜ä¸Žç£ç›˜å·²ç»
+/// åˆ†å‰ï¼Œç»§ç»­å†™åªä¼šæŠŠã€Œç¼ºäº†å“ªä¸€æ®µã€å˜å¾—æ›´éš¾è§£é‡Šï¼‰ã€‚
 fn persist_history_increment(
     session: &Arc<Session>,
     new_messages: &[Message],
@@ -653,8 +653,8 @@ fn persist_history_increment(
     Ok(())
 }
 
-/// 会话记忆不可用（历史锁中毒）时的 fail-closed 出口：投影失败终态并 settle，
-/// **不**发起任何模型调用。与其它失败路径共用同一套终态形状。
+/// ä¼šè¯è®°å¿†ä¸å¯ç”¨ï¼ˆåŽ†å²é”ä¸­æ¯’ï¼‰æ—¶çš„ fail-closed å‡ºå£ï¼šæŠ•å½±å¤±è´¥ç»ˆæ€å¹¶ settleï¼Œ
+/// **ä¸**å‘èµ·ä»»ä½•æ¨¡åž‹è°ƒç”¨ã€‚ä¸Žå…¶å®ƒå¤±è´¥è·¯å¾„å…±ç”¨åŒä¸€å¥—ç»ˆæ€å½¢çŠ¶ã€‚
 #[allow(clippy::too_many_arguments)]
 fn fail_history_turn(
     session: &Arc<Session>,
@@ -683,8 +683,8 @@ fn fail_history_turn(
         model_label,
         None,
     ));
-    // 终态收口复用 `finish_turn`：行终态、相位、revision 与 state.updated 帧的顺序
-    // 只有一份实现，失败轮不会因为少投影一帧而让 revision 与客户端水位分叉。
+    // ç»ˆæ€æ”¶å£å¤ç”¨ `finish_turn`ï¼šè¡Œç»ˆæ€ã€ç›¸ä½ã€revision ä¸Ž state.updated å¸§çš„é¡ºåº
+    // åªæœ‰ä¸€ä»½å®žçŽ°ï¼Œå¤±è´¥è½®ä¸ä¼šå› ä¸ºå°‘æŠ•å½±ä¸€å¸§è€Œè®© revision ä¸Žå®¢æˆ·ç«¯æ°´ä½åˆ†å‰ã€‚
     finish_turn(
         session,
         turn_id,
@@ -710,13 +710,13 @@ fn fail_history_turn(
     }
 }
 
-/// 一条新消息同时进本轮工作副本与本轮增量表。
+/// ä¸€æ¡æ–°æ¶ˆæ¯åŒæ—¶è¿›æœ¬è½®å·¥ä½œå‰¯æœ¬ä¸Žæœ¬è½®å¢žé‡è¡¨ã€‚
 ///
-/// 两个下游形状不同、不能只留一份：`history` 组装下一次 provider 请求体
-/// （模型必须看到刚生成的 tool_calls/tool_result），`new_messages` 是 durable
-/// 增量（只含本轮新产生的消息）。**唯一追加点**是本函数——漏掉任何一处 push
-/// 都会让「模型看到的」与「持久化的」分叉，而那正是 session memory 要消灭的
-/// 那种不一致。
+/// ä¸¤ä¸ªä¸‹æ¸¸å½¢çŠ¶ä¸åŒã€ä¸èƒ½åªç•™ä¸€ä»½ï¼š`history` ç»„è£…ä¸‹ä¸€æ¬¡ provider è¯·æ±‚ä½“
+/// ï¼ˆæ¨¡åž‹å¿…é¡»çœ‹åˆ°åˆšç”Ÿæˆçš„ tool_calls/tool_resultï¼‰ï¼Œ`new_messages` æ˜¯ durable
+/// å¢žé‡ï¼ˆåªå«æœ¬è½®æ–°äº§ç”Ÿçš„æ¶ˆæ¯ï¼‰ã€‚**å”¯ä¸€è¿½åŠ ç‚¹**æ˜¯æœ¬å‡½æ•°â€”â€”æ¼æŽ‰ä»»ä½•ä¸€å¤„ push
+/// éƒ½ä¼šè®©ã€Œæ¨¡åž‹çœ‹åˆ°çš„ã€ä¸Žã€ŒæŒä¹…åŒ–çš„ã€åˆ†å‰ï¼Œè€Œé‚£æ­£æ˜¯ session memory è¦æ¶ˆç­çš„
+/// é‚£ç§ä¸ä¸€è‡´ã€‚
 fn push_turn_message(
     history: &mut Vec<Message>,
     new_messages: &mut Vec<Message>,
@@ -726,7 +726,7 @@ fn push_turn_message(
     new_messages.push(message);
 }
 
-/// 生效鉴权样式（配置加载时已校验；这里是纵深防御：坏样式退回 kind 原生并告警）。
+/// ç”Ÿæ•ˆé‰´æƒæ ·å¼ï¼ˆé…ç½®åŠ è½½æ—¶å·²æ ¡éªŒï¼›è¿™é‡Œæ˜¯çºµæ·±é˜²å¾¡ï¼šåæ ·å¼é€€å›ž kind åŽŸç”Ÿå¹¶å‘Šè­¦ï¼‰ã€‚
 pub(crate) fn resolved_auth_style(
     config: &ProviderConfig,
     provider_kind: ProviderKind,
@@ -743,13 +743,13 @@ pub(crate) fn resolved_auth_style(
     }
 }
 
-/// 多回合循环：模型回合 → 工具回合 → 模型回合……直到无工具调用或 typed fault。
+/// å¤šå›žåˆå¾ªçŽ¯ï¼šæ¨¡åž‹å›žåˆ â†’ å·¥å…·å›žåˆ â†’ æ¨¡åž‹å›žåˆâ€¦â€¦ç›´åˆ°æ— å·¥å…·è°ƒç”¨æˆ– typed faultã€‚
 ///
-/// `history` 是本轮的**工作副本**，不是会话事实的唯一来源：唯一所有者在
-/// `Session`（session memory 规则 1）。每条新消息同时进 `history`（组装下一次
-/// 请求体用）和 `new_messages`（本轮增量，落盘用），两者靠 `push_turn_message`
-/// 保持同步。压缩只改 `history`，并在 `compacted` 里回报它确实重写了——调用方
-/// 据此决定是「追加增量」还是「整体替换」，不需要按位置猜差集。
+/// `history` æ˜¯æœ¬è½®çš„**å·¥ä½œå‰¯æœ¬**ï¼Œä¸æ˜¯ä¼šè¯äº‹å®žçš„å”¯ä¸€æ¥æºï¼šå”¯ä¸€æ‰€æœ‰è€…åœ¨
+/// `Session`ï¼ˆsession memory è§„åˆ™ 1ï¼‰ã€‚æ¯æ¡æ–°æ¶ˆæ¯åŒæ—¶è¿› `history`ï¼ˆç»„è£…ä¸‹ä¸€æ¬¡
+/// è¯·æ±‚ä½“ç”¨ï¼‰å’Œ `new_messages`ï¼ˆæœ¬è½®å¢žé‡ï¼Œè½ç›˜ç”¨ï¼‰ï¼Œä¸¤è€…é  `push_turn_message`
+/// ä¿æŒåŒæ­¥ã€‚åŽ‹ç¼©åªæ”¹ `history`ï¼Œå¹¶åœ¨ `compacted` é‡Œå›žæŠ¥å®ƒç¡®å®žé‡å†™äº†â€”â€”è°ƒç”¨æ–¹
+/// æ®æ­¤å†³å®šæ˜¯ã€Œè¿½åŠ å¢žé‡ã€è¿˜æ˜¯ã€Œæ•´ä½“æ›¿æ¢ã€ï¼Œä¸éœ€è¦æŒ‰ä½ç½®çŒœå·®é›†ã€‚
 #[allow(clippy::too_many_arguments)]
 async fn run_agent_loop(
     session: &Arc<Session>,
@@ -774,22 +774,22 @@ async fn run_agent_loop(
         if session.take_cancel() {
             return Ok(());
         }
-        // 1) 机械 microcompact：阈值内直接裁剪旧工具结果（无需模型）。就地修改本轮工作
-        //    副本——`microcompact_messages` 返回「实际压缩了几条」，所以无需先克隆
-        //    再比较（早期版本每轮克隆整份历史，长会话上是每轮 O(n) 分配）。
-        //    记账（compacted=true）供调用方做一次 durable 替换，避免每轮写一条。
+        // 1) æœºæ¢° microcompactï¼šé˜ˆå€¼å†…ç›´æŽ¥è£å‰ªæ—§å·¥å…·ç»“æžœï¼ˆæ— éœ€æ¨¡åž‹ï¼‰ã€‚å°±åœ°ä¿®æ”¹æœ¬è½®å·¥ä½œ
+        //    å‰¯æœ¬â€”â€”`microcompact_messages` è¿”å›žã€Œå®žé™…åŽ‹ç¼©äº†å‡ æ¡ã€ï¼Œæ‰€ä»¥æ— éœ€å…ˆå…‹éš†
+        //    å†æ¯”è¾ƒï¼ˆæ—©æœŸç‰ˆæœ¬æ¯è½®å…‹éš†æ•´ä»½åŽ†å²ï¼Œé•¿ä¼šè¯ä¸Šæ˜¯æ¯è½® O(n) åˆ†é…ï¼‰ã€‚
+        //    è®°è´¦ï¼ˆcompacted=trueï¼‰ä¾›è°ƒç”¨æ–¹åšä¸€æ¬¡ durable æ›¿æ¢ï¼Œé¿å…æ¯è½®å†™ä¸€æ¡ã€‚
         if turn_context::microcompact_messages(history) > 0 {
             *compacted = true;
         }
-        // 2) LLM 摘要压缩：历史超阈值时用同一模型摘要旧历史（保留最近若干条）。
-        //    摘要失败**不静默**：保留原历史继续本轮（宁可长，不丢上下文）。
+        // 2) LLM æ‘˜è¦åŽ‹ç¼©ï¼šåŽ†å²è¶…é˜ˆå€¼æ—¶ç”¨åŒä¸€æ¨¡åž‹æ‘˜è¦æ—§åŽ†å²ï¼ˆä¿ç•™æœ€è¿‘è‹¥å¹²æ¡ï¼‰ã€‚
+        //    æ‘˜è¦å¤±è´¥**ä¸é™é»˜**ï¼šä¿ç•™åŽŸåŽ†å²ç»§ç»­æœ¬è½®ï¼ˆå®å¯é•¿ï¼Œä¸ä¸¢ä¸Šä¸‹æ–‡ï¼‰ã€‚
         if history.len() > COMPACT_HISTORY_THRESHOLD_MESSAGES {
             let cancel_probe: Arc<dyn Fn() -> bool + Send + Sync> = {
                 let session = Arc::clone(session);
                 Arc::new(move || session.cancel.load(std::sync::atomic::Ordering::SeqCst))
             };
-            // 绑定名与外层 `compacted: &mut bool` 刻意区分：`summary` 是新历史，
-            // `compacted` 是「本轮历史被重写过」这个标志。
+            // ç»‘å®šåä¸Žå¤–å±‚ `compacted: &mut bool` åˆ»æ„åŒºåˆ†ï¼š`summary` æ˜¯æ–°åŽ†å²ï¼Œ
+            // `compacted` æ˜¯ã€Œæœ¬è½®åŽ†å²è¢«é‡å†™è¿‡ã€è¿™ä¸ªæ ‡å¿—ã€‚
             if let Ok(summary) =
                 crate::compact::compact_history(config, &deps.context, history, cancel_probe).await
             {
@@ -808,12 +808,14 @@ async fn run_agent_loop(
         }
         if !round.text.is_empty() {
             streamed_text.push_str(&round.text);
-            lines.extend(session.project_assistant_delta(row_id, &round.text));
+            // `run_model_roundtrip` already projects the assistant delta into
+            // `lines` (turn.rs:1512). Projecting `round.text` again duplicated the
+            // answer in headless stdout and in every consumer of the turn lines.
         }
         if round.tool_calls.is_empty() {
-            // Stop hook：TS 在同一 product turn 内跑（`finishModelStepWithoutToolCalls`）。
-            // `continue:true` + 非空 additionalContext + 未超过 3 层 → 把上下文作为
-            // user 消息注入历史并继续下一次模型请求；`stop_hook_active` 标记续跑。
+            // Stop hookï¼šTS åœ¨åŒä¸€ product turn å†…è·‘ï¼ˆ`finishModelStepWithoutToolCalls`ï¼‰ã€‚
+            // `continue:true` + éžç©º additionalContext + æœªè¶…è¿‡ 3 å±‚ â†’ æŠŠä¸Šä¸‹æ–‡ä½œä¸º
+            // user æ¶ˆæ¯æ³¨å…¥åŽ†å²å¹¶ç»§ç»­ä¸‹ä¸€æ¬¡æ¨¡åž‹è¯·æ±‚ï¼›`stop_hook_active` æ ‡è®°ç»­è·‘ã€‚
             if stop_hook_count < MAX_STOP_HOOK_CONTINUATIONS {
                 let hook_input = crate::workspace_hooks::runtime::HookInput {
                     session_id: session.id.clone(),
@@ -847,8 +849,8 @@ async fn run_agent_loop(
                     continue;
                 }
             }
-            // 终态回答也是历史（规则 3）：否则下一轮问「你刚说了什么」只能重读
-            // 工作区。
+            // ç»ˆæ€å›žç­”ä¹Ÿæ˜¯åŽ†å²ï¼ˆè§„åˆ™ 3ï¼‰ï¼šå¦åˆ™ä¸‹ä¸€è½®é—®ã€Œä½ åˆšè¯´äº†ä»€ä¹ˆã€åªèƒ½é‡è¯»
+            // å·¥ä½œåŒºã€‚
             if !streamed_text.is_empty() {
                 push_turn_message(
                     history,
@@ -859,10 +861,10 @@ async fn run_agent_loop(
             return Ok(());
         }
 
-        // assistant 回合带 tool_calls 入史（provider 请求体回灌的必需形状）。
-        // 正文不重复入史：本轮中途的模型文字只是工具回合的前奏，工具回合的
-        // tool_use block 由 tool_calls 承载，额外再塞一条文本会让下一轮请求体
-        // 出现「有文本却无对应 tool_use」的悬空 assistant 回合。
+        // assistant å›žåˆå¸¦ tool_calls å…¥å²ï¼ˆprovider è¯·æ±‚ä½“å›žçŒçš„å¿…éœ€å½¢çŠ¶ï¼‰ã€‚
+        // æ­£æ–‡ä¸é‡å¤å…¥å²ï¼šæœ¬è½®ä¸­é€”çš„æ¨¡åž‹æ–‡å­—åªæ˜¯å·¥å…·å›žåˆçš„å‰å¥ï¼Œå·¥å…·å›žåˆçš„
+        // tool_use block ç”± tool_calls æ‰¿è½½ï¼Œé¢å¤–å†å¡žä¸€æ¡æ–‡æœ¬ä¼šè®©ä¸‹ä¸€è½®è¯·æ±‚ä½“
+        // å‡ºçŽ°ã€Œæœ‰æ–‡æœ¬å´æ— å¯¹åº” tool_useã€çš„æ‚¬ç©º assistant å›žåˆã€‚
         push_turn_message(
             history,
             new_messages,
@@ -905,8 +907,8 @@ async fn run_agent_loop(
                 None,
                 None,
             ));
-            // PreToolUse：deny/block 时工具**不执行**（模型收到的是一条错误结果），
-            // allow 时跳过 permission 询问；updatedInput 覆盖模型给的参数。
+            // PreToolUseï¼šdeny/block æ—¶å·¥å…·**ä¸æ‰§è¡Œ**ï¼ˆæ¨¡åž‹æ”¶åˆ°çš„æ˜¯ä¸€æ¡é”™è¯¯ç»“æžœï¼‰ï¼Œ
+            // allow æ—¶è·³è¿‡ permission è¯¢é—®ï¼›updatedInput è¦†ç›–æ¨¡åž‹ç»™çš„å‚æ•°ã€‚
             let mut hook_input = crate::workspace_hooks::runtime::HookInput {
                 session_id: session.id.clone(),
                 cwd: session.workspace_root.to_string_lossy().to_string(),
@@ -1016,7 +1018,7 @@ async fn run_agent_loop(
                 }
             }
 
-            // PostToolUse / PostToolUseFailure：附加上下文（含阻断理由）随工具结果回灌。
+            // PostToolUse / PostToolUseFailureï¼šé™„åŠ ä¸Šä¸‹æ–‡ï¼ˆå«é˜»æ–­ç†ç”±ï¼‰éšå·¥å…·ç»“æžœå›žçŒã€‚
             hook_input.tool_response = output
                 .as_ref()
                 .ok()
@@ -1118,7 +1120,7 @@ fn to_tool_call_requests(calls: &[ModelToolCall]) -> Vec<ToolCallRequest> {
         .collect()
 }
 
-/// 权限闸门 + 执行。错误以稳定文本回灌模型（模型需要能据此修正，而不是猜）。
+/// æƒé™é—¸é—¨ + æ‰§è¡Œã€‚é”™è¯¯ä»¥ç¨³å®šæ–‡æœ¬å›žçŒæ¨¡åž‹ï¼ˆæ¨¡åž‹éœ€è¦èƒ½æ®æ­¤ä¿®æ­£ï¼Œè€Œä¸æ˜¯çŒœï¼‰ã€‚
 async fn execute_tool(
     call: &ModelToolCall,
     session: &Arc<Session>,
@@ -1137,9 +1139,9 @@ async fn execute_tool(
     let host = deps.host.get().and_then(|weak| weak.upgrade());
     let ctx = ToolContext {
         workspace_root: session.workspace_root.clone(),
-        // 生效授权 = 启动 flag 或用户在 permission 交互里授予的会话级授权。
+        // ç”Ÿæ•ˆæŽˆæƒ = å¯åŠ¨ flag æˆ–ç”¨æˆ·åœ¨ permission äº¤äº’é‡ŒæŽˆäºˆçš„ä¼šè¯çº§æŽˆæƒã€‚
         full_access: deps.full_access || session.full_access_granted(),
-        // 有订阅者才可能有人应答 permission；headless 时工具层 fail-closed。
+        // æœ‰è®¢é˜…è€…æ‰å¯èƒ½æœ‰äººåº”ç­” permissionï¼›headless æ—¶å·¥å…·å±‚ fail-closedã€‚
         interactive: session.has_subscribers(),
         trace_id: session.log_epoch(),
         turn_id: turn_id.to_string(),
@@ -1192,10 +1194,10 @@ async fn execute_tool(
     };
     match authorization {
         crate::tools::Authorization::Allow => {}
-        // PreToolUse hook 明确 allow：跳过询问（hook 就是这次的授权决定）。
+        // PreToolUse hook æ˜Žç¡® allowï¼šè·³è¿‡è¯¢é—®ï¼ˆhook å°±æ˜¯è¿™æ¬¡çš„æŽˆæƒå†³å®šï¼‰ã€‚
         crate::tools::Authorization::Ask if hook_allowed => {}
         crate::tools::Authorization::Ask => {
-            // PermissionRequest hook：allow/deny 是最终决定；未表态才进 broker。
+            // PermissionRequest hookï¼šallow/deny æ˜¯æœ€ç»ˆå†³å®šï¼›æœªè¡¨æ€æ‰è¿› brokerã€‚
             let permission_hook = session
                 .run_hook_event_blocking(
                     crate::workspace_hooks::HookEventName::PermissionRequest,
@@ -1242,7 +1244,7 @@ async fn execute_tool(
             if permission_hook.result.permission_behavior
                 == Some(crate::workspace_hooks::runtime::PermissionBehavior::Allow)
             {
-                // hook 已授权，跳过 broker。
+                // hook å·²æŽˆæƒï¼Œè·³è¿‡ brokerã€‚
             } else {
                 let summary = format!("{} requires your approval", call.name);
                 match session
@@ -1269,8 +1271,8 @@ async fn execute_tool(
             return Err(ToolError::new(ToolErrorCode::PermissionDenied, message));
         }
     }
-    // 文件变更台账：必须在执行**之前**抓"改动前"快照——工具落盘之后就再也拿不到
-    // 旧内容，而没有旧内容就没有安全的回滚（rewind 会把它判成不可回滚）。
+    // æ–‡ä»¶å˜æ›´å°è´¦ï¼šå¿…é¡»åœ¨æ‰§è¡Œ**ä¹‹å‰**æŠ“"æ”¹åŠ¨å‰"å¿«ç…§â€”â€”å·¥å…·è½ç›˜ä¹‹åŽå°±å†ä¹Ÿæ‹¿ä¸åˆ°
+    // æ—§å†…å®¹ï¼Œè€Œæ²¡æœ‰æ—§å†…å®¹å°±æ²¡æœ‰å®‰å…¨çš„å›žæ»šï¼ˆrewind ä¼šæŠŠå®ƒåˆ¤æˆä¸å¯å›žæ»šï¼‰ã€‚
     let contract = sync_tool
         .as_ref()
         .map(|tool| tool.contract())
@@ -1285,8 +1287,8 @@ async fn execute_tool(
     );
     let input = call.input.clone();
     let result = if let Some(tool) = sync_tool {
-        // 阻塞池：同步工具会跑子进程 / nc-tools Kernel / HTTP，不能占住 turn 的
-        // async 运行时线程；串行语义由调用点保证。
+        // é˜»å¡žæ± ï¼šåŒæ­¥å·¥å…·ä¼šè·‘å­è¿›ç¨‹ / nc-tools Kernel / HTTPï¼Œä¸èƒ½å ä½ turn çš„
+        // async è¿è¡Œæ—¶çº¿ç¨‹ï¼›ä¸²è¡Œè¯­ä¹‰ç”±è°ƒç”¨ç‚¹ä¿è¯ã€‚
         let tool = Arc::clone(&tool);
         tokio::task::spawn_blocking(move || tool.execute(&input, &ctx))
             .await
@@ -1297,16 +1299,16 @@ async fn execute_tool(
                 )
             })?
     } else if let Some(tool) = async_tool {
-        // 交互/子代理/工作流工具必须等待运行时事件，不能进阻塞池。
+        // äº¤äº’/å­ä»£ç†/å·¥ä½œæµå·¥å…·å¿…é¡»ç­‰å¾…è¿è¡Œæ—¶äº‹ä»¶ï¼Œä¸èƒ½è¿›é˜»å¡žæ± ã€‚
         tool.execute(&input, &ctx).await
     } else {
         unreachable!("checked above")
     };
-    // 只有工具真的成功才记账：失败的调用没有改变工作区，记进去会让 rewind
-    // 去"恢复"一个从未存在过的版本。
+    // åªæœ‰å·¥å…·çœŸçš„æˆåŠŸæ‰è®°è´¦ï¼šå¤±è´¥çš„è°ƒç”¨æ²¡æœ‰æ”¹å˜å·¥ä½œåŒºï¼Œè®°è¿›åŽ»ä¼šè®© rewind
+    // åŽ»"æ¢å¤"ä¸€ä¸ªä»Žæœªå­˜åœ¨è¿‡çš„ç‰ˆæœ¬ã€‚
     if let (Some(pending), Ok(_)) = (pending_change, &result) {
-        // 记账失败不推翻本轮：文件已经真的改了，工具结果也已经是真的。但台账缺一块
-        // 就意味着这一条永远回滚不了，所以必须出声（typed fault 名进 stderr）。
+        // è®°è´¦å¤±è´¥ä¸æŽ¨ç¿»æœ¬è½®ï¼šæ–‡ä»¶å·²ç»çœŸçš„æ”¹äº†ï¼Œå·¥å…·ç»“æžœä¹Ÿå·²ç»æ˜¯çœŸçš„ã€‚ä½†å°è´¦ç¼ºä¸€å—
+        // å°±æ„å‘³ç€è¿™ä¸€æ¡æ°¸è¿œå›žæ»šä¸äº†ï¼Œæ‰€ä»¥å¿…é¡»å‡ºå£°ï¼ˆtyped fault åè¿› stderrï¼‰ã€‚
         if let Err(error) = crate::file_ledger::record_after(
             session.file_ledger(),
             turn_id,
@@ -1323,7 +1325,7 @@ async fn execute_tool(
     result
 }
 
-/// 单模型回合（含 provider executor 的重试/分类/流式拼装）。
+/// å•æ¨¡åž‹å›žåˆï¼ˆå« provider executor çš„é‡è¯•/åˆ†ç±»/æµå¼æ‹¼è£…ï¼‰ã€‚
 #[allow(clippy::too_many_arguments)]
 async fn run_model_roundtrip(
     session: &Arc<Session>,
@@ -1356,8 +1358,8 @@ async fn run_model_roundtrip(
     })?;
 
     let mut headers = auth_headers(&config.api_key, resolved_auth_style(config, provider_kind));
-    // 自定义头（TS `api.headers` → `ProviderConfig.headers`）在鉴权头之后追加；
-    // 同名头后者胜出（大小写不敏感），对齐 `mergeModelRequestHeaders`。
+    // è‡ªå®šä¹‰å¤´ï¼ˆTS `api.headers` â†’ `ProviderConfig.headers`ï¼‰åœ¨é‰´æƒå¤´ä¹‹åŽè¿½åŠ ï¼›
+    // åŒåå¤´åŽè€…èƒœå‡ºï¼ˆå¤§å°å†™ä¸æ•æ„Ÿï¼‰ï¼Œå¯¹é½ `mergeModelRequestHeaders`ã€‚
     for (name, value) in &config.headers {
         let name = name.trim().to_string();
         let value = value.trim().to_string();
@@ -1370,8 +1372,8 @@ async fn run_model_roundtrip(
     }
     let transport_request = TransportRequest {
         url: config.endpoint_url(),
-        // 鉴权头按 config 的 authStyle 选择（缺省 kind 原生：anthropic → x-api-key +
-        // anthropic-version，openai-compatible → Authorization: Bearer）。
+        // é‰´æƒå¤´æŒ‰ config çš„ authStyle é€‰æ‹©ï¼ˆç¼ºçœ kind åŽŸç”Ÿï¼šanthropic â†’ x-api-key +
+        // anthropic-versionï¼Œopenai-compatible â†’ Authorization: Bearerï¼‰ã€‚
         headers,
         body: body_json,
     };
@@ -1415,7 +1417,7 @@ async fn run_model_roundtrip(
     let mut tool_calls = Vec::new();
     let mut usage: Option<ModelUsage> = None;
     let mut first_output_marked = false;
-    // 当前打开的 reasoning 行：(rowId, 累计正文, 开启时刻 ms)。
+    // å½“å‰æ‰“å¼€çš„ reasoning è¡Œï¼š(rowId, ç´¯è®¡æ­£æ–‡, å¼€å¯æ—¶åˆ» ms)ã€‚
     let mut reasoning: Option<(u64, String, i64)> = None;
     for event in &execution.events {
         match event {
@@ -1474,7 +1476,7 @@ async fn run_model_roundtrip(
                 usage: finish_usage,
                 ..
             } => {
-                // 累加而非覆盖：多轮 tool loop 每轮都有 Finish，覆盖会丢前几轮用量。
+                // ç´¯åŠ è€Œéžè¦†ç›–ï¼šå¤šè½® tool loop æ¯è½®éƒ½æœ‰ Finishï¼Œè¦†ç›–ä¼šä¸¢å‰å‡ è½®ç”¨é‡ã€‚
                 session.accumulate_usage(&cumulative_usage(finish_usage));
                 usage = Some(finish_usage.clone());
             }
@@ -1497,7 +1499,7 @@ async fn run_model_roundtrip(
             _ => {}
         }
     }
-    // 流结束时仍打开的 reasoning 收口为 complete（正常路径）。
+    // æµç»“æŸæ—¶ä»æ‰“å¼€çš„ reasoning æ”¶å£ä¸º completeï¼ˆæ­£å¸¸è·¯å¾„ï¼‰ã€‚
     if let Some((row_id, acc, started)) = reasoning.take() {
         lines.extend(session.project_reasoning_final(
             row_id,
@@ -1558,8 +1560,8 @@ async fn run_model_roundtrip(
     })
 }
 
-/// `specs/model-catalog-and-tps.md` §3: the host measures tok/s from the real
-/// streaming window (first→last chunk) and the provider's own completion-token
+/// `specs/model-catalog-and-tps.md` Â§3: the host measures tok/s from the real
+/// streaming window (firstâ†’last chunk) and the provider's own completion-token
 /// usage; nothing is fabricated when the window is absent.
 fn measured_throughput(
     timing: &nc_code_provider::timing::StreamTiming,
@@ -1592,9 +1594,9 @@ pub fn cumulative_usage(usage: &ModelUsage) -> Value {
     })
 }
 
-/// 出站鉴权头：由 `authStyle` 决定（`bearer` → Authorization；否则 x-api-key +
-/// anthropic-version）。kind 原生缺省在 `ProviderConfig::auth_style` 里解析，
-/// 这里只认最终样式——live endpoint 实测抓出的形状错误，回归锁在此。
+/// å‡ºç«™é‰´æƒå¤´ï¼šç”± `authStyle` å†³å®šï¼ˆ`bearer` â†’ Authorizationï¼›å¦åˆ™ x-api-key +
+/// anthropic-versionï¼‰ã€‚kind åŽŸç”Ÿç¼ºçœåœ¨ `ProviderConfig::auth_style` é‡Œè§£æžï¼Œ
+/// è¿™é‡Œåªè®¤æœ€ç»ˆæ ·å¼â€”â€”live endpoint å®žæµ‹æŠ“å‡ºçš„å½¢çŠ¶é”™è¯¯ï¼Œå›žå½’é”åœ¨æ­¤ã€‚
 pub fn auth_headers(api_key: &str, auth_style: &str) -> Vec<(String, String)> {
     match auth_style {
         crate::provider_config::AUTH_STYLE_BEARER => vec![
@@ -1609,12 +1611,12 @@ pub fn auth_headers(api_key: &str, auth_style: &str) -> Vec<(String, String)> {
     }
 }
 
-/// 落盘本轮用量事实（`v4/usage/stats` 的唯一 durable 写路径）。
+/// è½ç›˜æœ¬è½®ç”¨é‡äº‹å®žï¼ˆ`v4/usage/stats` çš„å”¯ä¸€ durable å†™è·¯å¾„ï¼‰ã€‚
 ///
-/// 事实来源是会话自身的累计器与投影行：token 累计来自每一轮 `Finish`（多轮 tool
-/// loop 相加），工具调用/错误数来自本轮 toolCall 行的稳定状态，模型来自会话配置，
-/// 起止时间来自 turnHeader。**只写已有事实**：没有 usage 的轮次（例如被 hook 拒绝
-/// 后立即失败的轮）照样落一条，token 记 0——读面因此能区分"没有用量"与"缺事实"。
+/// äº‹å®žæ¥æºæ˜¯ä¼šè¯è‡ªèº«çš„ç´¯è®¡å™¨ä¸ŽæŠ•å½±è¡Œï¼štoken ç´¯è®¡æ¥è‡ªæ¯ä¸€è½® `Finish`ï¼ˆå¤šè½® tool
+/// loop ç›¸åŠ ï¼‰ï¼Œå·¥å…·è°ƒç”¨/é”™è¯¯æ•°æ¥è‡ªæœ¬è½® toolCall è¡Œçš„ç¨³å®šçŠ¶æ€ï¼Œæ¨¡åž‹æ¥è‡ªä¼šè¯é…ç½®ï¼Œ
+/// èµ·æ­¢æ—¶é—´æ¥è‡ª turnHeaderã€‚**åªå†™å·²æœ‰äº‹å®ž**ï¼šæ²¡æœ‰ usage çš„è½®æ¬¡ï¼ˆä¾‹å¦‚è¢« hook æ‹’ç»
+/// åŽç«‹å³å¤±è´¥çš„è½®ï¼‰ç…§æ ·è½ä¸€æ¡ï¼Œtoken è®° 0â€”â€”è¯»é¢å› æ­¤èƒ½åŒºåˆ†"æ²¡æœ‰ç”¨é‡"ä¸Ž"ç¼ºäº‹å®ž"ã€‚
 fn persist_usage_fact(
     session: &Arc<Session>,
     turn_id: &str,
@@ -1656,7 +1658,7 @@ fn persist_usage_fact(
                 .is_some_and(|status| status == "error" || status == "cancelled")
         })
         .count() as u64;
-    // 工具总耗时：只有终态行带 startedAt/endedAt，缺失的按 0 计（不猜）。
+    // å·¥å…·æ€»è€—æ—¶ï¼šåªæœ‰ç»ˆæ€è¡Œå¸¦ startedAt/endedAtï¼Œç¼ºå¤±çš„æŒ‰ 0 è®¡ï¼ˆä¸çŒœï¼‰ã€‚
     let tool_total_ms: i64 = tool_rows
         .iter()
         .map(|row| {
@@ -1714,7 +1716,7 @@ fn persist_usage_fact(
         "tools": tool_facts,
     });
     if let Err(error) = session.append_usage_fact(&fact) {
-        // durable 写失败不能让本轮失败，但必须出声：静默丢事实会让聚合读面少一段。
+        // durable å†™å¤±è´¥ä¸èƒ½è®©æœ¬è½®å¤±è´¥ï¼Œä½†å¿…é¡»å‡ºå£°ï¼šé™é»˜ä¸¢äº‹å®žä¼šè®©èšåˆè¯»é¢å°‘ä¸€æ®µã€‚
         eprintln!("[zcode-host] usage fact persistence failed ({turn_id}): {error}");
     }
 }
@@ -1737,8 +1739,8 @@ fn finish_turn(
     );
     lines.extend(session.project_turn_finished(turn_id, source_command_id, header_state));
     session.set_phase(turn_phase);
-    // 队列暂停语义（TS queueState.pauseReason）：stop → stopped 且暂停队列；
-    // turn 错误 → error；成功 → 清除暂停原因。
+    // é˜Ÿåˆ—æš‚åœè¯­ä¹‰ï¼ˆTS queueState.pauseReasonï¼‰ï¼šstop â†’ stopped ä¸”æš‚åœé˜Ÿåˆ—ï¼›
+    // turn é”™è¯¯ â†’ errorï¼›æˆåŠŸ â†’ æ¸…é™¤æš‚åœåŽŸå› ã€‚
     match header_state {
         "completedInterrupted" => {
             session.set_queue_auto_drain(false);
@@ -1747,17 +1749,17 @@ fn finish_turn(
         "failed" => session.set_queue_pause_reason(Some("error")),
         _ => session.set_queue_pause_reason(None),
     }
-    // WHY bump 在投影**之前**：revision 必须与客户端收到的权威投影同步前移。
-    // 原来由 `settle` 在收帧之后静默 +1，客户端水位永远落后一格，紧接着的
-    // CAS 命令（editQueueItem / retryTurn / setAssistantFeedback）会被全部判成
-    // `proto.staleRevision` —— e2e `branch_rerun_e2e` 直接复现了这个失败。
+    // WHY bump åœ¨æŠ•å½±**ä¹‹å‰**ï¼šrevision å¿…é¡»ä¸Žå®¢æˆ·ç«¯æ”¶åˆ°çš„æƒå¨æŠ•å½±åŒæ­¥å‰ç§»ã€‚
+    // åŽŸæ¥ç”± `settle` åœ¨æ”¶å¸§ä¹‹åŽé™é»˜ +1ï¼Œå®¢æˆ·ç«¯æ°´ä½æ°¸è¿œè½åŽä¸€æ ¼ï¼Œç´§æŽ¥ç€çš„
+    // CAS å‘½ä»¤ï¼ˆeditQueueItem / retryTurn / setAssistantFeedbackï¼‰ä¼šè¢«å…¨éƒ¨åˆ¤æˆ
+    // `proto.staleRevision` â€”â€” e2e `branch_rerun_e2e` ç›´æŽ¥å¤çŽ°äº†è¿™ä¸ªå¤±è´¥ã€‚
     session.bump_revision();
     lines.extend(emit_state_update(Arc::clone(session)));
-    // 终态强制 flush：turn 的最后一帧不依赖 ticker 时序，协议上确定性收口。
+    // ç»ˆæ€å¼ºåˆ¶ flushï¼šturn çš„æœ€åŽä¸€å¸§ä¸ä¾èµ– ticker æ—¶åºï¼Œåè®®ä¸Šç¡®å®šæ€§æ”¶å£ã€‚
     lines.extend(session.project_deltas(Vec::new(), true));
 }
 
-/// control + revision + usage 的 state.updated 投影（字段级整体替换）。
+/// control + revision + usage çš„ state.updated æŠ•å½±ï¼ˆå­—æ®µçº§æ•´ä½“æ›¿æ¢ï¼‰ã€‚
 fn emit_state_update(session: Arc<Session>) -> Vec<String> {
     let phase = session.phase();
     let works = session.active_works();
@@ -1780,9 +1782,9 @@ fn emit_state_update(session: Arc<Session>) -> Vec<String> {
     session.project_deltas(vec![rows::state_updated(patch)], false)
 }
 
-/// 手动压缩命令（`compact`）：对会话历史做 microcompact + LLM 摘要压缩，
-/// 并以 `replace_history` 持久化。Rust 侧没有 TS 的事件/投影基础设施，因此
-/// 只做压缩 + settle，不投影 turn 行（与 Rust host 的简化模型一致）。
+/// æ‰‹åŠ¨åŽ‹ç¼©å‘½ä»¤ï¼ˆ`compact`ï¼‰ï¼šå¯¹ä¼šè¯åŽ†å²åš microcompact + LLM æ‘˜è¦åŽ‹ç¼©ï¼Œ
+/// å¹¶ä»¥ `replace_history` æŒä¹…åŒ–ã€‚Rust ä¾§æ²¡æœ‰ TS çš„äº‹ä»¶/æŠ•å½±åŸºç¡€è®¾æ–½ï¼Œå› æ­¤
+/// åªåšåŽ‹ç¼© + settleï¼Œä¸æŠ•å½± turn è¡Œï¼ˆä¸Ž Rust host çš„ç®€åŒ–æ¨¡åž‹ä¸€è‡´ï¼‰ã€‚
 pub async fn run_compact(
     session: Arc<Session>,
     provider: Option<&ProviderConfig>,
@@ -1790,8 +1792,8 @@ pub async fn run_compact(
     admitted: Admitted,
 ) -> Vec<String> {
     let source_command_id = admitted.envelope.command_id.clone();
-    // compact 是维护命令，不改会话生命周期相位；结束后恢复进入前的合法 phase
-    // （sessionPhaseSchema 没有 "idle"，旧实现留下的 "idle" 会让客户端校验失败）。
+    // compact æ˜¯ç»´æŠ¤å‘½ä»¤ï¼Œä¸æ”¹ä¼šè¯ç”Ÿå‘½å‘¨æœŸç›¸ä½ï¼›ç»“æŸåŽæ¢å¤è¿›å…¥å‰çš„åˆæ³• phase
+    // ï¼ˆsessionPhaseSchema æ²¡æœ‰ "idle"ï¼Œæ—§å®žçŽ°ç•™ä¸‹çš„ "idle" ä¼šè®©å®¢æˆ·ç«¯æ ¡éªŒå¤±è´¥ï¼‰ã€‚
     let previous_phase = session.phase();
     let mut lines: Vec<String> = Vec::new();
     session.set_phase("running");
@@ -1875,14 +1877,14 @@ pub async fn run_compact(
     }
 
     session.set_phase(&previous_phase);
-    // compact 改的是模型历史（客户端不渲染，但确实是权威投影）：与 turn 同规则，
-    // revision 必须随一条 `state.updated` 一起前移，不能静默 +1。
+    // compact æ”¹çš„æ˜¯æ¨¡åž‹åŽ†å²ï¼ˆå®¢æˆ·ç«¯ä¸æ¸²æŸ“ï¼Œä½†ç¡®å®žæ˜¯æƒå¨æŠ•å½±ï¼‰ï¼šä¸Ž turn åŒè§„åˆ™ï¼Œ
+    // revision å¿…é¡»éšä¸€æ¡ `state.updated` ä¸€èµ·å‰ç§»ï¼Œä¸èƒ½é™é»˜ +1ã€‚
     session.bump_revision();
     lines.extend(emit_state_update(Arc::clone(&session)));
     lines
 }
 
-/// settle：把终态写回 inbox 并持久化（幂等重提的权威事实）。
+/// settleï¼šæŠŠç»ˆæ€å†™å›ž inbox å¹¶æŒä¹…åŒ–ï¼ˆå¹‚ç­‰é‡æçš„æƒå¨äº‹å®žï¼‰ã€‚
 fn settle(
     session: &Arc<Session>,
     admitted: Admitted,
@@ -1905,12 +1907,12 @@ fn settle(
         );
     }
     let _ = session.inbox.settle(admitted.ticket, final_);
-    // 前台执行结束：清除 stop 护栏的目标，避免迟到的 stop 误杀下一轮；
-    // 同时关闭 eager 帧投递（终态帧已在 finish_turn 的 forced flush 中投递）。
+    // å‰å°æ‰§è¡Œç»“æŸï¼šæ¸…é™¤ stop æŠ¤æ çš„ç›®æ ‡ï¼Œé¿å…è¿Ÿåˆ°çš„ stop è¯¯æ€ä¸‹ä¸€è½®ï¼›
+    // åŒæ—¶å…³é—­ eager å¸§æŠ•é€’ï¼ˆç»ˆæ€å¸§å·²åœ¨ finish_turn çš„ forced flush ä¸­æŠ•é€’ï¼‰ã€‚
     session.set_active_command(None);
     session.set_eager_frames(false);
-    // 注意：这里**不**推进 revision。revision 与"客户端已收到的权威投影"必须一一对应，
-    // 静默 +1 会让所有后续 CAS 命令 stale-by-one（见 finish_turn 的注释）。
+    // æ³¨æ„ï¼šè¿™é‡Œ**ä¸**æŽ¨è¿› revisionã€‚revision ä¸Ž"å®¢æˆ·ç«¯å·²æ”¶åˆ°çš„æƒå¨æŠ•å½±"å¿…é¡»ä¸€ä¸€å¯¹åº”ï¼Œ
+    // é™é»˜ +1 ä¼šè®©æ‰€æœ‰åŽç»­ CAS å‘½ä»¤ stale-by-oneï¼ˆè§ finish_turn çš„æ³¨é‡Šï¼‰ã€‚
 }
 
 #[cfg(test)]
@@ -1953,7 +1955,7 @@ mod tests {
         assert_eq!(config.auth_style().expect("style"), "bearer");
         let headers = auth_headers(&config.api_key, config.auth_style().expect("style"));
         assert!(headers.iter().any(|(name, _)| name == "authorization"));
-        // 缺省时 anthropic 用原生 x-api-key。
+        // ç¼ºçœæ—¶ anthropic ç”¨åŽŸç”Ÿ x-api-keyã€‚
         let mut native = config.clone();
         native.auth_style = None;
         assert_eq!(native.auth_style().expect("style"), "x-api-key");

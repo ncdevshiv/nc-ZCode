@@ -126,6 +126,44 @@ pub async fn load_installed_plugins(
         .collect())
 }
 
+/// `ensureDefaultPluginMarketplaces` (`adapters/src/plugins/marketplace.ts:280`):
+/// the official marketplace is a built-in default, so a fresh data root must still
+/// see it in the plugin store and its auto-refresh/suggested-reference paths must
+/// resolve. Without this seed the Rust-only first run has an empty
+/// `known_marketplaces.json` and every official-marketplace path fails with
+/// "Marketplace not found". Idempotent: existing ids are never rewritten.
+pub async fn ensure_default_plugin_marketplaces(
+    storage_root: &Path,
+) -> Result<Vec<KnownMarketplace>, ServiceError> {
+    let known = load_known_marketplaces(storage_root).await?;
+    let existing_ids: std::collections::HashSet<&str> =
+        known.iter().map(|record| record.id.as_str()).collect();
+    let now = crate::fsutil::now_iso();
+    let missing: Vec<KnownMarketplace> = crate::types::default_plugin_marketplaces()
+        .into_iter()
+        .filter(|marketplace| !existing_ids.contains(marketplace.id.as_str()))
+        .map(|marketplace| KnownMarketplace {
+            id: marketplace.id,
+            // `defaultMarketplaceSourceFromString`: an https URL becomes a url source.
+            source: serde_json::json!({ "source": "url", "url": marketplace.source }),
+            name: marketplace.name,
+            description: Some(marketplace.description),
+            added_at: now.clone(),
+            last_updated: None,
+            plugin_count: marketplace.plugin_count,
+            cache_transaction_id: None,
+            last_refresh_failure: None,
+        })
+        .collect();
+    if missing.is_empty() {
+        return Ok(known);
+    }
+    let mut next = known;
+    next.extend(missing);
+    write_known_marketplaces(storage_root, &next).await?;
+    Ok(next)
+}
+
 /// `saveInstalledPlugins` (`{version:1, plugins:[...]}`).
 pub async fn write_installed_plugins(
     storage_root: &Path,
@@ -192,4 +230,88 @@ pub async fn remove_known_marketplace(
     let removed = kept.len() != total;
     write_known_marketplaces(storage_root, &kept).await?;
     Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn temp_root(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "plugin-marketplace-store-{name}-{}-{}",
+            std::process::id(),
+            uuid_fallback()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp root");
+        dir
+    }
+
+    fn uuid_fallback() -> u128 {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0)
+    }
+
+    #[tokio::test]
+    async fn ensure_seeds_official_marketplace_on_a_fresh_root() {
+        let root = temp_root("fresh");
+        let known = ensure_default_plugin_marketplaces(&root)
+            .await
+            .expect("ensure defaults");
+        assert_eq!(known.len(), 1);
+        assert_eq!(known[0].id, crate::types::OFFICIAL_MARKETPLACE_ID);
+        assert_eq!(
+            known[0].source,
+            json!({
+                "source": "url",
+                "url": "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
+            })
+        );
+        // The record is persisted, not just returned.
+        let reloaded = load_known_marketplaces(&root).await.expect("reload");
+        assert_eq!(reloaded.len(), 1);
+        assert_eq!(reloaded[0].id, crate::types::OFFICIAL_MARKETPLACE_ID);
+    }
+
+    #[tokio::test]
+    async fn ensure_is_idempotent_and_never_rewrites_existing_records() {
+        let root = temp_root("idempotent");
+        let first = ensure_default_plugin_marketplaces(&root)
+            .await
+            .expect("first ensure");
+        let second = ensure_default_plugin_marketplaces(&root)
+            .await
+            .expect("second ensure");
+        assert_eq!(first.len(), second.len());
+        assert_eq!(first[0].added_at, second[0].added_at);
+    }
+
+    #[tokio::test]
+    async fn ensure_keeps_user_added_marketplaces_and_their_order() {
+        let root = temp_root("keep-user");
+        let user_record = KnownMarketplace {
+            id: "custom".into(),
+            source: json!({ "source": "url", "url": "https://example.com/marketplace.json" }),
+            name: "custom".into(),
+            description: None,
+            added_at: "2026-01-01T00:00:00.000Z".into(),
+            last_updated: None,
+            plugin_count: 2,
+            cache_transaction_id: None,
+            last_refresh_failure: None,
+        };
+        write_known_marketplaces(&root, &[user_record.clone()])
+            .await
+            .expect("seed user record");
+        let known = ensure_default_plugin_marketplaces(&root)
+            .await
+            .expect("ensure with existing");
+        assert_eq!(known.len(), 2);
+        assert_eq!(known[0].id, "custom");
+        assert_eq!(known[1].id, crate::types::OFFICIAL_MARKETPLACE_ID);
+    }
 }

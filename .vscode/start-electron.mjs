@@ -31,8 +31,8 @@ const child = spawn(electronExecutable, ["--inspect-brk=9231", "."], {
   stdio: "inherit",
   env: {
     ...process.env,
-// When debugging is started, the renderer must also go to localhost.
-// Otherwise, even if Vite is ready, Electron will still open a blank page because access to 127.0.0.1 is denied.
+    // When debugging is started, the renderer must also go to localhost.
+    // Otherwise, even if Vite is ready, Electron will still open a blank page because access to 127.0.0.1 is denied.
     ELECTRON_RENDERER_URL: "http://localhost:5174",
     ...(enableHostInspect ? { ZCODE_DEBUG: "9230" } : {}),
   },

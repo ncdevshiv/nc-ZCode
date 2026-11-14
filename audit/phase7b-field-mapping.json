@@ -12,10 +12,7 @@
     "sessions",
     "workflow"
   ],
-  "toolContractMissing": [
-    "max_model_bytes",
-    "preview_direction"
-  ],
+  "toolContractMissing": ["max_model_bytes", "preview_direction"],
   "constructionSites": 28,
   "richConsumers": [
     "node_repl",

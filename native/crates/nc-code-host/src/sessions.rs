@@ -184,6 +184,15 @@ impl HostServer {
         });
         session.ensure_hook_review(now_ms());
         session.run_session_start_hooks("startup");
+        // The first ledger fact: the session exists with this collaboration mode.
+        session.append_session_event(
+            "session.created",
+            None,
+            json!({
+                "mode": session.collaboration_mode(),
+                "contextWindow": 0,
+            }),
+        );
         // Background completions must reach the model as a `backgroundResult` turn;
         // the registry holds the delivery point, the host owns the turn scheduler.
         if let Some(host) = self.self_weak.get().and_then(|weak| weak.upgrade()) {

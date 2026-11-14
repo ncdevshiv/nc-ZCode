@@ -150,7 +150,7 @@ hidden.
 
 - **Items:**
   - `nc-code-workflow/src/compile/parser.rs:5` — `parse_workflow_script` never
-    used in non-test builds (it *is* used by the `mod tests` directly below it)
+    used in non-test builds (it _is_ used by the `mod tests` directly below it)
   - `nc-code-workflow/src/compile/ts_workflow.rs:48` — field `kind` never read
   - `nc-code-workflow/src/compile/ts_workflow.rs:68` — field `name` never read
   - `nc-code-workflow/src/compile/ts_workflow.rs:81` — field `artifact_id` never read
@@ -168,7 +168,7 @@ hidden.
   `#[cfg(test)]`, not deletion). The `SiteExtra` fields/variants and the kernel
   helpers are port-in-progress scaffolding whose intended use is not recorded.
 - **Proposed reason:** dead code hides real regressions and blocks the `-D
-  warnings` gate
+warnings` gate
 - **Condition:** [ ] Condition 2 — but the correct action differs per item:
   `#[cfg(test)]` for the parser helper, deletion for the two test helpers, and a
   product decision for the `SiteExtra` model fields
@@ -193,7 +193,7 @@ hidden.
   `native/crates/nc-code-services-workspace/src/lib.rs` during the port
   (`commands`, `hooks`, `memory`, `subagents`, `system`, `conversation-share`,
   `media-preview`). Example: `add_more.py:12-14` inserts
-  ``registry.register("commands", CommandsService::new())``.
+  `registry.register("commands", CommandsService::new())`.
 - **Reference/dependency trace:** no build, CI, package.json script, or Rust
   crate references them (`grep` over `package.json`, `scripts/`, `native/tools/`
   returns nothing). They are not imported by any module.
@@ -222,13 +222,12 @@ hidden.
 - **Reference/dependency trace:** not a workspace member â€” `native/Cargo.toml:7`
   globs `crates/nc-code-*`, so Cargo never sees it. No source file references
   the path. Docs (`specs/disabled-features.md`, `RUST-PORT-MATRIX.md`) mention the
-  *crate* name `zcode-host`, which is now the retained **binary** name
+  _crate_ name `zcode-host`, which is now the retained **binary** name
   (`nc-code-host/Cargo.toml:15`), not this directory.
 - **Condition:** [x] Condition 1 â€” an empty directory that looks like a crate is a
   false signal for audits (two independent audits flagged it).
 - **Potential consequences:** none; the binary `zcode-host` keeps working.
 - **Verification:** `cargo test -p nc-code-host --lib` â†’ 612 tests pass, 0 fail.
-
 
 ## R-2026-11-09-03 â€” `apps/zcode-cli/packages/swift-bridge` (placeholder package)
 
@@ -260,4 +259,3 @@ hidden.
 - **Verification:** `bun run architecture:ts-baseline:update` â†’ debt 510,956 â†’ 509,090 lines
   (Î”âˆ’1,866); `bun scripts/architecture/architecture-check.mjs check` â†’ `architecture: OK`,
   `violations: 0`, `ts-boundary OK (2293 files / 509,090 lines)`.
-

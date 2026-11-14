@@ -50,11 +50,7 @@ export interface BrowserUseRecordingPort {
     onError: (error: string) => void;
   }): void;
   cancel(jobId: string): void;
-  write(input: {
-    jobId: string;
-    relativePath: string;
-    data: Uint8Array;
-  }): Promise<string>;
+  write(input: { jobId: string; relativePath: string; data: Uint8Array }): Promise<string>;
 }
 
 interface ActiveCapture {
@@ -75,22 +71,12 @@ function decodeBase64(value: string): Uint8Array {
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(
-    bytes.byteOffset,
-    bytes.byteOffset + bytes.byteLength,
-  ) as ArrayBuffer;
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
 function pickMimeType(): string {
-  const candidates = [
-    "video/webm;codecs=vp9",
-    "video/webm;codecs=vp8",
-    "video/webm",
-  ];
-  return (
-    candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) ??
-    "video/webm"
-  );
+  const candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  return candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) ?? "video/webm";
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -122,10 +108,7 @@ export function createBrowserUseRecordingPort(input: {
   return {
     start({ jobId, tabId, options, onPhase, onComplete, onError }) {
       const fps = Math.min(60, Math.max(1, options.fps ?? 25));
-      const maxDurationMs = Math.min(
-        90_000,
-        Math.max(1_000, options.maxDurationMs ?? 60_000),
-      );
+      const maxDurationMs = Math.min(90_000, Math.max(1_000, options.maxDurationMs ?? 60_000));
       const settleMs = Math.max(0, options.settleMs ?? 300);
       const jpegQuality = Math.min(100, Math.max(1, options.jpegQuality ?? 80));
       const requestedViewport = options.viewport;
@@ -323,10 +306,7 @@ export function createBrowserUseRecordingPort(input: {
               captureInFlight = false;
             }
           };
-          interval = setInterval(
-            () => void captureFrame(),
-            Math.max(20, Math.floor(1000 / fps)),
-          );
+          interval = setInterval(() => void captureFrame(), Math.max(20, Math.floor(1000 / fps)));
           if (actions.length > 0) {
             void executeRecordingActions(actions, {
               cdp,
@@ -365,10 +345,7 @@ export function createBrowserUseRecordingPort(input: {
       return saveBrowserRecording({
         workspacePath,
         relativePath,
-        data: data.buffer.slice(
-          data.byteOffset,
-          data.byteOffset + data.byteLength,
-        ) as ArrayBuffer,
+        data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
       });
     },
   };

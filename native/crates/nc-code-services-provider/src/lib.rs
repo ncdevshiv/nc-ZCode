@@ -4,6 +4,7 @@
 /// Handoff skeleton (pure data/types): serde persistence structs, port trait, Send/Sync markers.
 pub mod handoff;
 
+pub mod personal_config;
 pub mod provisioning;
 // Completion record (ENTRY 084) for provisioning.rs (provider-provisioning-target channel, 1 member apply):
 // There is a complete `impl Channel … "apply"`, but the reference does not exist/unavailable API, complete the list (ENTRY 081):
@@ -25,6 +26,10 @@ use std::sync::Arc;
 use nc_code_channels::{ChannelRegistry, DuplicateChannel, EventBus};
 use nc_code_service_core::AppPaths;
 
+pub use personal_config::{
+    canonicalize, decode, encode, revision, PersonalConfig, PersonalConfigError,
+    PersonalConfigFile, PersonalConfigRepository, PersonalConfigSnapshot,
+};
 pub use runtime_config::RuntimeConfigService;
 pub use selection::ModelSelectionService;
 pub use settings::ProviderSettingsService;

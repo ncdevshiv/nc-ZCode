@@ -1,8 +1,8 @@
 # Spec: ZCode services boundary (removed)
 
 > **WARNING**: Never trust docs/logs without fully auditing code. Always verify against actual implementation.
-Status: updated 2026-11-05 (user directive). All ZCode services have been removed.
-Related: `specs/rust-backend-replacement.md`, `specs/typescript-frontend-only.md`.
+> Status: updated 2026-11-05 (user directive). All ZCode services have been removed.
+> Related: `specs/rust-backend-replacement.md`, `specs/typescript-frontend-only.md`.
 
 ## 1. Product rule
 
@@ -25,6 +25,7 @@ ZCode infrastructure. All traffic is solely between the user and the provider en
 ## 3. Removed surfaces
 
 All of the following are removed/not ported:
+
 - Z.ai OAuth and authentication flows
 - Z.ai Start Plan claim and billing/balance
 - `coding-plan-subscription` purchase, team and enterprise flows

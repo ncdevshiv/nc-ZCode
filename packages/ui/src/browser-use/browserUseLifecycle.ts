@@ -21,10 +21,7 @@ import {
   type BrowserRecordingOptions,
   type BrowserViewportSize,
 } from "@zcode/shared";
-import type {
-  BrowserUseSidePaneTab,
-  WorkspaceSidePaneState,
-} from "@/lib/workspaceSidePane.js";
+import type { BrowserUseSidePaneTab, WorkspaceSidePaneState } from "@/lib/workspaceSidePane.js";
 import {
   closeSidePaneTab,
   openBrowserUseSidePane,
@@ -176,21 +173,14 @@ const sessionNameByScope = new Map<string, string>();
 
 /** Stable key for the exact workspace/remote/session scope. */
 export function browserUseScopeKey(scope: BrowserUseTabScope): string {
-  return [
-    scope.workspaceKey,
-    scope.remoteSessionId ?? "",
-    scope.sessionId ?? "",
-  ].join("\u0000");
+  return [scope.workspaceKey, scope.remoteSessionId ?? "", scope.sessionId ?? ""].join("\u0000");
 }
 
 export function getBrowserUseSessionName(scope: BrowserUseTabScope): string | undefined {
   return sessionNameByScope.get(browserUseScopeKey(scope));
 }
 
-export function setBrowserUseSessionName(
-  scope: BrowserUseTabScope,
-  name: string | null,
-): void {
+export function setBrowserUseSessionName(scope: BrowserUseTabScope, name: string | null): void {
   if (name) sessionNameByScope.set(browserUseScopeKey(scope), name);
   else sessionNameByScope.delete(browserUseScopeKey(scope));
 }
@@ -291,9 +281,7 @@ export function findBrowserUseTab(
   return (
     state.tabs.find(
       (tab): tab is BrowserUseSidePaneTab =>
-        tab.type === "browser-use" &&
-        tab.tabId === tabId &&
-        browserUseTabMatchesScope(tab, scope),
+        tab.type === "browser-use" && tab.tabId === tabId && browserUseTabMatchesScope(tab, scope),
     ) ?? null
   );
 }
@@ -323,9 +311,7 @@ export function listBrowserUseTabs(
       (tab): tab is BrowserUseSidePaneTab =>
         tab.type === "browser-use" && browserUseTabMatchesScope(tab, scope),
     )
-    .map((tab) =>
-      browserUseTabSummary(state, tab, getUrl, getViewport),
-    );
+    .map((tab) => browserUseTabSummary(state, tab, getUrl, getViewport));
 }
 
 function browserUseTabSummary(
@@ -441,10 +427,7 @@ export interface BrowserUseLifecycleController {
     options?: { outputPath?: string; tabId?: string },
   ): BrowserUseLifecycleOutcome;
   /** Cancels a running recording and returns its cancelled snapshot. */
-  recordingCancel(
-    recordingId: string,
-    options?: { tabId?: string },
-  ): BrowserUseLifecycleOutcome;
+  recordingCancel(recordingId: string, options?: { tabId?: string }): BrowserUseLifecycleOutcome;
   snapshot(): BrowserUseTabStateSnapshot;
 }
 
@@ -563,9 +546,7 @@ export function createBrowserUseLifecycleController(
       await host.closeShellTab?.({
         tabId: result.tab.tabId,
         workspaceKey: result.tab.workspaceKey ?? scope.workspaceKey,
-        ...(result.tab.remoteSessionId
-          ? { remoteSessionId: result.tab.remoteSessionId }
-          : {}),
+        ...(result.tab.remoteSessionId ? { remoteSessionId: result.tab.remoteSessionId } : {}),
         sessionId: result.tab.sessionId,
       });
       publish(snapshot());
@@ -613,9 +594,7 @@ export function createBrowserUseLifecycleController(
       host.reveal?.();
       publish(snapshot());
       const tab = findBrowserUseTab(next, tabId, scope);
-      const summary = tab
-        ? browserUseTabSummary(next, tab, host.getUrl, getViewport)
-        : undefined;
+      const summary = tab ? browserUseTabSummary(next, tab, host.getUrl, getViewport) : undefined;
       return { ok: true, ...(summary ? { tab: summary } : {}) };
     },
     finalize(options = {}) {
@@ -651,12 +630,7 @@ export function createBrowserUseLifecycleController(
         entry.port.cancel(entry.job.id);
         updateRecordingJob(entry, { status: "cancelled", phase: "cancelled" });
       }
-      for (const tab of listBrowserUseTabs(
-        host.getState(),
-        scope,
-        host.getUrl,
-        getViewport,
-      )) {
+      for (const tab of listBrowserUseTabs(host.getState(), scope, host.getUrl, getViewport)) {
         forgetBrowserUseTab(tab.tabId);
       }
       setBrowserUseSessionName(scope, null);
@@ -666,9 +640,7 @@ export function createBrowserUseLifecycleController(
     finalizeTabs(keep) {
       const tabs = listBrowserUseTabs(host.getState(), scope, host.getUrl, getViewport);
       const owned = new Set(tabs.map((tab) => tab.tabId));
-      const unknown = keep
-        .map((item) => item.tabId)
-        .filter((tabId) => !owned.has(tabId));
+      const unknown = keep.map((item) => item.tabId).filter((tabId) => !owned.has(tabId));
       if (unknown.length > 0) {
         return {
           ok: false,

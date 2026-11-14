@@ -61,6 +61,16 @@ impl WindowSyncState {
         *guard = paths;
     }
 
+    /// True when this window already has a tab for the path. Used by
+    /// `activateOrSetWorkspace`: an open workspace is focused, not duplicated
+    /// (the Electron `focusWorkspaceInExistingWindow` contract).
+    pub fn contains_tab(&self, path: &str) -> bool {
+        self.tabs
+            .lock()
+            .map(|guard| guard.iter().any(|tab| tab == path))
+            .unwrap_or(false)
+    }
+
     fn set_active_session(&self, session_id: Option<String>) {
         let mut guard = match self.active_session.lock() {
             Ok(guard) => guard,
@@ -223,6 +233,15 @@ pub fn sync_window_unread_count(window: WebviewWindow, count: u64) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_workspace_is_detected_for_focus() {
+        let state = WindowSyncState::default();
+        assert!(!state.contains_tab("/work/a"));
+        state.set_tabs(sanitize_tab_paths(vec!["  /work/a  ".to_string()]));
+        assert!(state.contains_tab("/work/a"));
+        assert!(!state.contains_tab("/work/b"));
+    }
 
     #[test]
     fn sanitizes_tabs_and_drops_duplicates() {

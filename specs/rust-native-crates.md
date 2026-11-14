@@ -1,8 +1,9 @@
 ﻿# Spec: Native crate map, sidecar protocol, stage acceptance
 
 Owner: pending (architecture)
-Status: **updated 2026-11-06** — S0–S5 executed 2026-09-22 (evidence RUST-PORT-LOG ENTRY 005 as of that date); S3 host now `nc-code-host` (198 files, 43 tools, V4 31/31); S5 server live via `nc-code-app` + `channel_router` (8 routes) + `nc-code-shell/src/backend.rs`; S6 in progress (Tauri live, `dev:desktop`→`dev:tauri`). Prior "S6 not started / 12 zcode-* crates" wording superseded; legacy `zcode-*` names are aliases for `nc-code-*`.
+Status: **updated 2026-11-06** — S0–S5 executed 2026-09-22 (evidence RUST-PORT-LOG ENTRY 005 as of that date); S3 host now `nc-code-host` (198 files, 43 tools, V4 31/31); S5 server live via `nc-code-app` + `channel_router` (8 routes) + `nc-code-shell/src/backend.rs`; S6 in progress (Tauri live, `dev:desktop`→`dev:tauri`). Prior "S6 not started / 12 zcode-_ crates" wording superseded; legacy `zcode-_`names are aliases for`nc-code-\*`.
 Date: 2026-09-22 (doc sync 2026-11-06)
+
 <!-- trace:2026-11-06 docs sync — workspace `members=["crates/nc-code-*"]` native/Cargo.toml:7 (glob-counted 54 crates). Host deps nc-code-host/Cargo.toml:50-60; shell deps nc-code-shell/Cargo.toml:33-44. RUST-PORT-MATRIX dated 2026-09-23 snapshot retained as history below. -->
 
 Governing specs: `specs/rust-pure-native-roadmap.md` (stage definitions, §7 R1–R4),
@@ -12,15 +13,19 @@ sidecar stdio protocol, cross-crate dependency direction, and per-stage acceptan
 
 ## Crate map (stage → crate)
 
-| Stage | Crate (`native/crates/`) | Kind        | Mirrors / replaces                                                         |
-| ----- | ------------------------ | ----------- | -------------------------------------------------------------------------- |
-| S0–S1 | `nc-code-v4-wire`, `nc-code-core`, `nc-code-rpc`, `nc-code-channels`, `nc-code-cdp` | libs | V4 wire codec, admission/lease, channel RPC wire + registry                |
-| S1    | `nc-code-sidecar-proto` + `nc-code-watch/scan/proc/image/diff` | libs + bins | 5 islands: NDJSON framing + fileWatcher/fsWalker/taskkill/jimp/jsdiff     |
-| S2    | `nc-code-provider` | lib | `adapters/src/model/**` (ModelExecutor semantics)                          |
-| S3    | `nc-code-host` | lib + bin (`zcode-host`) | 198 `.rs` files / 83,922 lines; 43 tools (32 sync + 11 async, `src/tools/mod.rs:258-369`), V4 31/31 (`src/rpc.rs:56`) |
-| S3–S5 | `nc-code-workflow`, `nc-code-services-*` (35 crates), `nc-code-service-core`, `nc-code-node-repl` | libs | run journal/project-driver, per-domain services, node_repl host-edge       |
-| S4–S5 | `nc-code-app`, `nc-code-server`, `nc-code-shell` | libs + bins | composition root (registry) + axum `channel_router` (8 routes) + Tauri shell w/ real backend (`src/backend.rs:66,93`) |
-Full member list: glob `crates/nc-code-*` (54 crates counted 2026-11-06). |
+| Stage | Crate (`native/crates/`)                                                                          | Kind                     | Mirrors / replaces                                                                                                    |
+| ----- | ------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| S0–S1 | `nc-code-v4-wire`, `nc-code-core`, `nc-code-rpc`, `nc-code-channels`, `nc-code-cdp`               | libs                     | V4 wire codec, admission/lease, channel RPC wire + registry                                                           |
+| S1    | `nc-code-sidecar-proto` + `nc-code-watch/scan/proc/image/diff`                                    | libs + bins              | 5 islands: NDJSON framing + fileWatcher/fsWalker/taskkill/jimp/jsdiff                                                 |
+| S2    | `nc-code-provider`                                                                                | lib                      | `adapters/src/model/**` (ModelExecutor semantics)                                                                     |
+| S3    | `nc-code-host`                                                                                    | lib + bin (`zcode-host`) | 198 `.rs` files / 83,922 lines; 43 tools (32 sync + 11 async, `src/tools/mod.rs:258-369`), V4 31/31 (`src/rpc.rs:56`) |
+| S3–S5 | `nc-code-workflow`, `nc-code-services-*` (35 crates), `nc-code-service-core`, `nc-code-node-repl` | libs                     | run journal/project-driver, per-domain services, node_repl host-edge                                                  |
+| S4–S5 | `nc-code-app`, `nc-code-server`, `nc-code-shell`                                                  | libs + bins              | composition root (registry) + axum `channel_router` (8 routes) + Tauri shell w/ real backend (`src/backend.rs:66,93`) |
+
+Full member list: glob `crates/nc-code-*` (54 product crates counted 2026-11-06).
+`nc-code-testkit` is a dev-only harness crate (temp workspaces, child guards,
+readiness waits); it is not a product island and is governed by
+`specs/native-test-architecture.md`.
 
 Dependency direction (enforced by review; no exceptions without updating this spec):
 
@@ -75,7 +80,9 @@ Rules:
   jimp and `image` encoders differ; recorded as an accepted divergence (this
   deviates from the roadmap's blanket "byte-identical" line for the codec only;
   watcher/scan/diff/process outputs must be byte-equal where the TS side is
-  deterministic).
+  deterministic). Tiering and commands for these suites are defined in
+  `specs/native-test-architecture.md`; the per-island `tests/e2e_stdio.rs` remains
+  required and is not replaced by the filtered fast tier.
 - **S2**: SSE parser passes chunk-boundary torture tests; streaming tool-call
   assembly, retry/budget/idle/empty-completion/off-peak classification, strict-schema
   folding, and `video/*` request shape are covered by tests derived from the TS
@@ -101,9 +108,11 @@ Rules:
 - **S4**: `nc-code-shell` (32 `.rs` files) live — Tauri commands + embedded backend
   (`src/backend.rs:66` build + `:93` serve on `127.0.0.1:0`). Interactive window
   verification and the R4 BrowserView gate remain governing OPEN items per roadmap §7.
-- **S5**: axum `channel_router` live — 8 routes (4 base + 4 `/api/remote/*`) behind real
-  `nc-code-app` registry; `ProcessLivenessHost` honesty default retained for the
-  unmanaged session-host seam only. `/ws` channel RPC is live (`src/lib.rs:286`).
+- **S5**: axum `channel_router` live — 10 routes (6 base: `/healthz`, `/api/version`,
+  `/api/server-info`, `/ws`, `/api/rpc-host-capability`, `/ws/host`; plus 4 `/api/remote/*`)
+  behind real `nc-code-app` registry; `ProcessLivenessHost` honesty default retained for the
+  unmanaged session-host seam only. `/ws` channel RPC is live; `/ws/host` upgrades only with
+  an unexpired, single-use capability (missing/replayed/expired → 401).
 
 ## Cutover order and `old.back/` staging (S3→S6, updated 2026-09-22 ENTRY 010)
 
@@ -270,7 +279,7 @@ Owner: `nc-code-host` owns the tool contract and port trait; the composition roo
   `role=`/`xpath=` selectors with `nth=` and `>>` chaining, plus the
   `internal:` selectors the TS client generates
   (`internal:role=/text=/label=/attr=/testid=/and=/or=/has=/has-not=/
-  has-text=/has-not-text=/control=enter-frame`). `elementScreenshot`,
+has-text=/has-not-text=/control=enter-frame`). `elementScreenshot`,
   `waitForEvent("download")`, and `downloadPath` are implemented (Windows
   WebView2 `DownloadStarting` COM handler). `fileChooserSetFiles` fails
   explicitly with `capability_unsupported` (IAB file uploads are unsupported by
@@ -418,7 +427,7 @@ workspace write.
 - Scripted `options.actions` (`wait`, `click`, `type`, `hover`, `move`,
   `scroll`, `scrollTo`, `wheel`, `drag`, `waitFor`, `delayAfterMs`) execute over
   CDP during capture; selectors/text are JSON-escaped. Unless `showCursor:
-  false`, a red cursor overlay is injected into the guest page and driven by the
+false`, a red cursor overlay is injected into the guest page and driven by the
   same CDP mouse events, so it appears in the recorded frames.
 - The shell command `save_browser_recording(workspacePath, relativePath, data)`
   validates the relative path and parent canonicalization, requires the WebM

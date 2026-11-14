@@ -108,6 +108,28 @@ impl AgentRuntime {
         self.server.session_usage(session_id)
     }
 
+    /// Workflow run journal for this workspace. `None` means the journal could not
+    /// be opened; the caller must surface that as a capability failure, not an empty
+    /// run list.
+    pub fn workflow_service(&self) -> Option<Arc<nc_code_host::workflow_service::WorkflowService>> {
+        self.server.workflow_service()
+    }
+
+    /// Real stdio MCP child PIDs owned by this in-process host runtime.
+    pub fn mcp_child_processes(&self) -> Vec<serde_json::Value> {
+        self.server.mcp_child_processes()
+    }
+
+    /// Protocol event ledger for one session (`readSessionEvents`).
+    pub fn session_events(
+        &self,
+        session_id: &str,
+        after_seq: u64,
+        limit: Option<usize>,
+    ) -> Option<Vec<serde_json::Value>> {
+        self.server.session_events(session_id, after_seq, limit)
+    }
+
     pub async fn request(
         &self,
         method: &str,

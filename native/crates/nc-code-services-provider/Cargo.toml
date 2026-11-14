@@ -19,6 +19,8 @@ nc-code-service-core = { path = "../nc-code-service-core" }
 nc-code-proc = { path = "../nc-code-proc" }
 nc-code-services-config = { path = "../nc-code-services-config" }
 nc-code-provider = { path = "../nc-code-provider" }
+fs2 = "0.4"
+sha2 = "0.10"
 
 [dev-dependencies]
 

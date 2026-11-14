@@ -68,8 +68,16 @@ export function NcagApp() {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <NcagBadge
-            tone={streamState === "live" ? "success" : streamState === "down" ? "danger" : "warning"}
-            label={streamState === "live" ? "live" : streamState === "down" ? "stream down" : "connecting"}
+            tone={
+              streamState === "live" ? "success" : streamState === "down" ? "danger" : "warning"
+            }
+            label={
+              streamState === "live"
+                ? "live"
+                : streamState === "down"
+                  ? "stream down"
+                  : "connecting"
+            }
           />
           <NcagBadge
             tone={data.health?.auditChainVerified ? "success" : "danger"}

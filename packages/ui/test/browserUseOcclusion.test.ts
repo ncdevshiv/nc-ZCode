@@ -51,10 +51,7 @@ test("occlusionFromRects requires a visible surface and an intersecting overlay"
   assert.equal(occlusionFromRects(null, [rect(0, 0, 10, 10)]), false);
   assert.equal(occlusionFromRects(surface, []), false);
   assert.equal(occlusionFromRects(surface, [rect(900, 900, 10, 10)]), false);
-  assert.equal(
-    occlusionFromRects(surface, [rect(900, 900, 10, 10), rect(10, 10, 10, 10)]),
-    true,
-  );
+  assert.equal(occlusionFromRects(surface, [rect(900, 900, 10, 10), rect(10, 10, 10, 10)]), true);
 });
 
 test("the occluder selector covers radix, dialogs and toasts", () => {

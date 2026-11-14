@@ -12,6 +12,7 @@ serde.workspace = true
 async-trait = "0.1"
 serde_json.workspace = true
 tokio.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 nc-code-channels = { path = "../nc-code-channels" }
 nc-code-rpc = { path = "../nc-code-rpc" }
 nc-code-service-core = { path = "../nc-code-service-core" }

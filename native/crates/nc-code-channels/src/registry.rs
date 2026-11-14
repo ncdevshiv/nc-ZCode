@@ -118,6 +118,8 @@ impl ChannelRegistry {
             .contains_key(name)
     }
 
+    /// Registered channel names. Used to build a scoped registry where every
+    /// channel is proxied to one remote host (per-connection remote scope).
     pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = self
             .channels

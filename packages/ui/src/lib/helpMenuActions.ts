@@ -30,7 +30,8 @@ export function createHelpMenuActionHandlers({
       });
     },
     openProductDocs: () => {
-      platform.openExternal(ZCODE_PRODUCT_DOCS_URL);
+      // 本地化产品：文档入口是同源 SPA 路由（/nc-ag），同源导航而非外跳浏览器。
+      window.location.assign(ZCODE_PRODUCT_DOCS_URL);
     },
     exportLogs: () => {
       void runExportLogsAction(platform, intl);

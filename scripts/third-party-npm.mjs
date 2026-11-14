@@ -16,7 +16,7 @@ export async function readPackageNotices(directory) {
   async function visit(path) {
     for (const entry of await readdir(path, { withFileTypes: true })) {
       if (["node_modules", ".git", "test", "tests", "fixtures"].includes(entry.name)) continue;
-      // Chromium 聚合许可由打包流程经 resources/licenses/electron 单独分发，不进 npm 通知。
+      // Chromium èšåˆè®¸å¯ç”±æ‰“åŒ…æµç¨‹ç» resources/licenses/electron å•ç‹¬åˆ†å‘ï¼Œä¸è¿› npm é€šçŸ¥ã€‚
       if (entry.isFile() && entry.name === "LICENSES.chromium.html") continue;
       const full = join(path, entry.name);
       if (entry.isDirectory()) await visit(full);
@@ -181,7 +181,6 @@ export async function scanInstalledPackages(root, projects) {
   }
   for (const project of projects) await scanNodeModules(join(project.path, "node_modules"));
   await scanNodeModules(join(root, "node_modules"));
-  await scanNodeModules(join(root, "apps/zcode-cli/node_modules"));
   return installed;
 }
 
@@ -197,7 +196,7 @@ export function missingProductionPackages(required, installed) {
 export async function collectNpmNotices(root, overrides) {
   root = await realpath(root);
   const { required, projects } = await readWorkspaceProductionGraph(root);
-  // 修复：标识门禁和声明生成必须扫描同一安装集合，避免嵌套版本只进声明、不进门禁。
+  // ä¿®å¤ï¼šæ ‡è¯†é—¨ç¦å’Œå£°æ˜Žç”Ÿæˆå¿…é¡»æ‰«æåŒä¸€å®‰è£…é›†åˆï¼Œé¿å…åµŒå¥—ç‰ˆæœ¬åªè¿›å£°æ˜Žã€ä¸è¿›é—¨ç¦ã€‚
   const installed = await scanInstalledPackages(root, projects);
   const packages = [];
   const missing = [];
@@ -215,7 +214,7 @@ export async function collectNpmNotices(root, overrides) {
       if (hashBytes(bytes) !== override.sha256) throw new Error(`Changed upstream notice: ${key}`);
       notices.push({ member: override.source, bytes });
     }
-    // README 中仅有 MIT 等标签不能冒充完整许可文件；这种包仍需要版本固定的补充材料。
+    // README ä¸­ä»…æœ‰ MIT ç­‰æ ‡ç­¾ä¸èƒ½å†’å……å®Œæ•´è®¸å¯æ–‡ä»¶ï¼›è¿™ç§åŒ…ä»éœ€è¦ç‰ˆæœ¬å›ºå®šçš„è¡¥å……ææ–™ã€‚
     if (
       !notices.some(({ member }) => !member.endsWith(" (license section)")) &&
       !override?.acceptedMissingNotice

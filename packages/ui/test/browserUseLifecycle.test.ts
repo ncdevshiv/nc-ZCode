@@ -199,10 +199,10 @@ test("snapshot publish/subscribe delivers and unsubscribes", () => {
     received.push(snapshot.tabs.map((tab) => tab.tabId));
   });
   publishBrowserUseTabSnapshot(buildBrowserUseTabSnapshot(state(), scope));
-  assert.deepEqual(getBrowserUseTabSnapshot()?.tabs.map((tab) => tab.tabId), [
-    "tab-1",
-    "tab-2",
-  ]);
+  assert.deepEqual(
+    getBrowserUseTabSnapshot()?.tabs.map((tab) => tab.tabId),
+    ["tab-1", "tab-2"],
+  );
   dispose();
   publishBrowserUseTabSnapshot({
     workspaceKey: "workspace-a",
@@ -289,9 +289,7 @@ function createRecordingPort(
 }
 
 test("claimTab claims once, activates the tab and rejects a second claim", () => {
-  const { controller, getState } = controllerFor(
-    browserState(["claim-tab-a", "claim-tab-b"]),
-  );
+  const { controller, getState } = controllerFor(browserState(["claim-tab-a", "claim-tab-b"]));
   const claimed = controller.claimTab("claim-tab-a");
   assert.equal(claimed.ok, true);
   if (claimed.ok) {
@@ -376,10 +374,7 @@ test("deliverable releases the claim while handoff keeps it", () => {
   assert.equal(controller.claimTab("release-tab-a").ok, true);
 
   assert.equal(controller.claimTab("handoff-tab-a").ok, true);
-  assert.equal(
-    controller.finalizeTabs([{ tabId: "handoff-tab-a", status: "handoff" }]).ok,
-    true,
-  );
+  assert.equal(controller.finalizeTabs([{ tabId: "handoff-tab-a", status: "handoff" }]).ok, true);
   assert.equal(controller.claimTab("handoff-tab-a").ok, false);
 });
 
@@ -405,7 +400,10 @@ test("newTab creates an active, already-claimed tab in scope", () => {
   assert.equal(outcome.ok ? outcome.tab?.active : false, true);
   assert.equal(getState()?.tabs.length, 2);
   assert.equal(getState()?.activeTabId, `browser-use:${tabId}`);
-  assert.equal(controller.listUserTabs().some((tab) => tab.tabId === tabId), true);
+  assert.equal(
+    controller.listUserTabs().some((tab) => tab.tabId === tabId),
+    true,
+  );
   const claim = controller.claimTab(tabId);
   assert.equal(claim.ok, false);
   if (!claim.ok) assert.match(claim.message, /already claimed/);
@@ -487,10 +485,7 @@ test("recording action scripts escape selectors/text and keep the cursor contrac
   assert.ok(overlay.includes("mousemove"));
   assert.ok(overlay.includes("mousedown"));
   assert.ok(overlay.includes("__zcodeBrowserRecordingCursorCleanup"));
-  assert.equal(
-    cursorCleanupScript(),
-    "window.__zcodeBrowserRecordingCursorCleanup?.()",
-  );
+  assert.equal(cursorCleanupScript(), "window.__zcodeBrowserRecordingCursorCleanup?.()");
 
   const selector = 'a[href="x"]';
   assert.ok(selectorPointScript(selector).includes(JSON.stringify(selector)));
@@ -549,11 +544,7 @@ test("recordingStart/status writes a completed WebM artifact", async () => {
 });
 
 test("recordingStart rejects a second active recording for the same tab", () => {
-  const { controller } = controllerFor(
-    browserState(["rec-dup"]),
-    scope,
-    createRecordingPort(),
-  );
+  const { controller } = controllerFor(browserState(["rec-dup"]), scope, createRecordingPort());
   const first = controller.recordingStart({ tabId: "rec-dup" });
   assert.equal(first.ok, true);
   const second = controller.recordingStart({ tabId: "rec-dup" });
@@ -657,7 +648,13 @@ test("executeRecordingActions drives mouse, fill, scroll and waitFor over CDP", 
       { type: "type", selector: "#name", text: "hello" },
       { type: "scrollTo", y: 240 },
       { type: "waitFor", selector: "#ready" },
-      { type: "drag", path: [{ x: 1, y: 1 }, { x: 5, y: 5 }] },
+      {
+        type: "drag",
+        path: [
+          { x: 1, y: 1 },
+          { x: 5, y: 5 },
+        ],
+      },
     ],
     {
       cdp,
@@ -673,10 +670,6 @@ test("executeRecordingActions drives mouse, fill, scroll and waitFor over CDP", 
   assert.ok(mouse.some((call) => call.params?.type === "mouseReleased"));
   assert.ok(mouse.some((call) => call.params?.type === "mouseWheel"));
   const evaluations = calls.filter((call) => call.method === "Runtime.evaluate");
-  assert.ok(
-    evaluations.some((call) => String(call.params?.expression).includes('"#name"')),
-  );
-  assert.ok(
-    evaluations.some((call) => String(call.params?.expression).includes("attached")),
-  );
+  assert.ok(evaluations.some((call) => String(call.params?.expression).includes('"#name"')));
+  assert.ok(evaluations.some((call) => String(call.params?.expression).includes("attached")));
 });

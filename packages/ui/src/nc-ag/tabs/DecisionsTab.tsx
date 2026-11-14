@@ -41,9 +41,7 @@ export function DecisionsTab({
                   <p className="text-ui-xs text-foreground-subtle">{decision.requested}</p>
                 </div>
                 <div>
-                  <p className="text-ui-2xs uppercase text-foreground-subtlest">
-                    NC-AG recommends
-                  </p>
+                  <p className="text-ui-2xs uppercase text-foreground-subtlest">NC-AG recommends</p>
                   <p className="text-ui-xs text-foreground-subtle">{decision.recommendation}</p>
                 </div>
               </div>

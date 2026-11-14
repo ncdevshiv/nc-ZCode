@@ -11,9 +11,6 @@ modules:
   - id: provider
     roots: [packages/provider/src]
     managed: false
-  - id: provider-node
-    roots: [packages/provider-node/src]
-    managed: false
   - id: services
     roots: [packages/services/src]
     managed: false
@@ -23,22 +20,8 @@ modules:
     requires: [shared]
     publicEntrypoints: [packages/services/src/session/contract.ts]
     owner: conversation
-  - id: storage
-    roots: [packages/services/src/storage]
-    managed: true
-    requires: [shared, rpc, services]
-    publicEntrypoints: [packages/services/src/storage/contract.ts]
-    layers: { domain: domain, app: app, adapters: adapters }
-    layerOrder: [domain, app, adapters]
-    owner: desktop-settings
   - id: client
     roots: [packages/client/src]
-    managed: false
-  - id: server
-    roots: [packages/server/src]
-    managed: false
-  - id: zcode-server-cli
-    roots: [packages/zcode-server-cli/src]
     managed: false
   - id: ui
     roots: [packages/ui/src]
@@ -46,14 +29,8 @@ modules:
   - id: web
     roots: [packages/web/src]
     managed: false
-  - id: desktop
-    roots: [packages/desktop/src]
-    managed: false
   - id: formal-proof
     roots: [packages/formal-proof/src]
-    managed: false
-  - id: zcode-cli
-    roots: [apps/zcode-cli]
     managed: false
 
 global:
@@ -77,14 +54,16 @@ languageBoundary:
       roots:
         - packages/ui
         - packages/web
-        - packages/desktop/src/renderer
-        - packages/desktop/src/preload
+        - packages/services
+        - packages/shared
+        - packages/rpc
+        - packages/provider
+        - packages/client
+        - packages/model-option-map
+        - packages/formal-proof
     - id: dev-tooling
       kind: dev-tooling
-      roots: [.agents/skills, scripts, harness, packages/desktop/scripts]
-    - id: dev-tooling-entry
-      kind: dev-tooling
-      files: [packages/server/build-remote.ts]
+      roots: [.agents/skills, scripts, harness]
     - id: dev-tooling-config
       kind: dev-tooling
       patterns: ["**/*.config.ts", "**/*.d.ts", "**/*.d.mts"]

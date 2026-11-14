@@ -106,6 +106,16 @@ pub struct ProviderSettingsService {
     events: EventBus,
     selection_events: EventBus,
     catalogs: tokio::sync::Mutex<HashMap<String, CachedCatalog>>,
+    /// Notified after any successful provider/settings mutation. The composition
+    /// root uses it to re-sync connected remote environments (TS
+    /// `ProviderProvisioningEnvironmentCoordinator`).
+    change_listener: std::sync::OnceLock<Arc<dyn ProviderSettingsChangeListener>>,
+}
+
+/// Receives a fact after a provider-settings mutation has been persisted.
+#[async_trait]
+pub trait ProviderSettingsChangeListener: Send + Sync {
+    async fn provider_settings_changed(&self);
 }
 
 impl ProviderSettingsService {
@@ -115,7 +125,13 @@ impl ProviderSettingsService {
             events: EventBus::default(),
             selection_events,
             catalogs: tokio::sync::Mutex::new(HashMap::new()),
+            change_listener: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Inject the change listener once (composition root).
+    pub fn set_change_listener(&self, listener: Arc<dyn ProviderSettingsChangeListener>) {
+        let _ = self.change_listener.set(listener);
     }
 
     pub async fn view(&self) -> Result<Value, ServiceError> {
@@ -130,6 +146,11 @@ impl ProviderSettingsService {
             .send(WireValue::Json(crate::selection::build_view(
                 snapshot, None,
             )));
+        if let Some(listener) = self.change_listener.get().cloned() {
+            tokio::spawn(async move {
+                listener.provider_settings_changed().await;
+            });
+        }
     }
 
     async fn call_inner(&self, command: &str, args: Vec<WireValue>) -> Result<Value, ServiceError> {
@@ -889,6 +910,31 @@ mod tests {
         let selection_events = EventBus::default();
         let service = ProviderSettingsService::new(Arc::clone(&store), selection_events);
         (service, store, root)
+    }
+
+    #[tokio::test]
+    async fn publish_notifies_the_change_listener() {
+        struct CountingListener(Arc<std::sync::atomic::AtomicUsize>);
+        #[async_trait]
+        impl ProviderSettingsChangeListener for CountingListener {
+            async fn provider_settings_changed(&self) {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let (service, store, root) = service("listener").await;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        service.set_change_listener(Arc::new(CountingListener(Arc::clone(&calls))));
+        let snapshot = store.snapshot().await.expect("snapshot");
+        service.publish(&snapshot).await;
+        // The listener runs on a spawned task; yield until it has run.
+        for _ in 0..50 {
+            if calls.load(std::sync::atomic::Ordering::SeqCst) == 1 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[tokio::test]

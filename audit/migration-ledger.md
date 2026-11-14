@@ -3,6 +3,7 @@
 See migration-ledger.json for structured entries.
 
 Key counts:
+
 - VERIFIED_PARITY: 2 (V4 wire, Plan mode)
 - IMPLEMENTED_UNVERIFIED: 2 (service channels, provider)
 - PARTIAL: 4 (agent host, tools, workflow, subagent)

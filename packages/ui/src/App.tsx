@@ -681,8 +681,9 @@ export function App({
   }, [openFeedbackSubmit, openFeedbackTickets, platform]);
   const handleOpenCommunity = useCallback(() => platform.openCommunity(), [platform]);
   const handleOpenProductDocs = useCallback(() => {
-    platform.openExternal(ZCODE_PRODUCT_DOCS_URL);
-  }, [platform]);
+    // 本地化产品：文档入口是同源 SPA 路由（/nc-ag），不是外站；同源导航即可。
+    window.location.assign(ZCODE_PRODUCT_DOCS_URL);
+  }, []);
   const themeTarget = resolveTheme(theme) === "dark" ? "light" : "dark";
   const handleSwitchTheme = useCallback(() => {
     setTheme(themeTarget);

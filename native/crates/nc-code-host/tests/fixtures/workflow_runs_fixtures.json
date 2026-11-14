@@ -8,18 +8,8 @@
       "sequence": 1,
       "payload": {
         "inputId": "input-1",
-        "phaseNames": [
-          "intake",
-          "work",
-          "review"
-        ],
-        "phaseAlongside": [
-          [],
-          [],
-          [
-            0
-          ]
-        ]
+        "phaseNames": ["intake", "work", "review"],
+        "phaseAlongside": [[], [], [0]]
       }
     },
     "expected": {
@@ -35,18 +25,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 1,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]]
         }
       ]
     }
@@ -66,18 +46,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 1,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]]
         }
       ]
     },
@@ -107,18 +77,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 2,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -146,18 +106,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 2,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -191,18 +141,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 3,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -237,18 +177,8 @@
           "actors": [],
           "nodes": [],
           "lastEventSequence": 3,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -303,18 +233,8 @@
           ],
           "nodes": [],
           "lastEventSequence": 4,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -358,18 +278,8 @@
           ],
           "nodes": [],
           "lastEventSequence": 4,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -439,18 +349,8 @@
             }
           ],
           "lastEventSequence": 5,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -505,18 +405,8 @@
             }
           ],
           "lastEventSequence": 5,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -583,18 +473,8 @@
             }
           ],
           "lastEventSequence": 6,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -649,18 +529,8 @@
             }
           ],
           "lastEventSequence": 6,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -727,18 +597,8 @@
             }
           ],
           "lastEventSequence": 7,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -793,18 +653,8 @@
             }
           ],
           "lastEventSequence": 7,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -871,18 +721,8 @@
             }
           ],
           "lastEventSequence": 8,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -939,18 +779,8 @@
             }
           ],
           "lastEventSequence": 8,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1025,18 +855,8 @@
             }
           ],
           "lastEventSequence": 9,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1097,18 +917,8 @@
             }
           ],
           "lastEventSequence": 9,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1181,18 +991,8 @@
             }
           ],
           "lastEventSequence": 10,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1253,18 +1053,8 @@
             }
           ],
           "lastEventSequence": 10,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1337,18 +1127,8 @@
             }
           ],
           "lastEventSequence": 11,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1409,18 +1189,8 @@
             }
           ],
           "lastEventSequence": 11,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1494,18 +1264,8 @@
             }
           ],
           "lastEventSequence": 12,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1573,18 +1333,8 @@
             }
           ],
           "lastEventSequence": 12,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1666,18 +1416,8 @@
             }
           ],
           "lastEventSequence": 13,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1746,18 +1486,8 @@
             }
           ],
           "lastEventSequence": 13,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1841,18 +1571,8 @@
             }
           ],
           "lastEventSequence": 14,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -1927,18 +1647,8 @@
             }
           ],
           "lastEventSequence": 14,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2028,18 +1738,8 @@
             }
           ],
           "lastEventSequence": 15,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2120,18 +1820,8 @@
             }
           ],
           "lastEventSequence": 15,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2224,18 +1914,8 @@
             }
           ],
           "lastEventSequence": 16,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2318,18 +1998,8 @@
             }
           ],
           "lastEventSequence": 16,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2418,18 +2088,8 @@
             }
           ],
           "lastEventSequence": 17,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2516,18 +2176,8 @@
             }
           ],
           "lastEventSequence": 17,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2619,18 +2269,8 @@
             }
           ],
           "lastEventSequence": 18,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2717,18 +2357,8 @@
             }
           ],
           "lastEventSequence": 18,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2825,18 +2455,8 @@
             }
           ],
           "lastEventSequence": 19,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -2925,18 +2545,8 @@
             }
           ],
           "lastEventSequence": 19,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3038,18 +2648,8 @@
             }
           ],
           "lastEventSequence": 20,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3149,18 +2749,8 @@
             }
           ],
           "lastEventSequence": 20,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3266,18 +2856,8 @@
             }
           ],
           "lastEventSequence": 21,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3366,18 +2946,8 @@
             }
           ],
           "lastEventSequence": 21,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3483,18 +3053,8 @@
             }
           ],
           "lastEventSequence": 22,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3594,18 +3154,8 @@
             }
           ],
           "lastEventSequence": 22,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3718,18 +3268,8 @@
             }
           ],
           "lastEventSequence": 23,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3836,18 +3376,8 @@
             }
           ],
           "lastEventSequence": 23,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -3964,18 +3494,8 @@
             }
           ],
           "lastEventSequence": 24,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4079,18 +3599,8 @@
             }
           ],
           "lastEventSequence": 24,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4200,18 +3710,8 @@
             }
           ],
           "lastEventSequence": 25,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4315,18 +3815,8 @@
             }
           ],
           "lastEventSequence": 25,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4435,18 +3925,8 @@
             }
           ],
           "lastEventSequence": 26,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4550,18 +4030,8 @@
             }
           ],
           "lastEventSequence": 26,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4670,18 +4140,8 @@
             }
           ],
           "lastEventSequence": 27,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4785,18 +4245,8 @@
             }
           ],
           "lastEventSequence": 27,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -4906,18 +4356,8 @@
             }
           ],
           "lastEventSequence": 28,
-          "phaseNames": [
-            "intake",
-            "work",
-            "review"
-          ],
-          "phaseAlongside": [
-            [],
-            [],
-            [
-              0
-            ]
-          ],
+          "phaseNames": ["intake", "work", "review"],
+          "phaseAlongside": [[], [], [0]],
           "toolCallId": "tool-call-1",
           "subagentModel": "anthropic/claude-sonnet-4-5$high",
           "concurrencyCeiling": 12,
@@ -10350,11 +9790,7 @@
         },
         "item": {
           "nested": {
-            "list": [
-              1,
-              2,
-              3
-            ]
+            "list": [1, 2, 3]
           },
           "flag": false
         }
@@ -15268,26 +14704,8 @@
       "sequence": 2,
       "payload": {
         "inputId": "input-2",
-        "phaseNames": [
-          "a",
-          "b",
-          "c"
-        ],
-        "phaseAlongside": [
-          [
-            2
-          ],
-          [],
-          [
-            0,
-            1,
-            0,
-            3,
-            -1,
-            1.5,
-            "x"
-          ]
-        ]
+        "phaseNames": ["a", "b", "c"],
+        "phaseAlongside": [[2], [], [0, 1, 0, 3, -1, 1.5, "x"]]
       }
     },
     "expected": {
@@ -15309,21 +14727,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "a",
-            "b",
-            "c"
-          ],
-          "phaseAlongside": [
-            [
-              2
-            ],
-            [],
-            [
-              0,
-              1
-            ]
-          ]
+          "phaseNames": ["a", "b", "c"],
+          "phaseAlongside": [[2], [], [0, 1]]
         }
       ]
     }
@@ -15349,21 +14754,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "a",
-            "b",
-            "c"
-          ],
-          "phaseAlongside": [
-            [
-              2
-            ],
-            [],
-            [
-              0,
-              1
-            ]
-          ]
+          "phaseNames": ["a", "b", "c"],
+          "phaseAlongside": [[2], [], [0, 1]]
         }
       ]
     },
@@ -15372,21 +14764,8 @@
       "eventType": "run-launched",
       "sequence": 3,
       "payload": {
-        "phaseNames": [
-          "a",
-          "b"
-        ],
-        "phaseAlongside": [
-          [
-            1,
-            1,
-            0
-          ],
-          [
-            0
-          ],
-          "nope"
-        ]
+        "phaseNames": ["a", "b"],
+        "phaseAlongside": [[1, 1, 0], [0], "nope"]
       }
     },
     "expected": {
@@ -15408,18 +14787,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "a",
-            "b"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["a", "b"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     }
@@ -15445,18 +14814,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "a",
-            "b"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["a", "b"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     },
@@ -15465,9 +14824,7 @@
       "eventType": "run-launched",
       "sequence": 4,
       "payload": {
-        "phaseNames": [
-          "only"
-        ]
+        "phaseNames": ["only"]
       }
     },
     "expected": {
@@ -15489,17 +14846,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "only"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["only"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     }
@@ -15525,17 +14873,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "only"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["only"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     },
@@ -15544,13 +14883,7 @@
       "eventType": "run-launched",
       "sequence": 5,
       "payload": {
-        "phaseNames": [
-          "ok",
-          42,
-          "",
-          null,
-          "tail"
-        ]
+        "phaseNames": ["ok", 42, "", null, "tail"]
       }
     },
     "expected": {
@@ -15572,18 +14905,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "ok",
-            "tail"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["ok", "tail"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     }
@@ -15609,18 +14932,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "ok",
-            "tail"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["ok", "tail"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     },
@@ -15651,18 +14964,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "ok",
-            "tail"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["ok", "tail"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     }
@@ -15688,18 +14991,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "ok",
-            "tail"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["ok", "tail"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     },
@@ -15730,18 +15023,8 @@
             "ceiling": 4,
             "limit": 2
           },
-          "phaseNames": [
-            "ok",
-            "tail"
-          ],
-          "phaseAlongside": [
-            [
-              1
-            ],
-            [
-              0
-            ]
-          ]
+          "phaseNames": ["ok", "tail"],
+          "phaseAlongside": [[1], [0]]
         }
       ]
     }
@@ -33209,11 +32492,7 @@
       "runId": "run-envelope",
       "eventType": "log",
       "sequence": 101,
-      "payload": [
-        1,
-        2,
-        3
-      ]
+      "payload": [1, 2, 3]
     },
     "expected": {
       "revision": 2,
@@ -50414,10 +49693,7 @@
       "sequence": 2,
       "payload": {
         "concurrencyCeiling": 8,
-        "caps": [
-          1,
-          2
-        ]
+        "caps": [1, 2]
       }
     },
     "expected": {

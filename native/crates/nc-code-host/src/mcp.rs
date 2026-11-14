@@ -119,8 +119,24 @@ impl std::fmt::Display for McpError {
 impl McpConnection {
     /// 启动 server 子进程并完成 initialize + tools/list。
     pub fn connect(server: &str, command: &str, args: &[String]) -> Result<Self, McpError> {
-        let mut child = Command::new(command)
-            .args(args)
+        Self::connect_with_env(server, command, args, &[])
+    }
+
+    /// Same as [`McpConnection::connect`], with the config-declared environment passed
+    /// to the child process. MCP configs commonly carry credentials in `env`; dropping
+    /// it silently turns a valid server into a spawn/protocol failure.
+    pub fn connect_with_env(
+        server: &str,
+        command: &str,
+        args: &[String],
+        env: &[(String, String)],
+    ) -> Result<Self, McpError> {
+        let mut child = Command::new(command);
+        child.args(args);
+        for (key, value) in env {
+            child.env(key, value);
+        }
+        let mut child = child
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -400,6 +416,10 @@ trait McpBackend: Send {
     fn list_tools(&mut self) -> Result<Vec<McpTool>, McpError>;
     fn call_tool(&self, tool: &str, arguments: &Value) -> Result<String, McpError>;
     fn shutdown(&self);
+    /// OS process backing this backend, if it has one (stdio only).
+    fn child_pid(&self) -> Option<u32> {
+        None
+    }
 }
 
 impl McpBackend for McpConnection {
@@ -411,6 +431,9 @@ impl McpBackend for McpConnection {
     }
     fn shutdown(&self) {
         McpConnection::shutdown(self)
+    }
+    fn child_pid(&self) -> Option<u32> {
+        self.child.lock().ok().map(|child| child.id())
     }
 }
 
@@ -894,7 +917,17 @@ impl McpPool {
         command: &str,
         args: &[String],
     ) -> Result<usize, McpError> {
-        let mut connection = McpConnection::connect(server, command, args)?;
+        self.connect_stdio_with_env(server, command, args, &[])
+    }
+
+    pub fn connect_stdio_with_env(
+        &self,
+        server: &str,
+        command: &str,
+        args: &[String],
+        env: &[(String, String)],
+    ) -> Result<usize, McpError> {
+        let mut connection = McpConnection::connect_with_env(server, command, args, env)?;
         let mut discovered = connection
             .list_tools()
             .map_err(|error| McpError::Protocol {
@@ -949,6 +982,25 @@ impl McpPool {
             }
             connections.insert(server.to_string(), Arc::new(Mutex::new(connection)));
         }
+    }
+
+    /// Real child PIDs for stdio MCP servers (HTTP has no local process).
+    pub fn child_processes(&self) -> Vec<Value> {
+        let Ok(connections) = self.connections.lock() else {
+            return Vec::new();
+        };
+        connections
+            .iter()
+            .filter_map(|(server, backend)| {
+                let backend = backend.lock().ok()?;
+                let pid = backend.child_pid()?;
+                Some(json!({
+                    "pid": pid,
+                    "serverName": server,
+                    "mcpSource": "custom"
+                }))
+            })
+            .collect()
     }
 
     pub fn tools(&self) -> Vec<McpTool> {

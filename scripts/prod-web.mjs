@@ -26,7 +26,7 @@ await main();
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
-  const port = readPort(flags.port, 3030, "--port");
+  const port = readPort(flags.port, 3073, "--port");
   const requestedHost = typeof flags.host === "string" ? flags.host : "127.0.0.1";
   // "localhost" can resolve to ::1 while the probes below target the IPv4 loopback.
   const host = requestedHost === "localhost" ? "127.0.0.1" : requestedHost;
@@ -47,7 +47,9 @@ async function main() {
     throw new Error(`binding ${host} exposes the app to the network; pass --token`);
   }
 
-  log(`production mode: release Rust backend serving ${staticDir}, ZCODE_ENV=${process.env.ZCODE_ENV}`);
+  log(
+    `production mode: release Rust backend serving ${staticDir}, ZCODE_ENV=${process.env.ZCODE_ENV}`,
+  );
   if (!flags["no-build"]) {
     if (flags.rebuild || (await isNativeStale(configuration))) await buildBackend(configuration);
     else log(`reusing ${backendBinaryPath(configuration)}`);
@@ -113,7 +115,8 @@ async function main() {
     const document = await waitForHttp(`${base}${query}`, {
       validate: (body) => {
         if (!body.includes("<html")) return "the backend did not serve index.html";
-        if (!body.includes("/assets/")) return "index.html has no hashed asset graph - not a production bundle";
+        if (!body.includes("/assets/"))
+          return "index.html has no hashed asset graph - not a production bundle";
         return undefined;
       },
     });

@@ -3,12 +3,15 @@
 **Date:** 2026-11-05 (updated 2026-11-06)  
 **Author:** SD-002 (System Designer)  
 **Status:** In progress (Tauri live; Rust backend ~55–65% code-only)
+
 <!-- trace:2026-11-06 docs sync — replaces stale Planning/6% claims. dev:desktop→dev:tauri live (package.json:15,21); embedded backend real (nc-code-shell/src/backend.rs:66 build + :93 serve). % is code-only estimate. -->
+
 **Goal:** Remove Electron entirely and use only Tauri with Rust backend exclusively. Keep plugins/skills intact. Keep model/provider agnostic.
 
 ## Executive Summary
 
 This plan outlines the migration from the current dual/hybrid setup (Electron + Tauri) to a pure Tauri + Rust backend architecture. Currently:
+
 - `dev:desktop` points to `dev:tauri` at root level (`package.json:15` `dev:desktop` → `dev:tauri`; `package.json:21` builds `packages/web` then `cargo run -p nc-code-shell`) — **live on disk 2026-11-06**
 - Tauri shell (`native/crates/nc-code-shell/`, 32 `.rs` files) embeds Rust backend: `src/backend.rs:66` `nc-code-app::build_with_ports` assembles the real channel registry, `:93` `nc_code_server::serve` serves it on `127.0.0.1:0`; frontend is `packages/web` build
 - Electron codebase still exists in `packages/desktop/` with full main/host/preload/renderer infrastructure
@@ -18,7 +21,9 @@ This plan outlines the migration from the current dual/hybrid setup (Electron + 
 ## Current Architecture Comparison
 
 ### Electron Setup (`packages/desktop/`)
+
 **Process Model:** Multi-process (Main, Renderer, Host processes)
+
 - **Main Process** (`src/main/`): 150+ files managing windows, app lifecycle, IPC, host process spawning, native integrations, auto-updater, etc. Heavy use of Electron APIs.
 - **Host Processes** (`src/host/`): Separate Node processes spawned by main via `utilityProcess.fork()`. Run `@zcode/services/node` implementations. Communicate with renderer via MessagePort.
 - **Preload** (`src/preload/`): Context bridge exposing APIs to renderer via `window.electronAPI` / similar.
@@ -27,7 +32,9 @@ This plan outlines the migration from the current dual/hybrid setup (Electron + 
 - **Build**: tsup for main/host, Vite for renderer. Uses `electron-builder` for packaging.
 
 ### Tauri Setup (`native/crates/nc-code-shell/`)
+
 **Process Model:** Single Rust process
+
 - **Tauri Shell** (`src/main.rs`): Rust binary managing windows, tray, native APIs via Tauri commands. Implements `IPlatformService`-shaped commands.
 - **Embedded Backend** (`src/backend.rs`): Starts `nc-code-app` which builds all services, starts `nc-code-server` on `127.0.0.1:0`, serves `packages/web/dist`, navigates window to server.
 - **Frontend**: Uses `packages/web` build (built separately). Connects via `connectViaWebSocket()` to embedded server.
@@ -36,16 +43,16 @@ This plan outlines the migration from the current dual/hybrid setup (Electron + 
 
 ## Key Differences
 
-| Aspect | Electron | Tauri |
-|---|---|---|
-| Language | TypeScript/Node.js + Electron | Rust + Tauri |
-| Process Model | Multi-process (main, renderer, host) | Single process with embedded server |
-| Backend Services | TS services in host processes (`packages/services/node`) | Rust services in `native/crates/nc-code-services-*` via `nc-code-app` |
-| Frontend | `packages/desktop/src/renderer` (MessagePort) | `packages/web` (WebSocket) |
-| Native APIs | Electron APIs + custom IPC | Tauri commands + plugins |
-| Host Process Management | Complex spawning/lifecycle in `desktopHostProcess.ts` | None - embedded in Rust |
-| Window Management | Electron BrowserWindow | Tauri WebviewWindow |
-| Packaging | electron-builder | Tauri bundler (currently disabled in config) |
+| Aspect                  | Electron                                                 | Tauri                                                                 |
+| ----------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- |
+| Language                | TypeScript/Node.js + Electron                            | Rust + Tauri                                                          |
+| Process Model           | Multi-process (main, renderer, host)                     | Single process with embedded server                                   |
+| Backend Services        | TS services in host processes (`packages/services/node`) | Rust services in `native/crates/nc-code-services-*` via `nc-code-app` |
+| Frontend                | `packages/desktop/src/renderer` (MessagePort)            | `packages/web` (WebSocket)                                            |
+| Native APIs             | Electron APIs + custom IPC                               | Tauri commands + plugins                                              |
+| Host Process Management | Complex spawning/lifecycle in `desktopHostProcess.ts`    | None - embedded in Rust                                               |
+| Window Management       | Electron BrowserWindow                                   | Tauri WebviewWindow                                                   |
+| Packaging               | electron-builder                                         | Tauri bundler (currently disabled in config)                          |
 
 ## Migration Goals
 
@@ -83,8 +90,9 @@ This plan outlines the migration from the current dual/hybrid setup (Electron + 
 ## Detailed Migration Plan
 
 ### Phase 0: Preparation & Analysis (Investigation - Current)
+
 - [x] Understand Electron setup structure
-- [x] Understand Tauri setup structure  
+- [x] Understand Tauri setup structure
 - [x] Understand communication patterns
 - [x] Map differences
 - [ ] Audit all Electron usages across codebase
@@ -92,16 +100,17 @@ This plan outlines the migration from the current dual/hybrid setup (Electron + 
 - [ ] Identify gaps that need to be filled in Rust
 
 ### Phase 1: Rust Backend Completion
+
 **Priority:** Critical - Rust backend must be feature-complete
 
 The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2026-11-06 refresh counts ~55–65% code-only (54 crates, `native/Cargo.toml:7`). We still need to ensure the Rust backend handles everything the TS host/services do before Electron removal.
 
 **Tasks:**
+
 1. **Audit service coverage**
    - Map all channels/services in TS (`packages/services`, `packages/server`) to Rust equivalents
    - Identify missing services in `native/crates/nc-code-services-*`
    - Check `nc-code-app` composition - does it register all needed channels?
-   
 2. **Complete critical services**
    - Agent/task/session management
    - Workspace management
@@ -124,15 +133,18 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
    - Resource management, telemetry, etc. may need Rust implementations
 
 **Files to investigate:**
+
 - `native/crates/nc-code-app/src/lib.rs` - service composition
 - `native/crates/nc-code-services-*` - all service implementations
 - `packages/services/src/` - TS services to understand what needs porting
 - `packages/shared/src/channels.ts` - channel definitions
 
 ### Phase 2: Frontend Consolidation
+
 **Goal:** Migrate fully to `packages/web` frontend
 
 **Tasks:**
+
 1. **Ensure packages/web has all features**
    - Compare `packages/web/src/main.tsx` with `packages/desktop/src/renderer/src/main.tsx`
    - The desktop renderer has some desktop-specific features (MessagePort connection, different platform setup)
@@ -155,14 +167,17 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
    - Ensure `packages/web` build is production-ready for Tauri
 
 **Files to investigate:**
+
 - `packages/web/src/main.tsx` vs `packages/desktop/src/renderer/src/main.tsx`
 - `packages/web/vite.config.ts`
 - `packages/client/src/messageport.ts` vs `packages/client/src/websocket.ts`
 
 ### Phase 3: Tauri Shell Enhancement
+
 **Goal:** Ensure nc-code-shell can handle all desktop functionality
 
 **Tasks:**
+
 1. **Audit Tauri commands coverage**
    - Compare all Electron IPC handlers in `packages/desktop/src/main/desktopMainIpc*.ts` with Tauri commands in `nc-code-shell/src/main.rs`
    - Identify missing native capabilities
@@ -189,15 +204,18 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
    - CDP integration exists
 
 **Files to investigate:**
+
 - `native/crates/nc-code-shell/src/main.rs` - all Tauri commands
 - `packages/desktop/src/main/desktopMainIpc*.ts` - all IPC handlers
 - `packages/shared/src/platform.ts` - IPlatformService interface
 - `packages/web/src/main.tsx` - Tauri platform adapter
 
 ### Phase 4: Remove Electron Code
+
 **Goal:** Delete all Electron-specific code
 
 **Tasks:**
+
 1. **Remove from packages/desktop**
    - Delete `src/main/` directory (entire Electron main process)
    - Delete `src/host/` directory (host processes)
@@ -214,7 +232,7 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
    - Update build scripts
 
 3. **Remove Electron dependencies**
-   - From `packages/desktop/package.json`: electron, electron-builder, @electron/*, etc.
+   - From `packages/desktop/package.json`: electron, electron-builder, @electron/\*, etc.
    - From root if present
    - Check for any other electron usages
 
@@ -226,7 +244,9 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
 **Caution:** Need to be careful not to break things. Do incremental removal.
 
 ### Phase 5: Update Build System & Scripts
+
 **Tasks:**
+
 1. **Root package.json**
    - `dev:desktop` already points to `dev:tauri` - good
    - `build:desktop-agent` and related may need updates
@@ -249,7 +269,9 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
    - Test packaging
 
 ### Phase 6: Testing & Validation
+
 **Tasks:**
+
 1. **Functionality testing**
    - All core features work
    - Native dialogs, file operations
@@ -277,18 +299,21 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
 ## Risk Assessment
 
 ### High Risk
+
 1. **Rust backend incompleteness** - RUST-PORT-MATRIX dated 2026-09-23 shows only 6% ported (snapshot); 2026-11-06 refresh is ~55–65% code-only. Residual host wiring / long-tail parity remains the biggest risk, not "nothing ported".
 2. **Feature parity** - Electron has years of features, Tauri/Rust may be missing some
 3. **Host process functionality** - Complex logic in host processes may not be ported
 4. **Embedded browser differences** - Different implementations between Electron and Tauri
 
 ### Medium Risk
+
 1. **Frontend differences** - MessagePort vs WebSocket have different characteristics
 2. **Native API differences** - Some Electron APIs don't map cleanly to Tauri
 3. **Build system complexity** - Many interconnected build scripts
 4. **Plugin system** - Must remain intact
 
 ### Low Risk
+
 1. **Tray/menu** - Already implemented in Tauri
 2. **File dialogs** - Already implemented
 3. **Basic window management** - Already implemented
@@ -305,6 +330,7 @@ The RUST-PORT-MATRIX shows only ~6% ported **at the 2026-09-23 snapshot**; the 2
 ## Files to Delete/Modify
 
 ### Delete (Phase 4)
+
 ```
 packages/desktop/src/main/          # Entire Electron main process
 packages/desktop/src/host/          # Entire host process code
@@ -314,6 +340,7 @@ packages/desktop/tsup.config.ts (if only for main/host)
 ```
 
 ### Major Modifications
+
 ```
 packages/desktop/package.json      # Remove electron deps/scripts
 packages/desktop/vite.config.ts    # May need simplification
@@ -324,6 +351,7 @@ native/crates/nc-code-app/*       # Ensure full service composition
 ```
 
 ### Possibly Remove/Repurpose
+
 ```
 packages/desktop/src/renderer/     # If fully replaced by web
 packages/desktop/src/scheduler/   # Check if Electron-specific

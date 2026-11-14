@@ -76,7 +76,9 @@ export function CommsTab({
       </NcagSurface>
 
       <NcagSurface title="Broadcast" subtitle="project channel, recipient optional">
-        {!canSend ? <p className="text-ui-xs text-foreground-subtle">Select a project first.</p> : null}
+        {!canSend ? (
+          <p className="text-ui-xs text-foreground-subtle">Select a project first.</p>
+        ) : null}
         <div className="flex flex-col gap-2">
           <input
             className="h-7 rounded-md border border-input-border bg-input px-2 text-ui-sm"

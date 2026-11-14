@@ -47,7 +47,8 @@ if (!flag("--allow-calls")) {
 
 async function run() {
   const url = argValue("--url", "");
-  if (!url) {console.error("[probe] requires --url ws://127.0.0.1:PORT/ws");
+  if (!url) {
+    console.error("[probe] requires --url ws://127.0.0.1:PORT/ws");
     process.exitCode = 2;
     return;
   }
@@ -98,7 +99,8 @@ async function run() {
     const frame = new Uint8Array(13 + payload.length);
     frame[0] = 1; // Regular
     new DataView(frame.buffer).setUint32(1, 0, false);
-    new DataView(frame.buffer).setUint32(5, 0, false);new DataView(frame.buffer).setUint32(9, payload.length, false);
+    new DataView(frame.buffer).setUint32(5, 0, false);
+    new DataView(frame.buffer).setUint32(9, payload.length, false);
     frame.set(payload, 13);
     return frame;
   };
@@ -130,7 +132,9 @@ async function run() {
     if (/Method not found|unknown method|Unknown method/i.test(label)) {
       return { kind: "unknown-method", detail: label };
     }
-    if (/claim boundary|workflow-capability-boundary|CodingPlanPurchaseRemoved|removed/i.test(label)) {
+    if (
+      /claim boundary|workflow-capability-boundary|CodingPlanPurchaseRemoved|removed/i.test(label)
+    ) {
       return { kind: "boundary-removed", detail: label };
     }
     return { kind: "dispatched", detail: label };
@@ -142,7 +146,8 @@ async function run() {
     socket.once("open", () => {
       clearTimeout(timer);
       resolve();
-    });socket.once("error", (error) => {
+    });
+    socket.once("error", (error) => {
       clearTimeout(timer);
       reject(error);
     });
@@ -197,7 +202,8 @@ async function run() {
     });
 
   const results = [];
-  const channels = inventory.services.filter((service) => only.length === 0 || only.includes(service.channelName),
+  const channels = inventory.services.filter(
+    (service) => only.length === 0 || only.includes(service.channelName),
   );
   for (const service of channels) {
     for (const method of service.methods) {
@@ -224,8 +230,13 @@ async function run() {
   console.log(`[probe] report: ${out}`);
   for (const kind of ["unknown-channel", "unknown-method"]) {
     const rows = results.filter((row) => row.kind === kind);
-    if (rows. length > 0) {
-      console.log(`[probe] ${kind}: ${rows.map((row) => `${row.channel}.${row.method}`).join(", ")}`.slice(0, 2000));
+    if (rows.length > 0) {
+      console.log(
+        `[probe] ${kind}: ${rows.map((row) => `${row.channel}.${row.method}`).join(", ")}`.slice(
+          0,
+          2000,
+        ),
+      );
     }
   }
 }

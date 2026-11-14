@@ -27,10 +27,5 @@
     "Remote infrastructure policy decision",
     "Plugin marketplace policy decision"
   ],
-  "P4": [
-    "Format all Rust code",
-    "Update stale docs",
-    "Add semantic tests",
-    "Archive working tree"
-  ]
+  "P4": ["Format all Rust code", "Update stale docs", "Add semantic tests", "Archive working tree"]
 }

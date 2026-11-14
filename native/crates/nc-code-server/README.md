@@ -2,24 +2,27 @@
 
 Spec：`specs/rust-native-crates.md`（crate map + S5 验收）、`specs/rust-pure-native-roadmap.md`
 （S5 阶段定义）。当前 crate 版本 = 仓库根 `package.json` 的 `version`（测试做漂移守护）。
-<!-- trace:2026-11-06 docs sync — replaces stale missing-/ws routing table. channel_router 8 live routes: 4 base + 4 /api/remote/*. -->
 
-## 路由（`channel_router`，`src/lib.rs:274-293`）
+<!-- trace:2026-11-09 docs sync — trusted-host link restored: 10 live routes = 6 base (healthz/version/server-info/ws/ws-host/rpc-host-capability) + 4 /api/remote/*. -->
 
-| 路由                      | 行为                                                                                     |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| `GET /healthz`            | `200 {"status":"ok"}`（聚合 `HostPort`；host 降级 → `503 {"status":"unavailable",...}`） |
-| `GET /api/version`        | `200 {"version": <CARGO_PKG_VERSION>}`，与 `package.json` 一致                           |
-| `GET /api/server-info`    | 编译期 server 元信息（`src/lib.rs:285`）                                                 |
-| `GET /ws`                 | channel RPC WebSocket 升级（`ws_upgrade` → `nc-code-channels` registry，`lib.rs:286`）    |
-| `POST /api/remote/connect` | SSH `-L` / `ws` 转发，registry 建真实 WS facade（`remote_api.rs:53`）                  |
-| `POST /api/remote/bind`    | host 侧 bind（`remote_api.rs:54`）                                                       |
-| `POST /api/remote/dispose` | 幂等 Dispose（`remote_api.rs:55`）                                                      |
-| `GET /api/remote/sessions` | 窗口逻辑会话列表（`remote_api.rs:56`）                                                   |
-| 未知 `/api/*`（任意方法） | `404 {"error":"not_found"}`，**绝不**落到 HTML fallback                                  |
-| 非 `/api` 的 GET          | tower-http `ServeDir` 静态资源；未命中 → `ServeFile(index.html)` SPA 回退                |
+## 路由（`channel_router`，`src/lib.rs`）
 
-（另有两条 catch-all ` /api` / `/api/{*key}` → JSON 404，`lib.rs:291-292`，不计入 8 条 live 路由。）
+| 路由                            | 行为                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GET /healthz`                  | `200 {"status":"ok"}`（聚合 `HostPort`；host 降级 → `503 {"status":"unavailable",...}`）                    |
+| `GET /api/version`              | `200 {"version": <CARGO_PKG_VERSION>}`，与 `package.json` 一致                                              |
+| `GET /api/server-info`          | 编译期 server 元信息                                                                                        |
+| `GET /ws`                       | channel RPC WebSocket 升级（`ws_upgrade` → `nc-code-channels` registry）                                    |
+| `POST /api/rpc-host-capability` | 签发一次性可信 host capability（`host_capability.rs`，TTL 30s，用后即焚）                                   |
+| `GET /ws/host`                  | 仅接受未过期且未使用的 capability 头（`x-nc-code-rpc-host-capability`）；缺失/重放/过期 → `401`，换帧前拒绝 |
+| `POST /api/remote/connect`      | SSH `-L` / `ws` 转发，registry 建真实 WS facade（`remote_api.rs`）                                          |
+| `POST /api/remote/bind`         | host 侧 bind（`remote_api.rs`）                                                                             |
+| `POST /api/remote/dispose`      | 幂等 Dispose（`remote_api.rs`）                                                                             |
+| `GET /api/remote/sessions`      | 窗口逻辑会话列表（`remote_api.rs`）                                                                         |
+| 未知 `/api/*`（任意方法）       | `404 {"error":"not_found"}`，**绝不**落到 HTML fallback                                                     |
+| 非 `/api` 的 GET                | tower-http `ServeDir` 静态资源；未命中 → `ServeFile(index.html)` SPA 回退                                   |
+
+（另有两条 catch-all ` /api` / `/api/{*key}` → JSON 404，不计入 live 路由。）
 
 ## HostPort（开放接线）
 

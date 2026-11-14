@@ -15,12 +15,12 @@ files under `~/.claude/projects` are never modified.
 
 ## 2. Ownership
 
-| Concern | Single owner |
-| --- | --- |
-| Discovering source files, deciding what text is user-visible | `nc-code-services-agent/src/claude_import.rs` |
-| Row shapes, model history, `turn_history_starts`, durability | `nc-code-host` (`session/import` → `open_session_with_id`) |
-| Task membership (pin/archive/delete/order) and `migrationSource` | `TaskIndexStore` |
-| Runtime model/provider selection after import | the workspace's current config, **never** the source |
+| Concern                                                          | Single owner                                               |
+| ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| Discovering source files, deciding what text is user-visible     | `nc-code-services-agent/src/claude_import.rs`              |
+| Row shapes, model history, `turn_history_starts`, durability     | `nc-code-host` (`session/import` → `open_session_with_id`) |
+| Task membership (pin/archive/delete/order) and `migrationSource` | `TaskIndexStore`                                           |
+| Runtime model/provider selection after import                    | the workspace's current config, **never** the source       |
 
 The task channel must not write transcript rows itself, and the host must not know Claude's
 JSONL format. The channel parses; the host persists.

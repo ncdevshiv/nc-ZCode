@@ -1,0 +1,39 @@
+{
+  "provider": "native-sidecar",
+  "crates": [
+    "nc-code-diff",
+    "nc-code-scan",
+    "nc-code-watch",
+    "nc-code-proc",
+    "nc-code-image"
+  ],
+  "manifestFingerprint": "1bf89c738f47c934d1d9011264dee892131b290dfb4ea5955a522e75293a4a3d",
+  "platform": "win32-x64",
+  "binaries": [
+    {
+      "crate": "nc-code-diff",
+      "file": "zcode-diff.exe",
+      "sha256": "3428cd0bfc10ef6f2897c7fe6283f0e1542a58d45c45aa25e5ce9913bb56c54f"
+    },
+    {
+      "crate": "nc-code-scan",
+      "file": "zcode-scan.exe",
+      "sha256": "adc3195c84ab10ed3cb035442186dd67d8ba443d7e790f9d084f71b5c1f81210"
+    },
+    {
+      "crate": "nc-code-watch",
+      "file": "zcode-watch.exe",
+      "sha256": "fa82c19be7b57604b804df655651e78d523342b61fa58845676bd7d395a58aed"
+    },
+    {
+      "crate": "nc-code-proc",
+      "file": "zcode-proc.exe",
+      "sha256": "d670c40823d04ae882dc3a27aba1fadee1fa4ce51fda091096ff02781ffcb1a9"
+    },
+    {
+      "crate": "nc-code-image",
+      "file": "zcode-image.exe",
+      "sha256": "9072c77fb2b14f131e746ac115046aabbf7139d8e1c87db110b55a12cc537c5a"
+    }
+  ]
+}

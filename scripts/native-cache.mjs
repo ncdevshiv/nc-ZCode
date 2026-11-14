@@ -140,7 +140,9 @@ function commandStatus() {
   }, 0);
   report[".pdb files"] = `${pdbs.length} (${formatBytes(pdbBytes)})`;
   const incrementalSessions = existsSync(join(debugDir, "incremental"))
-    ? readdirSync(join(debugDir, "incremental"), { withFileTypes: true }).filter((e) => e.isDirectory()).length
+    ? readdirSync(join(debugDir, "incremental"), { withFileTypes: true }).filter((e) =>
+        e.isDirectory(),
+      ).length
     : 0;
   report["incremental sessions"] = String(incrementalSessions);
   return report;
@@ -208,7 +210,9 @@ function commandPrunePdb({ dryRun }) {
   let reclaimed = 0;
   for (const pdb of pdbs) {
     const stem = pdb.slice(0, -".pdb".length);
-    const siblings = [".exe", ".rlib", ".dll", ".so", ".dylib", ".a"].map((extension) => `${stem}${extension}`);
+    const siblings = [".exe", ".rlib", ".dll", ".so", ".dylib", ".a"].map(
+      (extension) => `${stem}${extension}`,
+    );
     if (siblings.some((candidate) => existsSync(candidate))) continue;
     let size = 0;
     try {
@@ -259,15 +263,20 @@ function commandBudget() {
   console.log("budget check (thresholds from docs/engineering/resource-budget.md)");
   let overBudget = false;
   for (const [label, limit] of Object.entries(BUDGET)) {
-    const path = label === "target/" ? targetDir : join(debugDir, label.replace("target/debug/", ""));
+    const path =
+      label === "target/" ? targetDir : join(debugDir, label.replace("target/debug/", ""));
     const bytes = directorySize(path);
     const ratio = bytes / limit;
     const flag = ratio > 1 ? "OVER" : ratio > 0.8 ? "near" : "ok";
     if (ratio > 1) overBudget = true;
-    console.log(`  ${flag.padEnd(4)} ${label.padEnd(26)} ${formatBytes(bytes).padStart(12)} / ${formatBytes(limit)}`);
+    console.log(
+      `  ${flag.padEnd(4)} ${label.padEnd(26)} ${formatBytes(bytes).padStart(12)} / ${formatBytes(limit)}`,
+    );
   }
   console.log(`  ${"".padEnd(4)} ${".pdb files".padEnd(26)} ${status[".pdb files"].padStart(12)}`);
-  console.log(`  ${"".padEnd(4)} ${"incremental sessions".padEnd(26)} ${status["incremental sessions"].padStart(12)}`);
+  console.log(
+    `  ${"".padEnd(4)} ${"incremental sessions".padEnd(26)} ${status["incremental sessions"].padStart(12)}`,
+  );
   if (overBudget) {
     console.log("\nover budget: run `bun scripts/native-cache.mjs gc`");
     process.exitCode = 1;

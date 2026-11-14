@@ -14,7 +14,10 @@ path = "src/main.rs"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = ["tray-icon", "unstable"] }
+# DevTools surface: Electron shipped the Toggle DevTools menu item in production too, so
+# the release build must expose the same commands (they are unavailable without this
+# feature, which is what broke `cargo build --release`). See `app_menu` / `browser_view`.
+tauri = { version = "2", features = ["tray-icon", "unstable", "devtools"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -42,23 +45,41 @@ sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio.workspace = true
 nc-code-app = { path = "../nc-code-app" }
+nc-code-services-agent = { path = "../nc-code-services-agent" }
 nc-code-server = { path = "../nc-code-server" }
 nc-code-orchestrator = { path = "../nc-code-orchestrator" }
 nc-code-service-core = { path = "../nc-code-service-core" }
+nc-code-rpc = { path = "../nc-code-rpc" }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Power", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Power",
+  "Win32_System_Threading",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSImage", "NSBitmapImageRep"] }
 objc2-core-foundation = { version = "0.3", features = ["alloc"] }
 objc2-foundation = "0.3"
-objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "WKPDFConfiguration", "block2"] }
+objc2-web-kit = { version = "0.3", features = [
+  "WKWebView",
+  "WKSnapshotConfiguration",
+  "WKPDFConfiguration",
+  "block2",
+] }
 block2 = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]

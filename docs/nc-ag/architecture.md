@@ -25,22 +25,22 @@ NcagRuntime
 
 The composition is shared by all three entries:
 
-| Entry | How NC-AG is mounted |
-| --- | --- |
-| `zcode-server` (web/remote) | `ServerOptions.ncag = Some(runtime)`; router merged before the SPA fallback |
-| `zcode-shell` (desktop) | same field, runtime built from `AppPaths` (warns and disables if config is invalid) |
-| `zcode-ncag` (headless) | standalone axum service, useful for operations and CI |
+| Entry                       | How NC-AG is mounted                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| `zcode-server` (web/remote) | `ServerOptions.ncag = Some(runtime)`; router merged before the SPA fallback         |
+| `zcode-shell` (desktop)     | same field, runtime built from `AppPaths` (warns and disables if config is invalid) |
+| `zcode-ncag` (headless)     | standalone axum service, useful for operations and CI                               |
 
 ## 2. Ownership model
 
-| State | Single owner | Everyone else |
-| --- | --- | --- |
-| tasks, agents, leases, decisions, requests | `Store` (row-level) | reads through store API |
-| task/agent/request transitions | `Orchestrator` | never writes status directly |
-| agent transcript + worktree | one `AgentRuntime` per agent | reads events/rows |
-| worktree commits and integration | `GitRepo` (integration manager) | never merges on its own |
-| audit chain | `Store::append_audit` | verifies only |
-| provider credentials | provider store (`provider-config-rust-v1.json`) | NC-AG never persists a secret |
+| State                                      | Single owner                                    | Everyone else                 |
+| ------------------------------------------ | ----------------------------------------------- | ----------------------------- |
+| tasks, agents, leases, decisions, requests | `Store` (row-level)                             | reads through store API       |
+| task/agent/request transitions             | `Orchestrator`                                  | never writes status directly  |
+| agent transcript + worktree                | one `AgentRuntime` per agent                    | reads events/rows             |
+| worktree commits and integration           | `GitRepo` (integration manager)                 | never merges on its own       |
+| audit chain                                | `Store::append_audit`                           | verifies only                 |
+| provider credentials                       | provider store (`provider-config-rust-v1.json`) | NC-AG never persists a secret |
 
 Duplicate execution is prevented by `DispatchGuard`: one task id can be in flight once,
 and a second dispatch attempt returns "not started" instead of spawning another agent.
@@ -90,7 +90,7 @@ expiry, mode) instead of silently queueing.
 
 - one git worktree per task at `<git-common-dir>/ncag-worktrees/<task-id>`, branch `ncag/<task-id>`;
 - the agent can only read/write inside that worktree (path normalisation + canonical prefix check);
-- integration merges into the project branch in a *scratch* worktree, runs the project's
+- integration merges into the project branch in a _scratch_ worktree, runs the project's
   test command there, commits, then moves the branch reference (and fast-forwards the
   operator's checkout when it is on that branch);
 - a merge whose tree equals the base is integrated without a second commit;
@@ -113,16 +113,16 @@ messages and usage rows are never rewritten.
 
 ## 8. Security
 
-| Control | Implementation |
-| --- | --- |
-| agent permissions | `security::effective_permissions` intersects the profile declaration with the role ceiling (reviewers/auditors are read-only) |
-| tool permissions | `tools::invoke` refuses on the first missing permission (`permission_denied`) |
-| workspace confinement | absolute/`..`/symlink escape rejected (`path_escapes_workspace`) |
-| command policy | project allowlist, prefix match, refused commands are audited |
-| untrusted content | `security::wrap_untrusted` sanitises directive-like lines and marks the block as DATA |
-| secret hygiene | `redact`/`scrub_value` strip bearer tokens, `sk-…`, API-key fields and private keys from logs, evidence, messages and API payloads |
-| audit integrity | hash chain (`sha256(prev|actor|action|detail|at)`), `/audit/verify` reports the first broken row |
-| API token | optional; when configured, `?token=` or `Authorization: Bearer` is required |
+| Control               | Implementation                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- | ------ | ------ | --------------------------------------------------- |
+| agent permissions     | `security::effective_permissions` intersects the profile declaration with the role ceiling (reviewers/auditors are read-only)      |
+| tool permissions      | `tools::invoke` refuses on the first missing permission (`permission_denied`)                                                      |
+| workspace confinement | absolute/`..`/symlink escape rejected (`path_escapes_workspace`)                                                                   |
+| command policy        | project allowlist, prefix match, refused commands are audited                                                                      |
+| untrusted content     | `security::wrap_untrusted` sanitises directive-like lines and marks the block as DATA                                              |
+| secret hygiene        | `redact`/`scrub_value` strip bearer tokens, `sk-…`, API-key fields and private keys from logs, evidence, messages and API payloads |
+| audit integrity       | hash chain (`sha256(prev                                                                                                           | actor | action | detail | at)`), `/audit/verify` reports the first broken row |
+| API token             | optional; when configured, `?token=` or `Authorization: Bearer` is required                                                        |
 
 ## 9. Cost control
 
