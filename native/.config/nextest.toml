@@ -77,3 +77,4 @@ max-threads = 1
 [[profile.external.overrides]]
 filter = 'kind(lib) or kind(bin) or kind(test)'
 test-group = "external"
+
