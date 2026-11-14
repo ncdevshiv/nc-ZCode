@@ -65,14 +65,14 @@ impl BlockingHandle {
 
     fn write(&self, params: WriteParams) -> Result<(), ServiceError> {
         self.with_terminal(&params.id, |entry| entry.terminal.write(&params.data))?
-            .map_err(|error| ServiceError::new(error))
+            .map_err(ServiceError::new)
     }
 
     fn resize(&self, params: ResizeParams) -> Result<(), ServiceError> {
         self.with_terminal(&params.id, |entry| {
             entry.terminal.resize(params.cols, params.rows)
         })?
-        .map_err(|error| ServiceError::new(error))
+        .map_err(ServiceError::new)
     }
 }
 
@@ -211,18 +211,6 @@ impl TerminalService {
         .map_err(|error| ServiceError::new(format!("terminal create task failed: {error}")))??;
 
         Ok(create_result(&id, &shell, &font_profile, self.platform))
-    }
-
-    fn write(&self, params: WriteParams) -> Result<(), ServiceError> {
-        self.with_terminal(&params.id, |entry| entry.terminal.write(&params.data))?
-            .map_err(ServiceError::new)
-    }
-
-    fn resize(&self, params: ResizeParams) -> Result<(), ServiceError> {
-        self.with_terminal(&params.id, |entry| {
-            entry.terminal.resize(params.cols, params.rows)
-        })?
-        .map_err(ServiceError::new)
     }
 
     /// `cleanupTerminal`: kill, dispose the emitters, forget the terminal. Missing ids are
@@ -431,21 +419,19 @@ impl Channel for TerminalService {
             "write" => {
                 let params = decode_write_params(&args.required_json(0, "params")?)?;
                 let service = self.clone_for_blocking();
-                let outcome =
-                    tokio::task::spawn_blocking(move || service.write(params))
-                        .await
-                        .map_err(|error| ServiceError::new(format!("terminal write task failed: {error}")))?
-                        .map_err(ChannelFailure::from)?;
+                tokio::task::spawn_blocking(move || service.write(params))
+                    .await
+                    .map_err(|error| ServiceError::new(format!("terminal write task failed: {error}")))?
+                    .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
             "resize" => {
                 let params = decode_resize_params(&args.required_json(0, "params")?)?;
                 let service = self.clone_for_blocking();
-                let outcome =
-                    tokio::task::spawn_blocking(move || service.resize(params))
-                        .await
-                        .map_err(|error| ServiceError::new(format!("terminal resize task failed: {error}")))?
-                        .map_err(ChannelFailure::from)?;
+                tokio::task::spawn_blocking(move || service.resize(params))
+                    .await
+                    .map_err(|error| ServiceError::new(format!("terminal resize task failed: {error}")))?
+                    .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
             "dispose" => {

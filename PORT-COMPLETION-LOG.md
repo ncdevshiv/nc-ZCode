@@ -1540,9 +1540,11 @@ bundled.
 ## 2026-11-14 — Full localization pass: zero Node/TS backend, zero ZCode cloud, marketplace seeding
 
 ### Actor
+
 ZCode agent (feat/rust-native-host)
 
 ### Action
+
 1. **Removed the last product-tree Node/TS backend code** (deletion protocol: R2 —
    parity-verified Rust replacements exist and the consumer paths were already cut):
    - `packages/shared/src/node/**` + `shared/src/node.ts` (atomicFileLock,
@@ -1553,8 +1555,8 @@ ZCode agent (feat/rust-native-host)
    - `packages/provider-node/**` (deleted earlier in the working tree; now also out of
      workspaces, typecheck graph and `architecture-policy.yaml`);
    - `apps/zcode-cli/**` (remaining git-tracked files removed; workspaces entry dropped);
-   - root scratch scripts (56 tracked files: add_tests*, check_*, debug_*, fix_*, find_*,
-     read_*, regen_*, retry_*, board_update*, boundary_*, parity_*, run_parity.ps1, …);
+   - root scratch scripts (56 tracked files: add*tests\*, check*_, debug\__, fix*\*, find*_,
+     read\__, regen*\*, retry*_, board_update_, boundary*\*, parity*\*, run_parity.ps1, …);
    - CLI-only build scripts: `build-desktop-agent-cli.mjs`, `stage-agent-bundle.mjs`,
      `compile-desktop-agent-bytecode.cjs`, `desktop-agent-bytecode-runtime.cjs`,
      `bench-session-read.mjs`, `scripts/tui/`, `zcode-distribution/assets.mjs`;
@@ -1579,7 +1581,7 @@ ZCode agent (feat/rust-native-host)
 4. **Marketplace seeding gap fixed (Rust)**: the official marketplace record was
    only ever written by the retired TS desktop. Ported
    `ensureDefaultPluginMarketplaces` → `nc_code_services_plugins::
-   marketplace_store::ensure_default_plugin_marketplaces`, called from
+marketplace_store::ensure_default_plugin_marketplaces`, called from
    `overview_data`, `install_plugin`, `update_plugin_marketplace`,
    `update_marketplace` and `ensure_marketplace_manifest_available` (same sites as
    the TS original). Fresh data roots now see `zcode-plugins-official` and the
@@ -1598,6 +1600,7 @@ ZCode agent (feat/rust-native-host)
    (`clippy::invisible_characters` is deny-by-default); stripped.
 
 ### Why
+
 Objective: complete the Rust port — no backend TS/Node, no ZCode auth/remote
 capabilities, Tauri-only desktop, local-first marketplace/skills/MCP. The
 code-only audit (not docs) showed the `ts-tui-deferred-port` escape hatch still
@@ -1607,11 +1610,13 @@ Rust plugin service could never surface the official marketplace on a fresh
 machine.
 
 ### How
+
 Code-first audit (grep/`git ls-files`, never trusting READMEs) → deletion per
 the R1/R2 protocol with legacy/ copies as rollback → gates re-run per phase →
 spec updated (`specs/native-test-architecture.md` §9) for the test-group model.
 
 ### Files
+
 `package.json`, `architecture-policy.yaml`, `packages/shared/package.json`,
 `packages/shared/src/**` (removals), `packages/provider-node/**` (removal),
 `apps/zcode-cli/**` (removal), `packages/services/src/index.ts`,
@@ -1623,6 +1628,7 @@ spec updated (`specs/native-test-architecture.md` §9) for the test-group model.
 `native/.config/nextest.toml`, `specs/native-test-architecture.md`.
 
 ### Evidence
+
 ```text
 bun run typecheck            -> exit 0
 bun run lint                 -> 0 errors (61 warnings)
@@ -1647,7 +1653,8 @@ build-zcode --skip-build     -> tarball staged; extracted run serves /healthz 20
 ```
 
 ### Deletions
-All listed in *Action* 1–3. Every path has a parity-verified Rust replacement or
+
+All listed in _Action_ 1–3. Every path has a parity-verified Rust replacement or
 is a retired-surface stub kept as an honest disabled contract; rollback is
 `git revert` of this commit (legacy/ copies also retain the last TS versions).
 No blind deletions: each cluster was checked for live importers first (grep +
