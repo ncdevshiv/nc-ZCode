@@ -44,6 +44,38 @@ pub struct TerminalService {
     platform: Platform,
 }
 
+/// Shared state subset the blocking pool needs for `write`/`resize`.
+#[derive(Clone)]
+struct BlockingHandle {
+    terminals: Arc<Mutex<HashMap<String, TerminalEntry>>>,
+}
+
+impl BlockingHandle {
+    fn with_terminal<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce(&TerminalEntry) -> T,
+    ) -> Result<T, ServiceError> {
+        let terminals = self.terminals.lock().expect("terminal map");
+        let entry = terminals
+            .get(id)
+            .ok_or_else(|| ServiceError::new(format!("Terminal not found: {id}")))?;
+        Ok(action(entry))
+    }
+
+    fn write(&self, params: WriteParams) -> Result<(), ServiceError> {
+        self.with_terminal(&params.id, |entry| entry.terminal.write(&params.data))?
+            .map_err(|error| ServiceError::new(error))
+    }
+
+    fn resize(&self, params: ResizeParams) -> Result<(), ServiceError> {
+        self.with_terminal(&params.id, |entry| {
+            entry.terminal.resize(params.cols, params.rows)
+        })?
+        .map_err(|error| ServiceError::new(error))
+    }
+}
+
 /// Parameters of `create`, already validated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreateParams {
@@ -95,6 +127,14 @@ impl TerminalService {
 
     fn take_id(&self) -> String {
         self.next_id.fetch_add(1, Ordering::Relaxed).to_string()
+    }
+
+    /// `Arc` clone for `spawn_blocking` closures (`write`/`resize` move blocking
+    /// ConPTY syscalls off the async runtime).
+    fn clone_for_blocking(&self) -> BlockingHandle {
+        BlockingHandle {
+            terminals: Arc::clone(&self.terminals),
+        }
     }
 
     fn with_terminal<T>(
@@ -383,14 +423,29 @@ impl Channel for TerminalService {
                 let params = decode_create_params(&args.required_json(0, "params")?)?;
                 Ok(WireValue::Json(self.create(params).await?))
             }
+            // write/resize are blocking ConPTY syscalls. On Windows a resize can block
+            // for minutes while the console is still initializing, and a write can block
+            // when the shell has not drained its input yet. Running them inline would
+            // freeze the whole channel runtime (current-thread test runtimes starve every
+            // other promise), so they go to the blocking pool like `create`.
             "write" => {
                 let params = decode_write_params(&args.required_json(0, "params")?)?;
-                self.write(params)?;
+                let service = self.clone_for_blocking();
+                let outcome =
+                    tokio::task::spawn_blocking(move || service.write(params))
+                        .await
+                        .map_err(|error| ServiceError::new(format!("terminal write task failed: {error}")))?
+                        .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
             "resize" => {
                 let params = decode_resize_params(&args.required_json(0, "params")?)?;
-                self.resize(params)?;
+                let service = self.clone_for_blocking();
+                let outcome =
+                    tokio::task::spawn_blocking(move || service.resize(params))
+                        .await
+                        .map_err(|error| ServiceError::new(format!("terminal resize task failed: {error}")))?
+                        .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
             "dispose" => {
