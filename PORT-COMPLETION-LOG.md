@@ -1555,8 +1555,8 @@ ZCode agent (feat/rust-native-host)
    - `packages/provider-node/**` (deleted earlier in the working tree; now also out of
      workspaces, typecheck graph and `architecture-policy.yaml`);
    - `apps/zcode-cli/**` (remaining git-tracked files removed; workspaces entry dropped);
-   - root scratch scripts (56 tracked files: add*tests\*, check*_, debug\__, fix*\*, find*_,
-     read\__, regen*\*, retry*_, board_update_, boundary*\*, parity*\*, run_parity.ps1, …);
+   - root scratch scripts (56 tracked files: add*tests\*, check*\_, debug\__, fix*\*, find*_,
+     read\__, regen*\*, retry*_, board*update*, boundary*\*, parity*\*, run_parity.ps1, …);
    - CLI-only build scripts: `build-desktop-agent-cli.mjs`, `stage-agent-bundle.mjs`,
      `compile-desktop-agent-bytecode.cjs`, `desktop-agent-bytecode-runtime.cjs`,
      `bench-session-read.mjs`, `scripts/tui/`, `zcode-distribution/assets.mjs`;

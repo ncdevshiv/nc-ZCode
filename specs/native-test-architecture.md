@@ -239,3 +239,63 @@ parallelism they starve each other and tests that pass in ~1 s solo time out at
 
 Commands: `bun run native:test:fast|component|e2e|external|doc` (see §2). The
 full gate remains `bun run native:test` plus `native:test:doc`.
+
+## 11. 2026-11-14 — Granularity, real-shell cost, and determinism plan
+
+Code-first audit of the 2026-11-14 runs (404/417 e2e passed; every failure was a
+real-shell terminal test timing out at 360 s) produced this improvement plan.
+Measured facts behind it:
+
+- The consolidated host binary runs each of its 171 tests as a separate nextest
+  process, so the single-binary consolidation does **not** serialize tests. The
+  earlier starvation theory was wrong; the real costs are per-test process work:
+  spawning `zcode-host` (~50 ms), the scripted SSE provider, and — for the
+  terminal suites — a real ConPTY + `pwsh` shell.
+- A blocking `write`/`resize` on the tokio current-thread test runtime stalled
+  every other promise for the duration of a slow ConPTY syscall (measured
+  300–550 s under load). Fixed in `nc-code-services-terminal`: `write` and
+  `resize` now run on the blocking pool like `create`
+  (`terminal.rs` `BlockingHandle`).
+- `channel_registry_e2e` did not answer ConPTY's `ESC[6n` cursor query; the
+  shell's PSReadLine blocked until it got `ESC[1;1R`, which is why one test
+  consumed 200–570 s. It now answers the query during warm-up, like `pty_e2e`.
+- `dispose_all_terminates_every_live_terminal` asserted "subscription closed"
+  while pre-kill bytes were still buffered on the bus; it now drains buffered
+  frames before asserting `None`.
+
+### 11.1 Implemented in this pass
+
+1. Test groups in `native/.config/nextest.toml`: `e2e-host` (2 threads, all e2e)
+   and `pty` (1 thread, `package(nc-code-services-terminal)`, 600 s × 1
+   timeout). `profile.e2e.max-threads` is ignored by nextest 0.9.151 — do not
+   reintroduce it.
+2. Blocking-pool `write`/`resize` (above) and the cursor-handshake /
+   drain-before-close fixes in the two terminal suites.
+3. Environment isolation: `host_command()` strips the desktop-injected provider
+   env vars; `protocol_methods_e2e::compact_rejects…` widened its in-flight
+   window to 10 s with a 3 s provider delay (load-robust).
+
+### 11.2 Next increments (ordered by value/risk)
+
+1. **Split the consolidated host binary by cost class.** Keep
+   `tests/consolidated.rs` for the cheap stdio tests, but move the five
+   real-shell terminal tests into their own target (or keep them in
+   `nc-code-services-terminal`, where they already live). This keeps the 360 s
+   default budget honest for everything that is not a real shell.
+2. **Testkit adoption for the consolidated suites.** `nc-code-testkit` already
+   provides `TestWorkspace`/`SpawnedServer`/`wait_until`; `tests/common/mod.rs`
+   still hand-rolls `HostProcess`/`Client`/`ScriptedResponder`. Reusing the
+   testkit removes ~700 lines of duplicated harness and gives one place to
+   enforce the env-isolation rules added this pass.
+3. **Warm-shell reuse for terminal tests.** Each terminal test pays ConPTY +
+   `pwsh` startup (0.3 s idle, minutes under load). A shared fixture that spawns
+   one shell per test binary and recycles it between tests (with explicit
+   reset) would cut the terminal tier from minutes to seconds. Requires care:
+   cursor-query answering and per-test state reset must stay deterministic.
+4. **JUnit + timing output for nextest.** `--final-status-level` and the JSON
+   reporter would let CI publish per-test timings, making budget regressions
+   visible without hand-reading logs.
+5. **Defender/first-launch cost.** Every rebuilt test binary is a fresh hash for
+   Windows Defender; the 100–500 s first-shell latency correlates with that.
+   If it persists, add the repo to Defender exclusions on dev machines (ops
+   action, not a code change) or pre-warm shells in the external tier.

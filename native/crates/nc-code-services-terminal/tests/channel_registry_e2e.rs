@@ -159,11 +159,24 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
         ))
         .expect("dispatch listen");
 
-    // The child answers, so the connection must emit EventFire frames for id 1.
+    // ConPTY asks for a cursor-position report (ESC[6n) while the console starts;
+    // PSReadLine blocks until it gets ESC[1;1R. A real client answers automatically,
+    // so the test must too - otherwise the shell never processes the queued `exit`.
+    let warm_up = next_message(&mut harness, Duration::from_secs(30)).await;
+    let _ = warm_up; // banner bytes (may arrive in any number of frames)
     harness
         .connection
         .handle_payload(&promise(
             2,
+            "write",
+            vec![WireValue::Json(json!({ "id": &id, "data": "\u{1b}[1;1R" }))],
+        ))
+        .expect("dispatch cursor report");
+    // The child answers, so the connection must emit EventFire frames for id 1.
+    harness
+        .connection
+        .handle_payload(&promise(
+            3,
             "write",
             vec![WireValue::Json(json!({ "id": &id, "data": "exit\r" }))],
         ))
@@ -187,7 +200,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
                 }
             }
             ChannelMessage::PromiseSuccess { id: request, data } => {
-                if request == 2 {
+                if request == 2 || request == 3 || request == 4 {
                     assert_eq!(data, WireValue::Undefined, "write resolves to undefined");
                     saw_write_response = true;
                 }
@@ -201,7 +214,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     harness
         .connection
         .handle_payload(&promise(
-            3,
+            4,
             "resize",
             vec![WireValue::Json(
                 json!({ "id": &id, "cols": 64, "rows": 16 }),
@@ -215,8 +228,9 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     let resize_deadline = std::time::Instant::now() + Duration::from_secs(10);
     while resized.is_none() && std::time::Instant::now() < resize_deadline {
         match next_message(&mut harness, Duration::from_secs(10)).await {
-            Some(ChannelMessage::PromiseSuccess { id: 3, data }) => resized = Some(data),
-            Some(ChannelMessage::PromiseError { id: 3, data }) => {
+            Some(ChannelMessage::PromiseSuccess { id: 4, data }) => resized = Some(data),
+            Some(ChannelMessage::PromiseSuccess { id: 3, .. }) => continue,
+            Some(ChannelMessage::PromiseError { id: 4, data }) => {
                 panic!("resize failed: {data}")
             }
             Some(ChannelMessage::EventFire { .. }) => continue,
@@ -239,7 +253,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     harness
         .connection
         .handle_payload(&event_listen(
-            4,
+            5,
             "onDynamicExit",
             WireValue::String(id.clone()),
         ))
@@ -248,14 +262,27 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     harness
         .connection
         .handle_payload(&promise(
-            5,
+            6,
             "dispose",
             vec![WireValue::Json(json!({ "id": &id }))],
         ))
         .expect("dispatch dispose");
-    let disposed = next_message(&mut harness, Duration::from_secs(15)).await;
+    // The exit-write ack (id 3) can still be queued ahead of the dispose ack.
+    let mut disposed = None;
+    for _ in 0..10 {
+        match next_message(&mut harness, Duration::from_secs(15)).await {
+            Some(ChannelMessage::PromiseSuccess { id: 6, data }) => {
+                disposed = Some(ChannelMessage::PromiseSuccess { id: 6, data });
+                break;
+            }
+            Some(ChannelMessage::PromiseSuccess { .. }) => continue,
+            Some(ChannelMessage::EventFire { .. }) => continue,
+            Some(other) => panic!("unexpected frame: {other:?}"),
+            None => break,
+        }
+    }
     assert!(
-        matches!(disposed, Some(ChannelMessage::PromiseSuccess { id: 5, .. })),
+        matches!(disposed, Some(ChannelMessage::PromiseSuccess { id: 6, .. })),
         "dispose must resolve, got {disposed:?}"
     );
     assert_eq!(harness.service.open_count(), 0);
@@ -264,7 +291,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     harness
         .connection
         .handle_payload(&promise(
-            6,
+            7,
             "write",
             vec![WireValue::Json(json!({ "id": &id, "data": "x" }))],
         ))
@@ -272,7 +299,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
     let mut error = None;
     for _ in 0..10 {
         match next_message(&mut harness, Duration::from_secs(5)).await {
-            Some(ChannelMessage::PromiseError { id: 6, data }) => {
+            Some(ChannelMessage::PromiseError { id: 7, data }) => {
                 error = Some(data);
                 break;
             }
