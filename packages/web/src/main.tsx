@@ -14,7 +14,10 @@ import {
 import "@zcode/ui/styles.css";
 import { connectViaWebSocket } from "@zcode/client";
 import { createWebAuthService } from "./auth/webAuthService.js";
-import { resolveWebCommunityUrl, resolveWebHelpConfig } from "./communityUrl.js";
+import {
+  resolveWebCommunityUrl,
+  resolveWebHelpConfig,
+} from "./communityUrl.js";
 import {
   ConversationShareLandingLoader,
   ConversationShareLandingStatus,
@@ -38,14 +41,14 @@ import type {
   RemoteSessionClosedEvent,
   RemoteTarget,
   SaveFileResult,
-  ServerRemoteInfo,
   SSHConfigAliasOption,
   WSLDistro,
 } from "@zcode/shared";
 import { WEB_DEFAULT_THEME, resolveWebInitialTheme } from "./webThemeSeed.js";
-import { createRemoteWorkspaceClient } from "./tauriRemote.js";
 
-function resolveWebThemePreference(defaultTheme: Theme = WEB_DEFAULT_THEME): Theme {
+function resolveWebThemePreference(
+  defaultTheme: Theme = WEB_DEFAULT_THEME,
+): Theme {
   const saved = localStorage.getItem("zcode-theme");
   return resolveWebInitialTheme({ storedTheme: saved, defaultTheme });
 }
@@ -76,8 +79,54 @@ function resolveWebThemePreference(defaultTheme: Theme = WEB_DEFAULT_THEME): The
           ? "zai-light"
           : saved;
   document.documentElement.classList.toggle("dark", resolved === "dark");
-  document.documentElement.classList.toggle("theme-zai-light", appliedTheme === "zai-light");
-  document.documentElement.classList.toggle("theme-zai-dark", appliedTheme === "zai-dark");
+  document.documentElement.classList.toggle(
+    "theme-zai-light",
+    appliedTheme === "zai-light",
+  );
+  document.documentElement.classList.toggle(
+    "theme-zai-dark",
+    appliedTheme === "zai-dark",
+  );
+  // 恢复用户上次激活的自定义主题（运行时注入层）；主题定义由 ThemeStudio 管理。
+  {
+    let activeCustomThemeId: string | null = null;
+    try {
+      activeCustomThemeId = window.localStorage.getItem(
+        "zcode-active-custom-theme",
+      );
+    } catch {
+      activeCustomThemeId = null;
+    }
+    if (activeCustomThemeId) {
+      try {
+        const stored = window.localStorage.getItem("zcode-custom-themes");
+        const themes: unknown = stored ? JSON.parse(stored) : [];
+        const definition = Array.isArray(themes)
+          ? themes.find((theme) => {
+              return (
+                typeof theme === "object" &&
+                theme !== null &&
+                "id" in theme &&
+                (theme as { id?: unknown }).id === activeCustomThemeId
+              );
+            })
+          : undefined;
+        if (definition) {
+          document.documentElement.setAttribute(
+            "data-zcode-theme",
+            activeCustomThemeId,
+          );
+          const styleElement = document.createElement("style");
+          styleElement.id = "zcode-runtime-theme";
+          document.head.append(styleElement);
+          // 完整 token 展开在 React 挂载后由 themeEngine 接管；这里只先打标记，
+          // 避免 web 首帧之后到 React 启动之间出现“标记丢失”的主题回退。
+        }
+      } catch {
+        // 损坏的自定义主题存储不影响首帧。
+      }
+    }
+  }
 }
 
 async function resolveFeedbackUrl(): Promise<string | undefined> {
@@ -103,14 +152,20 @@ interface WebBootstrapResult {
 
 async function renderConversationSharePage(): Promise<void> {
   // Ã©Â¡ÂµÃ©ÂÂ¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã¨Â·Å¸Ã©Å¡ÂÃ¨Â·Â¯Ã¥Â¾â€žÃ¥â€°ÂÃ§Â¼â‚¬Ã¯Â¼Å¡/cn/share Ã¤Â¸Â­Ã¦â€“â€¡Ã¯Â¼Å’Ã¨Â£Â¸ /share Ã¨â€¹Â±Ã¦â€“â€¡Ã£â‚¬â€š
-  const routeLocale = resolveConversationShareRouteLocale(window.location.pathname);
+  const routeLocale = resolveConversationShareRouteLocale(
+    window.location.pathname,
+  );
   // index.html Ã¥â€ºÂºÃ¥Â®Å¡ lang="en"Ã¯Â¼â€ºÃ¤Â¸ÂÃ¥ÂÅ’Ã¦Â­Â¥Ã¤Â¼Å¡Ã¨Â®Â©Ã¤Â¸Â­Ã¦â€“â€¡Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¯Â¹Ã¦â€”Â Ã©Å¡Å“Ã§Â¢ÂÃ¤Â¸Å½Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã§Â¿Â»Ã¨Â¯â€˜Ã©Æ’Â½Ã¦Å Â¥Ã©â€â„¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã£â‚¬â€š
   document.documentElement.lang = routeLocale;
   // Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¿â€¦Ã©Â¡Â»Ã¨Â®Â¾Ã§Â½Â® titleÃ¯Â¼Å¡Ã¥ÂÂ¦Ã¥Ë†â„¢Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã¦Â â€¡Ã§Â­Â¾Ã¥ÂÂªÃ¦ËœÂ¾Ã§Â¤Âº index.html Ã§Å¡â€žÃ©â‚¬Å¡Ã§â€Â¨Ã¦Â â€¡Ã©Â¢ËœÃ£â‚¬â€š
   // Ã¤Â¼Å¡Ã¨Â¯ÂÃ¦Â â€¡Ã©Â¢ËœÃ¨Â¦ÂÃ§Â­â€° preview Ã¥Å Â Ã¨Â½Â½Ã¥Â®Å’Ã¯Â¼Å’Ã¥â€¦Ë†Ã§Â»â„¢Ã¤Â¸â‚¬Ã¤Â¸ÂªÃ¨Â¯Â­Ã¨Â¨â‚¬Ã¦Â­Â£Ã§Â¡Â®Ã§Å¡â€žÃ¥â€¦Å“Ã¥Âºâ€¢Ã£â‚¬â€š
   document.title =
-    routeLocale === "zh-CN" ? "ZCode Ã¤Â¼Å¡Ã¨Â¯ÂÃ¥Ë†â€ Ã¤ÂºÂ«" : "ZCode Conversation Share";
-  const shareCode = resolveConversationShareCodeFromPath(window.location.pathname);
+    routeLocale === "zh-CN"
+      ? "ZCode Ã¤Â¼Å¡Ã¨Â¯ÂÃ¥Ë†â€ Ã¤ÂºÂ«"
+      : "ZCode Conversation Share";
+  const shareCode = resolveConversationShareCodeFromPath(
+    window.location.pathname,
+  );
   if (!shareCode) {
     root.render(
       <ConversationShareLandingStatus
@@ -122,9 +177,11 @@ async function renderConversationSharePage(): Promise<void> {
   }
 
   const endpointOrigin =
-    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") ||
+    window.location.origin;
   const mockMode =
-    import.meta.env.DEV && import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
+    import.meta.env.DEV &&
+    import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
   // Share Ã¥Å Â Ã¨Â½Â½Ã¥Â¤Â±Ã¨Â´Â¥Ã¤Â¸ÂÃ¨Æ’Â½Ã¥ÂÂªÃ¦Å“â€°Ã©â‚¬Å¡Ã§â€Â¨ network Ã¦â€“â€¡Ã¦Â¡Ë†Ã¯Â¼Å¡Ã©Å“â‚¬Ã¨Â¦ÂÃ¥Å’ÂºÃ¥Ë†â€  mockÃ£â‚¬Âendpoint Ã©â€¦ÂÃ§Â½Â®Ã¦Ë†â€“Ã¨Â·Â¨Ã¥Å¸Å¸ fetchÃ£â‚¬â€š
   // Ã¨Â¿â„¢Ã©â€¡Å’Ã¥ÂÂªÃ¨Â®Â°Ã¥Â½â€¢Ã¨Â¿ÂÃ¨Â¡Å’Ã¦â€”Â¶Ã¨Â·Â¯Ã§â€Â±Ã¤Â¸Å½ endpointÃ¯Â¼Å’Ã¤Â¸ÂÃ¨Â®Â°Ã¥Â½â€¢Ã¥Â®Å’Ã¦â€¢Â´ pathnameÃ¯Â¼Å’Ã©ÂÂ¿Ã¥â€¦ÂÃ¦Å Å  share code Ã¥â€ â„¢Ã¥â€¦Â¥Ã¦â€”Â¥Ã¥Â¿â€”Ã£â‚¬â€š
   console.info("[conversation-share-web]", "preview_runtime_initialized", {
@@ -137,9 +194,12 @@ async function renderConversationSharePage(): Promise<void> {
     ? new (
         await import("./share/mockConversationSharePreviewClient.js")
       ).MockConversationSharePreviewClient()
-    : new ConversationSharePreviewClient({ baseUrl: `${endpointOrigin}/api/v1` });
+    : new ConversationSharePreviewClient({
+        baseUrl: `${endpointOrigin}/api/v1`,
+      });
   const getMockToken = () =>
-    mockMode && window.sessionStorage.getItem("zcode:share:mock-auth") === "owner"
+    mockMode &&
+    window.sessionStorage.getItem("zcode:share:mock-auth") === "owner"
       ? "mock-owner-token"
       : null;
   const onLogout = () => {
@@ -181,7 +241,9 @@ function createWebPlatform(): IPlatformService {
     selectFiles: () => Promise.resolve([]),
     getPathForFile: () => null,
     createTempTextAttachment: () =>
-      Promise.reject(new Error("Temporary text attachments require a desktop host")),
+      Promise.reject(
+        new Error("Temporary text attachments require a desktop host"),
+      ),
     onRemoteConnectionLog: () => () => {},
     onRemoteSessionClosed: () => () => {},
     // Web Ã§Â«Â¯Ã¦â€”Â Ã¥Â¤Å¡Ã§Âªâ€”Ã¥ÂÂ£Ã§Â®Â¡Ã§Ââ€
@@ -226,7 +288,8 @@ function createWebPlatform(): IPlatformService {
       window.open(feedbackUrl, "_blank", "noopener,noreferrer");
     },
     openCommunity: async () => {
-      const locale = document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
+      const locale =
+        document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
       const communityUrl = await resolveWebCommunityUrl(locale);
       if (!communityUrl) {
         return;
@@ -239,7 +302,8 @@ function createWebPlatform(): IPlatformService {
     },
     openInFileManager: () =>
       Promise.resolve({ success: false, error: "Not supported in web mode" }),
-    openExternalFile: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    openExternalFile: () =>
+      Promise.resolve({ success: false, error: "Not supported in web mode" }),
     registerOAuthState: (_payload) => {},
     onOAuthCallback: () => () => {},
     onPaymentCallback: () => () => {},
@@ -282,7 +346,8 @@ function createWebPlatform(): IPlatformService {
     onOpenWorkspace: () => () => {},
     onWindowFullscreenChanged: () => () => {},
     onTaskNotificationClick: () => () => {},
-    exportLogs: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    exportLogs: () =>
+      Promise.resolve({ success: false, error: "Not supported in web mode" }),
     captureWindowScreenshot: () => Promise.resolve(null),
     importChromeBrowserData: (_options) =>
       Promise.resolve({
@@ -307,7 +372,8 @@ function createWebPlatform(): IPlatformService {
     getUpdateState: () => Promise.resolve({ kind: "idle", enabled: true }),
     downloadUpdate: () => Promise.resolve(),
     cancelUpdateDownload: () => Promise.resolve(),
-    getDesktopSessionActivity: () => Promise.resolve({ runningAgentSessionCount: 0 }),
+    getDesktopSessionActivity: () =>
+      Promise.resolve({ runningAgentSessionCount: 0 }),
     getDesktopZoomLevel: () => Promise.resolve({ zoomLevel: 0 }),
     onDesktopZoomLevelChanged: () => () => {},
     onPostUpdateReleaseNotes: () => () => {},
@@ -315,7 +381,8 @@ function createWebPlatform(): IPlatformService {
     skipUpdateVersion: () => Promise.resolve(),
     quitAndInstallUpdate: () => Promise.resolve(),
     getInstalledEditors: () => Promise.resolve([]),
-    openInEditor: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    openInEditor: () =>
+      Promise.resolve({ success: false, error: "Not supported in web mode" }),
     executeDesktopCommand: () => Promise.resolve(),
     setApplicationLocale: (_locale) => Promise.resolve(),
     setTitleBarTheme: () => Promise.resolve(),
@@ -336,7 +403,10 @@ function createWebPlatform(): IPlatformService {
   };
 }
 
-type TauriInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+type TauriInvoke = (
+  command: string,
+  args?: Record<string, unknown>,
+) => Promise<unknown>;
 interface TauriDragDropEventPayload {
   type?: string;
   paths?: string[];
@@ -370,32 +440,195 @@ function tauriWebview(): TauriWebviewHandle | null {
   return tauri?.webview?.getCurrentWebview?.() ?? null;
 }
 
+interface NcuiBridge {
+  protocolVersion?: number;
+  invoke?: (name: string, payload?: Record<string, unknown>) => Promise<unknown>;
+  on?: (event: string, handler: (payload: unknown) => void) => (() => void) | void;
+}
+
+type DesktopKind = "tauri" | "ncui" | "none";
+
+function ncuiBridge(): NcuiBridge | null {
+  const bridge = (globalThis as { ncui?: NcuiBridge }).ncui;
+  return bridge?.invoke ? bridge : null;
+}
+
+function desktopKind(): DesktopKind {
+  if (tauriInvoke()) return "tauri";
+  if (ncuiBridge()) return "ncui";
+  return "none";
+}
+
+interface DesktopEventListen {
+  listen: <T>(
+    name: string,
+    handler: (event: { payload: T }) => void,
+  ) => Promise<() => void>;
+}
+
+function desktopEvent(): DesktopEventListen | null {
+  const tauri = (
+    globalThis as { __TAURI__?: { event?: DesktopEventListen } }
+  ).__TAURI__;
+  if (desktopKind() === "tauri" && tauri?.event?.listen) return tauri.event;
+  if (desktopKind() !== "ncui") return null;
+  // NC-UI has no application-defined host-to-page events. A listener for a
+  // ZCode event gets a working unsubscribe but never a fabricated payload.
+  return { listen: async () => () => {} };
+}
+
+function ncuiUnsupported(command: string, reason: string): Promise<unknown> {
+  return Promise.resolve({ unsupported: command, reason });
+}
+
+/**
+ * Translate the Tauri-shaped command names used by IPlatformService into
+ * NC-UI's built-in actions. Capabilities NC-UI does not have resolve to a
+ * named sentinel instead of a fake success; see docs/ncui-runtime-gaps.md.
+ */
+function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
+  const bridge = ncuiBridge();
+  const invokeBridge = bridge?.invoke;
+  if (!invokeBridge) {
+    return Promise.reject(new Error("ncui bridge unavailable"));
+  }
+  const call = (name: string, payload: Record<string, unknown> = {}) =>
+    invokeBridge(name, payload);
+  switch (command) {
+    case "zcode.backend_origin":
+    case "get_device_id":
+    case "app_version":
+    case "platform_info":
+    case "system_locale":
+      return call(command, args ?? {});
+    case "select_file":
+    case "select_files":
+      return call("dialog.pick_file", { title: "Select a file" }).then((raw) => {
+        const paths = (raw as { paths?: unknown })?.paths;
+        const values = Array.isArray(paths)
+          ? paths.filter((item): item is string => typeof item === "string")
+          : [];
+        return command === "select_files" ? values : (values[0] ?? null);
+      });
+    case "clipboard_write_text":
+      return call("clipboard.write_text", {
+        text: typeof args?.text === "string" ? args.text : "",
+      });
+    case "clipboard_read_text":
+      return call("clipboard.read_text", {}).then(
+        (raw) => (raw as { text?: unknown })?.text ?? "",
+      );
+    case "show_task_notification":
+      return call("notifications.show", {
+        title: typeof args?.title === "string" ? args.title : "ZCode",
+        body: typeof args?.body === "string" ? args.body : "",
+      });
+    case "open_external_url":
+      return call("shell.open", {
+        target: typeof args?.url === "string" ? args.url : "",
+        consent: true,
+      });
+    case "open_path":
+    case "open_workspace_path":
+      return call("shell.open", {
+        target: typeof args?.path === "string" ? args.path : "",
+        consent: true,
+      });
+    case "deep_link_current":
+      return call("app.link", {}).then((raw) =>
+        typeof raw === "string" ? raw : null,
+      );
+    case "window_minimize":
+      return call("window_state", { minimized: true });
+    case "window_hide":
+      return call("window_state", { visible: false });
+    case "window_show":
+      return call("window_state", { visible: true });
+    case "window_close":
+      return call("close_window", {});
+    case "window_toggle_maximize":
+      return call("window_state", {}).then((raw) => {
+        const maximized = Boolean(
+          (raw as { state?: { maximized?: boolean } })?.state?.maximized,
+        );
+        return call("window_state", { maximized: !maximized });
+      });
+    case "get_desktop_window_chrome_state":
+      return call("window_state", {}).then((raw) => ({
+        isMaximized: Boolean(
+          (raw as { state?: { maximized?: boolean } })?.state?.maximized,
+        ),
+        supportsNativeRoundedCorners: false,
+      }));
+    case "desktop_command": {
+      const requested = typeof args?.command === "string" ? args.command : "";
+      const mapped: Record<string, string> = {
+        minimizeWindow: "window_minimize",
+        toggleMaximizeWindow: "window_toggle_maximize",
+        closeWindow: "window_close",
+      };
+      const target = mapped[requested];
+      return target
+        ? ncuiInvoke(target, {})
+        : ncuiUnsupported(
+            command,
+            `desktop command ${requested} has no NC-UI native surface`,
+          );
+    }
+    default:
+      return ncuiUnsupported(
+        command,
+        "this capability is not implemented by NC-UI; see docs/ncui-runtime-gaps.md",
+      );
+  }
+}
+
+function desktopInvoke(): TauriInvoke | null {
+  if (tauriInvoke()) return tauriInvoke();
+  if (ncuiBridge()) return (command, args) => ncuiInvoke(command, args);
+  return null;
+}
+
+async function resolveDesktopWsOrigin(): Promise<string | null> {
+  if (desktopKind() !== "ncui") return null;
+  try {
+    const raw = await ncuiInvoke("zcode.backend_origin");
+    if (typeof raw !== "string") return null;
+    const url = new URL(raw);
+    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1") return null;
+    return `ws://${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
 // Desktop identity: the Rust shell persists `deviceMid` in
 // `{appConfigDir}/telemetry-state.json` (shared with the CLI/telemetry). The
 // value is primed before the first render so the synchronous `getDeviceId()`
 // contract can return it; the web fingerprint stays as the explicit fallback.
-let tauriDeviceId: string | null = null;
-let tauriDeviceIdPending: Promise<string> | null = null;
+let desktopDeviceId: string | null = null;
+let desktopDeviceIdPending: Promise<string> | null = null;
 let browserUseLifecycleBridgeInstalled = false;
 
-function primeTauriDeviceId(): Promise<string> {
-  if (tauriDeviceIdPending) return tauriDeviceIdPending;
-  const invoke = tauriInvoke();
-  tauriDeviceIdPending = (
+function primeDesktopDeviceId(): Promise<string> {
+  if (desktopDeviceIdPending) return desktopDeviceIdPending;
+  const invoke = desktopInvoke();
+  desktopDeviceIdPending = (
     invoke
       ? (invoke("get_device_id") as Promise<string>)
       : Promise.resolve(generateMobileDeviceFingerprint())
   )
     .then((value) => {
       const normalized = typeof value === "string" ? value.trim() : "";
-      tauriDeviceId = normalized.length > 0 ? normalized : generateMobileDeviceFingerprint();
-      return tauriDeviceId;
+      desktopDeviceId =
+        normalized.length > 0 ? normalized : generateMobileDeviceFingerprint();
+      return desktopDeviceId;
     })
     .catch(() => {
-      tauriDeviceId = generateMobileDeviceFingerprint();
-      return tauriDeviceId;
+      desktopDeviceId = generateMobileDeviceFingerprint();
+      return desktopDeviceId;
     });
-  return tauriDeviceIdPending;
+  return desktopDeviceIdPending;
 }
 
 /**
@@ -404,14 +637,18 @@ function primeTauriDeviceId(): Promise<string> {
  * explicit web fallback (unsupported, never a fake success).
  */
 function createTauriPlatform(): IPlatformService {
-  const invoke = tauriInvoke();
+  return createDesktopPlatform();
+}
+
+function createNcuiPlatform(): IPlatformService {
+  return createDesktopPlatform();
+}
+
+/** The desktop adapter is shared; Tauri and NC-UI differ only in transport. */
+function createDesktopPlatform(): IPlatformService {
+  const invoke = desktopInvoke();
   if (!invoke) return createWebPlatform();
   const base = createWebPlatform();
-  // Remote-workspace transport: same-origin calls into the embedded Rust server.
-  const remoteClient = createRemoteWorkspaceClient(
-    (input, init) => fetch(input, init),
-    window.location.origin,
-  );
   const deepLinkListeners = new Set<(url: URL) => void>();
   const normalizeDeepLinkPath = (pathname: string): string => {
     const withoutTrailingSlash = pathname.replace(/\/+$/, "");
@@ -445,23 +682,12 @@ function createTauriPlatform(): IPlatformService {
   };
   const listenDeepLink = (callback: (url: URL) => void): (() => void) => {
     deepLinkListeners.add(callback);
-    const event = (
-      globalThis as {
-        __TAURI__?: {
-          event?: {
-            listen?: (
-              name: string,
-              handler: (event: { payload: string }) => void,
-            ) => Promise<() => void>;
-          };
-        };
-      }
-    ).__TAURI__?.event;
+    const event = desktopEvent();
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
       void event
-        .listen("zcode:deep-link", (payload) => {
+        .listen<string>("zcode:deep-link", (payload) => {
           if (!disposed) dispatchDeepLink(payload.payload);
         })
         .then((dispose) => {
@@ -475,24 +701,16 @@ function createTauriPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenDesktopCommand = (command: string, callback: () => void): (() => void) => {
-    const event = (
-      globalThis as {
-        __TAURI__?: {
-          event?: {
-            listen?: (
-              name: string,
-              handler: (event: { payload: string }) => void,
-            ) => Promise<() => void>;
-          };
-        };
-      }
-    ).__TAURI__?.event;
+  const listenDesktopCommand = (
+    command: string,
+    callback: () => void,
+  ): (() => void) => {
+    const event = desktopEvent();
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
       void event
-        .listen("zcode:desktop-command", (payload) => {
+        .listen<string>("zcode:desktop-command", (payload) => {
           if (!disposed && payload.payload === command) callback();
         })
         .then((dispose) => {
@@ -505,24 +723,16 @@ function createTauriPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenTauriEvent = <T,>(name: string, handler: (payload: T) => void): (() => void) => {
-    const event = (
-      globalThis as {
-        __TAURI__?: {
-          event?: {
-            listen?: (
-              name: string,
-              handler: (event: { payload: T }) => void,
-            ) => Promise<() => void>;
-          };
-        };
-      }
-    ).__TAURI__?.event;
+  const listenTauriEvent = <T,>(
+    name: string,
+    handler: (payload: T) => void,
+  ): (() => void) => {
+    const event = desktopEvent();
     let disposed = false;
     let unlisten: (() => void) | undefined;
     if (event?.listen) {
       void event
-        .listen(name, (payload) => {
+        .listen<T>(name, (payload) => {
           if (!disposed) handler(payload.payload);
         })
         .then((dispose) => {
@@ -552,23 +762,34 @@ function createTauriPlatform(): IPlatformService {
         options?: unknown;
       };
     }>("zcode:browser-use-lifecycle-request", (payload) => {
-      const requestId = typeof payload?.requestId === "string" ? payload.requestId : "";
+      const requestId =
+        typeof payload?.requestId === "string" ? payload.requestId : "";
       if (!requestId) return;
-      const method = typeof payload?.command?.method === "string" ? payload.command.method : "";
-      const tabId = typeof payload?.command?.tabId === "string" ? payload.command.tabId : "";
+      const method =
+        typeof payload?.command?.method === "string"
+          ? payload.command.method
+          : "";
+      const tabId =
+        typeof payload?.command?.tabId === "string"
+          ? payload.command.tabId
+          : "";
       const rawKeep = payload?.command?.keep;
-      let keep: Array<{ tabId: string; status: "handoff" | "deliverable" }> | null = null;
+      let keep: Array<{
+        tabId: string;
+        status: "handoff" | "deliverable";
+      }> | null = null;
       if (Array.isArray(rawKeep)) {
-        const parsed: Array<{ tabId: string; status: "handoff" | "deliverable" }> = rawKeep.flatMap(
-          (item) => {
-            if (!item || typeof item !== "object") return [];
-            const record = item as { tabId?: unknown; status?: unknown };
-            const status = record.status;
-            if (typeof record.tabId !== "string" || !record.tabId) return [];
-            if (status !== "handoff" && status !== "deliverable") return [];
-            return [{ tabId: record.tabId, status }];
-          },
-        );
+        const parsed: Array<{
+          tabId: string;
+          status: "handoff" | "deliverable";
+        }> = rawKeep.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const record = item as { tabId?: unknown; status?: unknown };
+          const status = record.status;
+          if (typeof record.tabId !== "string" || !record.tabId) return [];
+          if (status !== "handoff" && status !== "deliverable") return [];
+          return [{ tabId: record.tabId, status }];
+        });
         if (parsed.length === rawKeep.length) keep = parsed;
       }
       const outcomeResult = (outcome: {
@@ -584,7 +805,10 @@ function createTauriPlatform(): IPlatformService {
               ...(outcome.tab ? { tab: outcome.tab } : {}),
               ...(outcome.recording ? { recording: outcome.recording } : {}),
             }
-          : { ok: false, error: { code: outcome.code, message: outcome.message } };
+          : {
+              ok: false,
+              error: { code: outcome.code, message: outcome.message },
+            };
       void (async () => {
         let result: Record<string, unknown>;
         const controller = getBrowserUseLifecycleController();
@@ -644,13 +868,22 @@ function createTauriPlatform(): IPlatformService {
                 }
               : {
                   ok: false,
-                  error: { code: "ref_not_found", message: "browser tab not found" },
+                  error: {
+                    code: "ref_not_found",
+                    message: "browser tab not found",
+                  },
                 };
         } else if (method === "close") {
           const closed = tabId ? await controller.close(tabId) : false;
           result = closed
             ? { ok: true }
-            : { ok: false, error: { code: "ref_not_found", message: "browser tab not found" } };
+            : {
+                ok: false,
+                error: {
+                  code: "ref_not_found",
+                  message: "browser tab not found",
+                },
+              };
         } else if (method === "newTab") {
           result = outcomeResult(controller.newTab());
         } else if (method === "finalize") {
@@ -662,12 +895,18 @@ function createTauriPlatform(): IPlatformService {
             }),
           );
         } else if (method === "nameSession") {
-          const name = typeof payload?.command?.name === "string" ? payload.command.name : "";
+          const name =
+            typeof payload?.command?.name === "string"
+              ? payload.command.name
+              : "";
           result = name
             ? outcomeResult(controller.nameSession(name))
             : {
                 ok: false,
-                error: { code: "invalid_input", message: "nameSession requires `name`" },
+                error: {
+                  code: "invalid_input",
+                  message: "nameSession requires `name`",
+                },
               };
         } else if (method === "closeSession") {
           result = outcomeResult(controller.closeSession());
@@ -683,9 +922,14 @@ function createTauriPlatform(): IPlatformService {
               ...(tabId ? { tabId } : {}),
             }),
           );
-        } else if (method === "recordingStatus" || method === "recordingCancel") {
+        } else if (
+          method === "recordingStatus" ||
+          method === "recordingCancel"
+        ) {
           const recordingId =
-            typeof payload?.command?.recordingId === "string" ? payload.command.recordingId : "";
+            typeof payload?.command?.recordingId === "string"
+              ? payload.command.recordingId
+              : "";
           if (!recordingId) {
             result = {
               ok: false,
@@ -706,14 +950,19 @@ function createTauriPlatform(): IPlatformService {
               }),
             );
           } else {
-            result = outcomeResult(controller.recordingCancel(recordingId, tabId ? { tabId } : {}));
+            result = outcomeResult(
+              controller.recordingCancel(recordingId, tabId ? { tabId } : {}),
+            );
           }
         } else if (method === "claimTab") {
           result = tabId
             ? outcomeResult(controller.claimTab(tabId))
             : {
                 ok: false,
-                error: { code: "invalid_input", message: "claimTab requires `tabId`" },
+                error: {
+                  code: "invalid_input",
+                  message: "claimTab requires `tabId`",
+                },
               };
         } else if (method === "finalizeTabs") {
           result =
@@ -736,7 +985,10 @@ function createTauriPlatform(): IPlatformService {
             ? outcomeResult(outcome)
             : {
                 ok: false,
-                error: { code: "invalid_input", message: `${method} requires \`tabId\`` },
+                error: {
+                  code: "invalid_input",
+                  message: `${method} requires \`tabId\``,
+                },
               };
         } else {
           result = {
@@ -771,9 +1023,15 @@ function createTauriPlatform(): IPlatformService {
             suggestedName: payload.suggestedName,
             sourceUrl: payload.sourceUrl,
           };
-      return invoke("save_file", { payload: request }) as Promise<SaveFileResult>;
+      return invoke("save_file", {
+        payload: request,
+      }) as Promise<SaveFileResult>;
     },
-    browserViewSetOccluded: (payload: { key?: string; tabId?: string; occluded: boolean }) =>
+    browserViewSetOccluded: (payload: {
+      key?: string;
+      tabId?: string;
+      occluded: boolean;
+    }) =>
       invoke("browser_view_set_occluded", {
         key: payload.key ?? payload.tabId ?? "",
         occluded: payload.occluded,
@@ -829,12 +1087,14 @@ function createTauriPlatform(): IPlatformService {
       });
     },
     onNewTask: (handler) => listenDesktopCommand("newTask", handler),
-    onOpenWorkspace: (handler) => listenDesktopCommand("openWorkspace", handler),
+    onOpenWorkspace: (handler) =>
+      listenDesktopCommand("openWorkspace", handler),
     onOpenWorkspacePath: (handler) =>
       listenTauriEvent<string>("zcode:open-workspace-path", (path) => {
         if (typeof path === "string" && path.trim().length > 0) handler(path);
       }),
-    onCloseActiveContextRequest: (handler) => listenDesktopCommand("closeActiveContext", handler),
+    onCloseActiveContextRequest: (handler) =>
+      listenDesktopCommand("closeActiveContext", handler),
     activateOrSetWorkspace: async (path: string) => {
       await invoke("open_workspace_path", { path });
       return { activated: true };
@@ -846,13 +1106,21 @@ function createTauriPlatform(): IPlatformService {
     // The Rust remote supervisor owns the SSH tunnel; a host exit is emitted by
     // `RemoteConnectionRegistry` and forwarded by the Tauri shell.
     onRemoteConnectionLog: (handler) =>
-      listenTauriEvent<RemoteConnectionRuntimeLog>("zcode:remote-connection-log", handler),
+      listenTauriEvent<RemoteConnectionRuntimeLog>(
+        "zcode:remote-connection-log",
+        handler,
+      ),
     onRemoteSessionClosed: (handler) =>
-      listenTauriEvent<RemoteSessionClosedEvent>("zcode:remote-session-closed", handler),
-    onNewTab: (handler) => listenTauriEvent<unknown>("zcode:new-tab", () => handler()),
+      listenTauriEvent<RemoteSessionClosedEvent>(
+        "zcode:remote-session-closed",
+        handler,
+      ),
+    onNewTab: (handler) =>
+      listenTauriEvent<unknown>("zcode:new-tab", () => handler()),
     onTaskNotificationClick: (handler) =>
       listenTauriEvent<string>("zcode:task-notification-click", (taskId) => {
-        if (typeof taskId === "string" && taskId.trim().length > 0) handler(taskId);
+        if (typeof taskId === "string" && taskId.trim().length > 0)
+          handler(taskId);
       }),
     syncWindowTabs: (paths) => {
       void invoke("sync_window_tabs", { paths });
@@ -877,16 +1145,20 @@ function createTauriPlatform(): IPlatformService {
       if (feedbackUrl) await invoke("open_external_url", { url: feedbackUrl });
     },
     openCommunity: async () => {
-      const locale = document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
+      const locale =
+        document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
       const communityUrl = await resolveWebCommunityUrl(locale);
-      if (communityUrl) await invoke("open_external_url", { url: communityUrl });
+      if (communityUrl)
+        await invoke("open_external_url", { url: communityUrl });
     },
-    getDeviceId: () => tauriDeviceId ?? generateMobileDeviceFingerprint(),
+    getDeviceId: () => desktopDeviceId ?? generateMobileDeviceFingerprint(),
     // The OS language comes from the shell (Electron `resolveSystemApplicationLocale`
     // semantics), not from `navigator.language`, which a WebView may report differently.
     getSystemLocale: () => invoke("system_locale") as Promise<Locale>,
     onWindowFullscreenChanged: (handler) =>
-      listenTauriEvent<boolean>("zcode:window-fullscreen", (payload) => handler(payload)),
+      listenTauriEvent<boolean>("zcode:window-fullscreen", (payload) =>
+        handler(payload),
+      ),
     onFileDropPaths: (handler) => {
       const webview = tauriWebview();
       if (!webview?.onDragDropEvent) return () => {};
@@ -897,7 +1169,8 @@ function createTauriPlatform(): IPlatformService {
           const payload = event?.payload;
           if (!payload || payload.type !== "drop") return;
           const paths = (payload.paths ?? []).filter(
-            (path): path is string => typeof path === "string" && path.trim().length > 0,
+            (path): path is string =>
+              typeof path === "string" && path.trim().length > 0,
           );
           if (paths.length === 0) return;
           const position =
@@ -938,19 +1211,21 @@ function createTauriPlatform(): IPlatformService {
         return { success: false, error: String(error) };
       }
     },
-    // Remote sessions are owned by the embedded Rust server's registry
-    // (`/api/remote/*`). The renderer talks to it directly; a failure reports the
-    // server's own reason instead of pretending a connection was established.
-    connectRemote: (options, requestId, context) =>
-      remoteClient.connectRemote(options, requestId, context ?? { workspacePath: "" }),
-    cancelPendingRemoteConnection: (requestId) =>
-      remoteClient.cancelPendingRemoteConnection(requestId),
-    bindRemoteWorkspaceSessionContext: (context) =>
-      remoteClient.bindRemoteWorkspaceSessionContext(context),
-    disposeRemoteSession: (sessionId) => remoteClient.disposeRemoteSession(sessionId),
+    // Remote sessions are not served by this build: the embedded Rust server has no
+    // /api/remote/* routes and the shell registers no remote-session commands. Fail
+    // closed with the platform's own unsupported error instead of a fabricated session.
+    connectRemote: (options) =>
+      Promise.resolve({
+        success: false,
+        error: `Remote connect is not supported in this build: ${options.kind}`,
+      }),
+    cancelPendingRemoteConnection: (_requestId?: string) => Promise.resolve(),
+    bindRemoteWorkspaceSessionContext: () => Promise.resolve(),
+    disposeRemoteSession: () => Promise.resolve(),
     isDockerAvailable: () => invoke("is_docker_available") as Promise<boolean>,
     listWSLDistros: () => invoke("list_wsl_distros") as Promise<WSLDistro[]>,
-    listDockerContainers: () => invoke("list_docker_containers") as Promise<DockerContainerInfo[]>,
+    listDockerContainers: () =>
+      invoke("list_docker_containers") as Promise<DockerContainerInfo[]>,
     listSSHConfigAliases: () =>
       invoke("list_ssh_config_aliases") as Promise<SSHConfigAliasOption[]>,
     browserViewAttachGuest: async (payload) => {
@@ -968,7 +1243,9 @@ function createTauriPlatform(): IPlatformService {
       }
       return {
         ok: false,
-        reason: (result?.reason as BrowserGuestAttachRejectReason | undefined) ?? "not-webview",
+        reason:
+          (result?.reason as BrowserGuestAttachRejectReason | undefined) ??
+          "not-webview",
         recoveryRequested: Boolean(result?.recoveryRequested),
       };
     },
@@ -1049,10 +1326,15 @@ function createTauriPlatform(): IPlatformService {
     executeDesktopCommand: (command) => invoke("desktop_command", { command }),
     setApplicationLocale: (locale: Locale) =>
       invoke("set_application_locale", { locale }) as Promise<void>,
-    setTitleBarTheme: (theme) => invoke("set_title_bar_theme", { theme }) as Promise<void>,
-    getDesktopZoomLevel: () => invoke("get_desktop_zoom_level") as Promise<{ zoomLevel: number }>,
+    setTitleBarTheme: (theme) =>
+      invoke("set_title_bar_theme", { theme }) as Promise<void>,
+    getDesktopZoomLevel: () =>
+      invoke("get_desktop_zoom_level") as Promise<{ zoomLevel: number }>,
     onDesktopZoomLevelChanged: (handler) =>
-      listenTauriEvent<{ zoomLevel: number }>("zcode:desktop-zoom-changed", handler),
+      listenTauriEvent<{ zoomLevel: number }>(
+        "zcode:desktop-zoom-changed",
+        handler,
+      ),
     getDesktopWindowChromeState: async () => {
       const state = (await invoke("get_desktop_window_chrome_state")) as {
         isMaximized?: boolean;
@@ -1068,17 +1350,28 @@ function createTauriPlatform(): IPlatformService {
         handler as (payload: unknown) => void,
       ),
     onUpdateCheckResult: (handler) =>
-      listenTauriEvent<unknown>("zcode:update-check-result", handler as (payload: unknown) => void),
+      listenTauriEvent<unknown>(
+        "zcode:update-check-result",
+        handler as (payload: unknown) => void,
+      ),
     onUpdateReady: (handler) =>
-      listenTauriEvent<unknown>("zcode:update-ready", handler as (payload: unknown) => void),
+      listenTauriEvent<unknown>(
+        "zcode:update-ready",
+        handler as (payload: unknown) => void,
+      ),
     getUpdateState: () => invoke("get_update_state") as Promise<any>,
     checkForUpdates: () => invoke("check_for_updates") as Promise<any>,
     downloadUpdate: () => invoke("download_update") as Promise<void>,
-    cancelUpdateDownload: () => invoke("cancel_update_download") as Promise<void>,
-    quitAndInstallUpdate: () => invoke("quit_and_install_update") as Promise<void>,
-    skipUpdateVersion: (version: string) => invoke("skip_update_version", { version }),
+    cancelUpdateDownload: () =>
+      invoke("cancel_update_download") as Promise<void>,
+    quitAndInstallUpdate: () =>
+      invoke("quit_and_install_update") as Promise<void>,
+    skipUpdateVersion: (version: string) =>
+      invoke("skip_update_version", { version }),
     acknowledgePostUpdateReleaseNotes: (version: string) =>
-      invoke("acknowledge_post_update_release_notes", { version }) as Promise<void>,
+      invoke("acknowledge_post_update_release_notes", {
+        version,
+      }) as Promise<void>,
     onPostUpdateReleaseNotes: (handler) => {
       // Subscribe first, then pull the persisted payload for the running
       // version. This is the post-restart delivery path; no timer is involved.
@@ -1089,7 +1382,8 @@ function createTauriPlatform(): IPlatformService {
       );
       void invoke("get_post_update_release_notes")
         .then((payload) => {
-          if (!disposed && payload) handler(payload as Parameters<typeof handler>[0]);
+          if (!disposed && payload)
+            handler(payload as Parameters<typeof handler>[0]);
         })
         .catch(() => {
           // No persisted notes (or an unreadable file) means there is nothing
@@ -1110,27 +1404,34 @@ function resolveDefaultWsOrigin(): string {
 async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
   const params = new URLSearchParams(window.location.search);
   const remoteId = params.get("remote");
+  const desktopOrigin = await resolveDesktopWsOrigin();
+  const wsOrigin = desktopOrigin ?? resolveDefaultWsOrigin();
   // `/ws` stays the web-remote-replayable surface, matching the TS server. The
   // trusted desktop shell (Tauri) asks for its continuous profile explicitly; a
   // plain browser must never inherit the host-only connection mode.
-  const desktopMode = tauriInvoke() !== null ? "?client_mode=desktop-continuous" : "";
+  const desktopMode =
+    desktopInvoke() !== null ? "?client_mode=desktop-continuous" : "";
   const wsUrl = remoteId
-    ? `${resolveDefaultWsOrigin()}/ws/remote/${remoteId}`
-    : `${resolveDefaultWsOrigin()}/ws${desktopMode}`;
+    ? `${wsOrigin}/ws/remote/${remoteId}`
+    : `${wsOrigin}/ws${desktopMode}`;
 
   if (remoteId) {
     return { wsUrl };
   }
 
   try {
-    const response = await fetch("/api/server-info", {
+    const response = await fetch(`${desktopOrigin ?? ""}/api/server-info`, {
       cache: "no-store",
     });
     if (!response.ok) {
       return { wsUrl };
     }
-    const serverInfo = (await response.json()) as Partial<ServerRemoteInfo>;
-    const workspace = Array.isArray(serverInfo.workspaces) ? serverInfo.workspaces[0] : undefined;
+    const serverInfo = (await response.json()) as {
+      workspaces?: Array<{ path?: string; workspaceIdentity?: string }>;
+    };
+    const workspace = Array.isArray(serverInfo.workspaces)
+      ? serverInfo.workspaces[0]
+      : undefined;
     return {
       wsUrl,
       ...(workspace?.path ? { initialWorkspaceAbsPath: workspace.path } : {}),
@@ -1156,7 +1457,9 @@ function WebBootstrapErrorScreen({ message }: { message: string }) {
                 : "Web bootstrap failed"}
             </h1>
           </div>
-          <p className="mt-2 break-all text-ui-xs/relaxed text-foreground-subtle">{message}</p>
+          <p className="mt-2 break-all text-ui-xs/relaxed text-foreground-subtle">
+            {message}
+          </p>
           <button
             type="button"
             className="mt-4 rounded-lg border border-border bg-surface px-3 py-2 text-ui-xs text-foreground-subtle hover:bg-surface-hover"
@@ -1180,7 +1483,9 @@ export function isNcagPath(pathname: string): boolean {
 function renderWebBootstrapError(error: unknown): void {
   document.title = "ZCode - Web";
   root.render(
-    <WebBootstrapErrorScreen message={error instanceof Error ? error.message : String(error)} />,
+    <WebBootstrapErrorScreen
+      message={error instanceof Error ? error.message : String(error)}
+    />,
   );
 }
 
@@ -1213,10 +1518,15 @@ async function bootstrapWebApp() {
     const services = await connectViaWebSocket(bootstrap.wsUrl, {
       onClose: () => {},
     });
-    const isTauri = tauriInvoke() !== null;
-    const platform = isTauri ? createTauriPlatform() : createWebPlatform();
-    if (isTauri) setStreamClientId(await primeTauriDeviceId());
-    document.title = isTauri ? "ZCode" : "ZCode - Web + Server";
+    const runtimeKind = desktopKind();
+    const platform =
+      runtimeKind === "tauri"
+        ? createTauriPlatform()
+        : runtimeKind === "ncui"
+          ? createNcuiPlatform()
+          : createWebPlatform();
+    if (runtimeKind !== "none") setStreamClientId(await primeDesktopDeviceId());
+    document.title = runtimeKind === "none" ? "ZCode - Web + Server" : "ZCode";
 
     root.render(
       <AppErrorBoundary>

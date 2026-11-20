@@ -3,8 +3,8 @@
   "scope": "Conservative union of the native/ Cargo.lock (dev/build/test crates included, optional/platform crates not claims of linkage). License texts are snapshotted from the extracted crates.io sources beside this file; exact hashes are recorded here.",
   "inputs": {
     "scripts/third-party-cargo.mjs": "f149e0eb60186cfa64d139185bc26e0566ba0bd0f46561c6dbf849e82b1dee4d",
-    "native/Cargo.toml": "28447cdf4bc05d37bc81185a2cb33962190e4f7a360012b861541dfd80440728",
-    "native/Cargo.lock": "c7da5e0663d5670ae34c96dd6096a13db7c8ef7b5bf83e85911f30471b791507"
+    "native/Cargo.toml": "b740bbe20d37bfbeac31f42c88b97dd22af965e052b75c01e2c8ab822aa9fafc",
+    "native/Cargo.lock": "0a551b76b85f1abe2420554966c3ec5626a899b75f17c33d5c14850fc434ba24"
   },
   "packages": [
     {
@@ -26,13 +26,6 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
-    },
-    {
-      "name": "adobe-cmap-parser",
-      "version": "0.4.1",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "aead",
@@ -321,18 +314,18 @@
       ]
     },
     {
-      "name": "apple-native-keyring-store",
-      "version": "1.0.2",
+      "name": "arbitrary",
+      "version": "1.5.0",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/apple-native-keyring-store-1.0.2/LICENSE-APACHE",
-          "sha256": "78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4"
+          "file": "third-party/native-cargo/licenses/arbitrary-1.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
         },
         {
-          "file": "third-party/native-cargo/licenses/apple-native-keyring-store-1.0.2/LICENSE-MIT",
-          "sha256": "157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d"
+          "file": "third-party/native-cargo/licenses/arbitrary-1.5.0/LICENSE-MIT",
+          "sha256": "15656cc11a8331f28c0986b8ab97220d3e76f98e60ed388b5ffad37dfac4710c"
         }
       ]
     },
@@ -600,30 +593,6 @@
       ]
     },
     {
-      "name": "aws-lc-rs",
-      "version": "1.18.2",
-      "license": "ISC AND (Apache-2.0 OR ISC)",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/aws-lc-rs-1.18.2/LICENSE",
-          "sha256": "b50b376e7d24a0598488b730c3034ffcd0b58dd36c0913a24b9903a3cfd04bf7"
-        }
-      ]
-    },
-    {
-      "name": "aws-lc-sys",
-      "version": "0.46.0",
-      "license": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/aws-lc-sys-0.46.0/LICENSE",
-          "sha256": "728536b4160e051f86d7c9c388f704866b3d512cd7df97ac3516c65279523c4e"
-        }
-      ]
-    },
-    {
       "name": "axum",
       "version": "0.8.9",
       "license": "MIT",
@@ -712,18 +681,18 @@
       ]
     },
     {
-      "name": "bit-set",
-      "version": "0.5.3",
-      "license": "MIT/Apache-2.0",
+      "name": "base64ct",
+      "version": "1.8.3",
+      "license": "Apache-2.0 OR MIT",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/bit-set-0.5.3/LICENSE-APACHE",
-          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+          "file": "third-party/native-cargo/licenses/base64ct-1.8.3/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
         },
         {
-          "file": "third-party/native-cargo/licenses/bit-set-0.5.3/LICENSE-MIT",
-          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+          "file": "third-party/native-cargo/licenses/base64ct-1.8.3/LICENSE-MIT",
+          "sha256": "2d1c57bff28344b9e698f51063bc8509799cc4c99a4e0cf2aa3f7e7c3e1f9a9d"
         }
       ]
     },
@@ -740,22 +709,6 @@
         {
           "file": "third-party/native-cargo/licenses/bit-set-0.8.0/LICENSE-MIT",
           "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7"
-        }
-      ]
-    },
-    {
-      "name": "bit-vec",
-      "version": "0.6.3",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/bit-vec-0.6.3/LICENSE-APACHE",
-          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/bit-vec-0.6.3/LICENSE-MIT",
-          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
         }
       ]
     },
@@ -923,26 +876,6 @@
       ]
     },
     {
-      "name": "bstr",
-      "version": "1.13.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/bstr-1.13.1/COPYING",
-          "sha256": "68653aaa727a2bfa31b7a751e31701ce33c49d695c12dd291a07d1c54da4c14b"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/bstr-1.13.1/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/bstr-1.13.1/LICENSE-MIT",
-          "sha256": "6b7374c39a57e57fc2c38eb529c4c88340152b10f51dd5ae2d819dfa67f61715"
-        }
-      ]
-    },
-    {
       "name": "bumpalo",
       "version": "3.20.3",
       "license": "MIT OR Apache-2.0",
@@ -974,26 +907,6 @@
         },
         {
           "file": "third-party/native-cargo/licenses/bytemuck-1.25.2/LICENSE-ZLIB",
-          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
-        }
-      ]
-    },
-    {
-      "name": "bytemuck_derive",
-      "version": "1.12.1",
-      "license": "Zlib OR Apache-2.0 OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/bytemuck_derive-1.12.1/LICENSE-APACHE",
-          "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/bytemuck_derive-1.12.1/LICENSE-MIT",
-          "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/bytemuck_derive-1.12.1/LICENSE-ZLIB",
           "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
         }
       ]
@@ -1089,32 +1002,6 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
-    },
-    {
-      "name": "candle-core",
-      "version": "0.9.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/candle-core-0.9.2/LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-        }
-      ]
-    },
-    {
-      "name": "candle-nn",
-      "version": "0.9.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": []
-    },
-    {
-      "name": "candle-transformers",
-      "version": "0.9.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "cargo_metadata",
@@ -1476,22 +1363,6 @@
       "notices": []
     },
     {
-      "name": "cmake",
-      "version": "0.1.58",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/cmake-0.1.58/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/cmake-0.1.58/LICENSE-MIT",
-          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
-        }
-      ]
-    },
-    {
       "name": "cmov",
       "version": "0.5.4",
       "license": "Apache-2.0 OR MIT",
@@ -1620,18 +1491,6 @@
       ]
     },
     {
-      "name": "console",
-      "version": "0.15.11",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/console-0.15.11/LICENSE",
-          "sha256": "2022c11b24fc1e50fa06a5959e40198a3464f560729ad3d00139abb8a328362d"
-        }
-      ]
-    },
-    {
       "name": "const-oid",
       "version": "0.10.2",
       "license": "Apache-2.0 OR MIT",
@@ -1755,6 +1614,26 @@
         },
         {
           "file": "third-party/native-cargo/licenses/core-foundation-sys-0.8.7/LICENSE-MIT",
+          "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
+        }
+      ]
+    },
+    {
+      "name": "core-graphics",
+      "version": "0.24.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/core-graphics-0.24.0/COPYRIGHT",
+          "sha256": "ec82b96487e9e778ee610c7ab245162464782cfa1f555c2299333f8dbe5c036a"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/core-graphics-0.24.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/core-graphics-0.24.0/LICENSE-MIT",
           "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
         }
       ]
@@ -2017,36 +1896,12 @@
     },
     {
       "name": "cssparser",
-      "version": "0.31.2",
-      "license": "MPL-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/cssparser-0.31.2/LICENSE",
-          "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
-        }
-      ]
-    },
-    {
-      "name": "cssparser",
       "version": "0.37.0",
       "license": "MPL-2.0",
       "source": "crates.io registry",
       "notices": [
         {
           "file": "third-party/native-cargo/licenses/cssparser-0.37.0/LICENSE",
-          "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
-        }
-      ]
-    },
-    {
-      "name": "cssparser-macros",
-      "version": "0.6.1",
-      "license": "MPL-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/cssparser-macros-0.6.1/LICENSE",
           "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
         }
       ]
@@ -2283,6 +2138,22 @@
       "notices": []
     },
     {
+      "name": "der",
+      "version": "0.8.3",
+      "license": "Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/der-0.8.3/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/der-0.8.3/LICENSE-MIT",
+          "sha256": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+        }
+      ]
+    },
+    {
       "name": "deranged",
       "version": "0.5.8",
       "license": "MIT OR Apache-2.0",
@@ -2295,6 +2166,22 @@
         {
           "file": "third-party/native-cargo/licenses/deranged-0.5.8/LICENSE-MIT",
           "sha256": "231c837c45eb53f108fb48929e488965bc4fcc14e9ea21d35f50e6b99d98685b"
+        }
+      ]
+    },
+    {
+      "name": "derive_arbitrary",
+      "version": "1.5.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/derive_arbitrary-1.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/derive_arbitrary-1.5.0/LICENSE-MIT",
+          "sha256": "15656cc11a8331f28c0986b8ab97220d3e76f98e60ed388b5ffad37dfac4710c"
         }
       ]
     },
@@ -2343,18 +2230,6 @@
         {
           "file": "third-party/native-cargo/licenses/derive_builder_macro-0.20.2/LICENSE-MIT",
           "sha256": "8c9612877aacfa1b42f5e80b679e6c3c93a7ba2bb99dfaf6e87e200dca4b4e6c"
-        }
-      ]
-    },
-    {
-      "name": "derive_more",
-      "version": "0.99.20",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/derive_more-0.99.20/LICENSE",
-          "sha256": "8a35369f3ca263b3c62fbb5032947e53b6bfebc6c8a4d1bb982de1c069f6fba5"
         }
       ]
     },
@@ -2447,6 +2322,13 @@
       ]
     },
     {
+      "name": "dispatch",
+      "version": "0.2.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
       "name": "dispatch2",
       "version": "0.3.1",
       "license": "Zlib OR Apache-2.0 OR MIT",
@@ -2468,6 +2350,25 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
+    },
+    {
+      "name": "dlib",
+      "version": "0.5.3",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/dlib-0.5.3/LICENSE.txt",
+          "sha256": "10e5daea68c3ab7da6468ea51860e9d4ac87ea6a9a2d34127beff17b7193b618"
+        }
+      ]
+    },
+    {
+      "name": "dlopen2",
+      "version": "0.7.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": []
     },
     {
       "name": "dlopen2",
@@ -2600,42 +2501,6 @@
       ]
     },
     {
-      "name": "dyn-stack",
-      "version": "0.13.2",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/dyn-stack-0.13.2/LICENSE",
-          "sha256": "bf5a93d1014429b43e01c57d45bea928748fbf37d059306145a1a0a91aec2014"
-        }
-      ]
-    },
-    {
-      "name": "dyn-stack-macros",
-      "version": "0.1.3",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/dyn-stack-macros-0.1.3/LICENSE",
-          "sha256": "4263a9907c8e8d799f714d5cf2ec18663772f09e7eef3eeaaab074ea29ee1358"
-        }
-      ]
-    },
-    {
-      "name": "ego-tree",
-      "version": "0.6.3",
-      "license": "ISC",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/ego-tree-0.6.3/LICENSE",
-          "sha256": "b10d8ab9d88b85d1aa12e6ec6e5de876bb72881a24e54405ddb6d205c5644ef9"
-        }
-      ]
-    },
-    {
       "name": "either",
       "version": "1.18.0",
       "license": "MIT OR Apache-2.0",
@@ -2680,22 +2545,6 @@
       ]
     },
     {
-      "name": "encode_unicode",
-      "version": "1.0.0",
-      "license": "Apache-2.0 OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/encode_unicode-1.0.0/LICENSE-APACHE",
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/encode_unicode-1.0.0/LICENSE-MIT",
-          "sha256": "da23be69ad3ccf7a5823d62152efcd2b15de9482a5014fcb1b02844662d86abd"
-        }
-      ]
-    },
-    {
       "name": "encoding_rs",
       "version": "0.8.41",
       "license": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
@@ -2720,26 +2569,6 @@
       ]
     },
     {
-      "name": "encoding_rs_io",
-      "version": "0.1.8",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/encoding_rs_io-0.1.8/COPYING",
-          "sha256": "13361f93b3db60ddb43f8fdc97ba469461019bbf7589f6bde833eb3d995d2497"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/encoding_rs_io-0.1.8/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/encoding_rs_io-0.1.8/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
-        }
-      ]
-    },
-    {
       "name": "endi",
       "version": "1.1.1",
       "license": "MIT",
@@ -2748,26 +2577,6 @@
         {
           "file": "third-party/native-cargo/licenses/endi-1.1.1/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "enum-as-inner",
-      "version": "0.6.1",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/enum-as-inner-0.6.1/copyright.txt",
-          "sha256": "b54db71f7d0b1f62c8c1b6b297347b81f7c217b4ce7e58223a20d2275535cd17"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/enum-as-inner-0.6.1/LICENSE-APACHE",
-          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/enum-as-inner-0.6.1/LICENSE-MIT",
-          "sha256": "10d73bf26900fa6dd6f2613bb962b7bd8fa1e66618fcf0f9f899aa071a4ee200"
         }
       ]
     },
@@ -2864,38 +2673,6 @@
       ]
     },
     {
-      "name": "esaxx-rs",
-      "version": "0.1.10",
-      "license": "Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/esaxx-rs-0.1.10/LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-        }
-      ]
-    },
-    {
-      "name": "euclid",
-      "version": "0.20.14",
-      "license": "MIT / Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/euclid-0.20.14/COPYRIGHT",
-          "sha256": "ec82b96487e9e778ee610c7ab245162464782cfa1f555c2299333f8dbe5c036a"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/euclid-0.20.14/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/euclid-0.20.14/LICENSE-MIT",
-          "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
-        }
-      ]
-    },
-    {
       "name": "event-listener",
       "version": "5.4.2",
       "license": "Apache-2.0 OR MIT",
@@ -2960,30 +2737,6 @@
       ]
     },
     {
-      "name": "fancy-regex",
-      "version": "0.13.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/fancy-regex-0.13.0/LICENSE",
-          "sha256": "3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5"
-        }
-      ]
-    },
-    {
-      "name": "fancy-regex",
-      "version": "0.17.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/fancy-regex-0.17.0/LICENSE",
-          "sha256": "3bc70e239e91272782006c638fc0452a714d384224f11f0923036b7be07cf9b5"
-        }
-      ]
-    },
-    {
       "name": "fastrand",
       "version": "2.5.0",
       "license": "Apache-2.0 OR MIT",
@@ -3024,18 +2777,6 @@
         {
           "file": "third-party/native-cargo/licenses/fdeflate-0.3.7/LICENSE-MIT",
           "sha256": "c77a4cf9da729987d0fe7ccd811e3bd27393914ddf3d23467c18cc22954513b3"
-        }
-      ]
-    },
-    {
-      "name": "feed-rs",
-      "version": "2.4.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/feed-rs-2.4.0/LICENSE-MIT",
-          "sha256": "585ce41ccb25491e0c8121b726b8737d0b020c7ff4e7ea5d7a7b33043004c0d6"
         }
       ]
     },
@@ -3132,18 +2873,6 @@
       ]
     },
     {
-      "name": "float8",
-      "version": "0.6.1",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/float8-0.6.1/LICENSE",
-          "sha256": "b40bb09c7b3b6f697a8920cf9d2cb3ff8cfcf77a0fcb6d264a92842b43c4dcae"
-        }
-      ]
-    },
-    {
       "name": "fnv",
       "version": "1.0.7",
       "license": "Apache-2.0 / MIT",
@@ -3185,6 +2914,22 @@
     },
     {
       "name": "foreign-types",
+      "version": "0.3.2",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/foreign-types-0.3.2/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/foreign-types-0.3.2/LICENSE-MIT",
+          "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734"
+        }
+      ]
+    },
+    {
+      "name": "foreign-types",
       "version": "0.5.0",
       "license": "MIT/Apache-2.0",
       "source": "crates.io registry",
@@ -3211,6 +2956,22 @@
         },
         {
           "file": "third-party/native-cargo/licenses/foreign-types-macros-0.2.4/LICENSE-MIT",
+          "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734"
+        }
+      ]
+    },
+    {
+      "name": "foreign-types-shared",
+      "version": "0.1.1",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/foreign-types-shared-0.1.1/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/foreign-types-shared-0.1.1/LICENSE-MIT",
           "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734"
         }
       ]
@@ -3248,14 +3009,18 @@
       ]
     },
     {
-      "name": "fs_extra",
-      "version": "1.3.0",
-      "license": "MIT",
+      "name": "fs2",
+      "version": "0.4.3",
+      "license": "MIT/Apache-2.0",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/fs_extra-1.3.0/LICENSE",
-          "sha256": "251ea8ccb1205ce5fa847d6e264d6b6753af62de2cecf2fd9abc0eb02c7c83fc"
+          "file": "third-party/native-cargo/licenses/fs2-0.4.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/fs2-0.4.3/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
         }
       ]
     },
@@ -3268,22 +3033,6 @@
         {
           "file": "third-party/native-cargo/licenses/fsevent-sys-4.1.0/LICENSE",
           "sha256": "c4d64f0ce17c85d4a14e22d224fbbd76dbb1e03eb38f0d3c209fb38bdc8dc646"
-        }
-      ]
-    },
-    {
-      "name": "futf",
-      "version": "0.1.5",
-      "license": "MIT / Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/futf-0.1.5/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/futf-0.1.5/LICENSE-MIT",
-          "sha256": "60a7062291b01ba068f300612cdbdc20382ac1d4934f07bcdd7167c15299f309"
         }
       ]
     },
@@ -3452,13 +3201,6 @@
       ]
     },
     {
-      "name": "fxhash",
-      "version": "0.2.1",
-      "license": "Apache-2.0/MIT",
-      "source": "crates.io registry",
-      "notices": []
-    },
-    {
       "name": "gdk",
       "version": "0.18.2",
       "license": "MIT",
@@ -3555,90 +3297,6 @@
       ]
     },
     {
-      "name": "gemm",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-c32",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-c32-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-c64",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-c64-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-common",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-common-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-f16",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-f16-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-f32",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-f32-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "gemm-f64",
-      "version": "0.19.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/gemm-f64-0.19.0/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
       "name": "generic-array",
       "version": "0.14.7",
       "license": "MIT",
@@ -3659,22 +3317,6 @@
         {
           "file": "third-party/native-cargo/licenses/gethostname-1.1.0/LICENSE",
           "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        }
-      ]
-    },
-    {
-      "name": "getopts",
-      "version": "0.2.24",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/getopts-0.2.24/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/getopts-0.2.24/LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
         }
       ]
     },
@@ -3863,22 +3505,22 @@
       ]
     },
     {
-      "name": "globset",
-      "version": "0.4.21",
-      "license": "Unlicense OR MIT",
+      "name": "global-hotkey",
+      "version": "0.9.0",
+      "license": "Apache-2.0 OR MIT",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/globset-0.4.21/COPYING",
-          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+          "file": "third-party/native-cargo/licenses/global-hotkey-0.9.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
         },
         {
-          "file": "third-party/native-cargo/licenses/globset-0.4.21/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+          "file": "third-party/native-cargo/licenses/global-hotkey-0.9.0/LICENSE-MIT",
+          "sha256": "2ab5537b8c0cb1d475e2145b6a7994b04e7c71e6e5bd836f7f9c47c221a5ad9a"
         },
         {
-          "file": "third-party/native-cargo/licenses/globset-0.4.21/UNLICENSE",
-          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+          "file": "third-party/native-cargo/licenses/global-hotkey-0.9.0/LICENSE.spdx",
+          "sha256": "3b3a242fa1704327a51563c614c1043deab014f58ebbbdd173262c990104497e"
         }
       ]
     },
@@ -3891,54 +3533,6 @@
         {
           "file": "third-party/native-cargo/licenses/gobject-sys-0.18.0/LICENSE",
           "sha256": "8cf56d10131ce201cf69ab74b111d3ebac1acca3833d7efb39ae357224b70edb"
-        }
-      ]
-    },
-    {
-      "name": "grep-matcher",
-      "version": "0.1.9",
-      "license": "Unlicense OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/grep-matcher-0.1.9/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/grep-matcher-0.1.9/UNLICENSE",
-          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
-        }
-      ]
-    },
-    {
-      "name": "grep-regex",
-      "version": "0.1.14",
-      "license": "Unlicense OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/grep-regex-0.1.14/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/grep-regex-0.1.14/UNLICENSE",
-          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
-        }
-      ]
-    },
-    {
-      "name": "grep-searcher",
-      "version": "0.1.17",
-      "license": "Unlicense OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/grep-searcher-0.1.17/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/grep-searcher-0.1.17/UNLICENSE",
-          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
         }
       ]
     },
@@ -4064,22 +3658,6 @@
     },
     {
       "name": "hashbrown",
-      "version": "0.16.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/hashbrown-0.16.1/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/hashbrown-0.16.1/LICENSE-MIT",
-          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
-        }
-      ]
-    },
-    {
-      "name": "hashbrown",
       "version": "0.17.1",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
@@ -4175,22 +3753,6 @@
       ]
     },
     {
-      "name": "hkdf",
-      "version": "0.13.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/hkdf-0.13.0/LICENSE-APACHE",
-          "sha256": "59013a5c8d3a19c26a457579105915a5d51bb0c09d579f8cdedf12e4203c3018"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/hkdf-0.13.0/LICENSE-MIT",
-          "sha256": "d288f9c9b4590446ec18c22ead8f8b5a12a3d4025b68f62dc9015063eb9cca69"
-        }
-      ]
-    },
-    {
       "name": "hmac",
       "version": "0.13.0",
       "license": "MIT OR Apache-2.0",
@@ -4207,18 +3769,14 @@
       ]
     },
     {
-      "name": "html5ever",
-      "version": "0.27.0",
-      "license": "MIT OR Apache-2.0",
+      "name": "hmac-sha256",
+      "version": "1.1.15",
+      "license": "ISC",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/html5ever-0.27.0/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/html5ever-0.27.0/LICENSE-MIT",
-          "sha256": "86dd7f026f916daf7511e39951ad8ea8cf55a8db67ae64060dacf829761c18f3"
+          "file": "third-party/native-cargo/licenses/hmac-sha256-1.1.15/LICENSE",
+          "sha256": "6f4e2de03c87fde1f0d4481b5a6358f9d2ba1f4bf8ed331d8f2d2fc4579b4747"
         }
       ]
     },
@@ -4603,26 +4161,6 @@
       ]
     },
     {
-      "name": "ignore",
-      "version": "0.4.34",
-      "license": "Unlicense OR MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/ignore-0.4.34/COPYING",
-          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/ignore-0.4.34/LICENSE-MIT",
-          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/ignore-0.4.34/UNLICENSE",
-          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
-        }
-      ]
-    },
-    {
       "name": "image",
       "version": "0.25.10",
       "license": "MIT OR Apache-2.0",
@@ -4683,18 +4221,6 @@
         {
           "file": "third-party/native-cargo/licenses/indexmap-2.14.2/LICENSE-MIT",
           "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
-        }
-      ]
-    },
-    {
-      "name": "indicatif",
-      "version": "0.17.11",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/indicatif-0.17.11/LICENSE",
-          "sha256": "2022c11b24fc1e50fa06a5959e40198a3464f560729ad3d00139abb8a328362d"
         }
       ]
     },
@@ -5064,22 +4590,6 @@
       "notices": []
     },
     {
-      "name": "jobserver",
-      "version": "0.1.35",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/jobserver-0.1.35/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/jobserver-0.1.35/LICENSE-MIT",
-          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
-        }
-      ]
-    },
-    {
       "name": "js-sys",
       "version": "0.3.105",
       "license": "MIT OR Apache-2.0",
@@ -5144,38 +4654,6 @@
       ]
     },
     {
-      "name": "keyring",
-      "version": "4.2.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/keyring-4.2.0/LICENSE-APACHE",
-          "sha256": "78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/keyring-4.2.0/LICENSE-MIT",
-          "sha256": "157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d"
-        }
-      ]
-    },
-    {
-      "name": "keyring-core",
-      "version": "1.0.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/keyring-core-1.0.1/LICENSE-APACHE",
-          "sha256": "78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/keyring-core-1.0.1/LICENSE-MIT",
-          "sha256": "157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d"
-        }
-      ]
-    },
-    {
       "name": "kqueue",
       "version": "1.2.1",
       "license": "MIT",
@@ -5211,6 +4689,22 @@
         },
         {
           "file": "third-party/native-cargo/licenses/lazy_static-1.5.1/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "leb128fmt",
+      "version": "0.1.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/leb128fmt-0.1.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/leb128fmt-0.1.0/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
@@ -5291,18 +4785,6 @@
         {
           "file": "third-party/native-cargo/licenses/libm-0.2.16/LICENSE.txt",
           "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
-        }
-      ]
-    },
-    {
-      "name": "libmimalloc-sys",
-      "version": "0.1.49",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/libmimalloc-sys-0.1.49/LICENSE.txt",
-          "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b"
         }
       ]
     },
@@ -5399,18 +4881,6 @@
       ]
     },
     {
-      "name": "lopdf",
-      "version": "0.34.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/lopdf-0.34.0/LICENSE",
-          "sha256": "2fb01e6708ea9d53e8b7e74bd82af23bce5256f19f4de93915027a53173c50d8"
-        }
-      ]
-    },
-    {
       "name": "lru-slab",
       "version": "0.1.3",
       "license": "MIT OR Apache-2.0 OR Zlib",
@@ -5431,11 +4901,16 @@
       ]
     },
     {
-      "name": "mac",
-      "version": "0.1.1",
-      "license": "MIT/Apache-2.0",
+      "name": "lzma-rust2",
+      "version": "0.15.8",
+      "license": "Apache-2.0",
       "source": "crates.io registry",
-      "notices": []
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/lzma-rust2-0.15.8/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+        }
+      ]
     },
     {
       "name": "mac-notification-sys",
@@ -5486,22 +4961,6 @@
     },
     {
       "name": "markup5ever",
-      "version": "0.12.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/markup5ever-0.12.1/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/markup5ever-0.12.1/LICENSE-MIT",
-          "sha256": "86dd7f026f916daf7511e39951ad8ea8cf55a8db67ae64060dacf829761c18f3"
-        }
-      ]
-    },
-    {
-      "name": "markup5ever",
       "version": "0.39.0",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
@@ -5513,6 +4972,18 @@
         {
           "file": "third-party/native-cargo/licenses/markup5ever-0.39.0/LICENSE-MIT",
           "sha256": "86dd7f026f916daf7511e39951ad8ea8cf55a8db67ae64060dacf829761c18f3"
+        }
+      ]
+    },
+    {
+      "name": "matchers",
+      "version": "0.2.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/matchers-0.2.0/LICENSE",
+          "sha256": "a47129d738752a6ae52247fea645b42cb320d19e9327f1eb2d1a7f99d9455ad3"
         }
       ]
     },
@@ -5533,30 +5004,18 @@
       ]
     },
     {
-      "name": "md-5",
-      "version": "0.10.6",
-      "license": "MIT OR Apache-2.0",
+      "name": "matrixmultiply",
+      "version": "0.3.11",
+      "license": "MIT/Apache-2.0",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/md-5-0.10.6/LICENSE-APACHE",
-          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+          "file": "third-party/native-cargo/licenses/matrixmultiply-0.3.11/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
         },
         {
-          "file": "third-party/native-cargo/licenses/md-5-0.10.6/LICENSE-MIT",
-          "sha256": "b4eb00df6e2a4d22518fcaa6a2b4646f249b3a3c9814509b22bd2091f1392ff1"
-        }
-      ]
-    },
-    {
-      "name": "mediatype",
-      "version": "0.21.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/mediatype-0.21.0/LICENSE",
-          "sha256": "bc42ddd481def2c251b4a161639694eac764743ecdf4066512c90b4a07f965f6"
+          "file": "third-party/native-cargo/licenses/matrixmultiply-0.3.11/LICENSE-MIT",
+          "sha256": "792d075c7bad6dac258a44e799eb64cbf465e24d9932d27669be08c5ec957e27"
         }
       ]
     },
@@ -5581,22 +5040,6 @@
       ]
     },
     {
-      "name": "memmap2",
-      "version": "0.9.11",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/memmap2-0.9.11/LICENSE-APACHE",
-          "sha256": "04ea4849dba9dcae07113850c6f1b1a69052c625210639914eee352023f750ad"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/memmap2-0.9.11/LICENSE-MIT",
-          "sha256": "0d25d03b5ab49576178ad0cae7a2648d12c17ad0452fe49c07e55e4b59aa5257"
-        }
-      ]
-    },
-    {
       "name": "memoffset",
       "version": "0.9.1",
       "license": "MIT",
@@ -5605,18 +5048,6 @@
         {
           "file": "third-party/native-cargo/licenses/memoffset-0.9.1/LICENSE",
           "sha256": "3234ac55816264ee7b6c7ee27efd61cf0a1fe775806870e3d9b4c41ea73c5cb1"
-        }
-      ]
-    },
-    {
-      "name": "mimalloc",
-      "version": "0.1.52",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/mimalloc-0.1.52/LICENSE.txt",
-          "sha256": "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b"
         }
       ]
     },
@@ -5861,11 +5292,20 @@
       ]
     },
     {
-      "name": "nct-browser",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-browser#0.2.0",
-      "notices": []
+      "name": "native-tls",
+      "version": "0.2.18",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/native-tls-0.2.18/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/native-tls-0.2.18/LICENSE-MIT",
+          "sha256": "f2ad7982ddbfa8c45eb965315718c55b70b9cc311b49afacb50d5fe84173ae2c"
+        }
+      ]
     },
     {
       "name": "nct-core",
@@ -5875,46 +5315,132 @@
       "notices": []
     },
     {
-      "name": "nct-fs",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-fs#0.2.0",
+      "name": "ncui-a11y",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-a11y#0.1.0",
       "notices": []
     },
     {
-      "name": "nct-git",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-git#0.2.0",
+      "name": "ncui-abi",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-abi#0.1.0",
       "notices": []
     },
     {
-      "name": "nct-mcp",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-mcp#0.2.0",
+      "name": "ncui-app",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-app#0.1.0",
       "notices": []
     },
     {
-      "name": "nct-net",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-net#0.2.0",
+      "name": "ncui-component",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-component#0.1.0",
       "notices": []
     },
     {
-      "name": "nct-proc",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-proc#0.2.0",
+      "name": "ncui-core",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-core#0.1.0",
       "notices": []
     },
     {
-      "name": "nct-semantic",
-      "version": "0.2.0",
-      "license": null,
-      "source": "path+file:///G:/nc-sdk/nc-tools/crates/nct-semantic#0.2.0",
+      "name": "ncui-gpu",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-gpu#0.1.0",
       "notices": []
+    },
+    {
+      "name": "ncui-ipc",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-ipc#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-native",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-native#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-observability",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-observability#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-runtime",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-runtime#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-scheduler",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-scheduler#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-security",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-security#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-state",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-state#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-webview",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-webview#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-webview-wry",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-webview-wry#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ncui-workers",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "source": "path+file:///G:/nc-ui/crates/ncui-workers#0.1.0",
+      "notices": []
+    },
+    {
+      "name": "ndarray",
+      "version": "0.17.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/ndarray-0.17.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/ndarray-0.17.2/LICENSE-MIT",
+          "sha256": "1fd6747d2c8e80f9fa766f57c5888864774621deb85cc2838ccaed727db32d45"
+        }
+      ]
     },
     {
       "name": "ndk",
@@ -6074,34 +5600,14 @@
       ]
     },
     {
-      "name": "num",
-      "version": "0.4.3",
-      "license": "MIT OR Apache-2.0",
+      "name": "nu-ansi-term",
+      "version": "0.50.3",
+      "license": "MIT",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/num-0.4.3/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/num-0.4.3/LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "num_cpus",
-      "version": "1.17.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/num_cpus-1.17.0/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/num_cpus-1.17.0/LICENSE-MIT",
-          "sha256": "391a5396cec6230bfabd4ef4eb2350eb895bc5efce377a2218f5702ed020d3e3"
+          "file": "third-party/native-cargo/licenses/nu-ansi-term-0.50.3/LICENSE",
+          "sha256": "284465860407420254e39be4e1bdcaaf2e7f2d18e06f9bab75bc75341a5d8501"
         }
       ]
     },
@@ -6210,38 +5716,6 @@
       ]
     },
     {
-      "name": "num-iter",
-      "version": "0.1.46",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/num-iter-0.1.46/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/num-iter-0.1.46/LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "num-rational",
-      "version": "0.4.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/num-rational-0.4.2/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/num-rational-0.4.2/LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
       "name": "num-traits",
       "version": "0.2.19",
       "license": "MIT OR Apache-2.0",
@@ -6256,13 +5730,6 @@
           "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
         }
       ]
-    },
-    {
-      "name": "number_prefix",
-      "version": "0.4.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "objc2",
@@ -6398,6 +5865,13 @@
       "notices": []
     },
     {
+      "name": "objc2-uniform-type-identifiers",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
       "name": "objc2-user-notifications",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
@@ -6508,6 +5982,38 @@
       ]
     },
     {
+      "name": "openssl",
+      "version": "0.10.82",
+      "license": "Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/openssl-0.10.82/LICENSE",
+          "sha256": "f3d4287b4a21c5176fea2f9bd4ae800696004e2fb8e05cbc818be513f188a941"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/openssl-0.10.82/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        }
+      ]
+    },
+    {
+      "name": "openssl-macros",
+      "version": "0.1.1",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/openssl-macros-0.1.1/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/openssl-macros-0.1.1/LICENSE-MIT",
+          "sha256": "ea5ab440900ab271811d5c2dc02a9de6e03a6956ac5727e85c11d76df5883d30"
+        }
+      ]
+    },
+    {
       "name": "openssl-probe",
       "version": "0.2.1",
       "license": "MIT OR Apache-2.0",
@@ -6519,6 +6025,18 @@
         },
         {
           "file": "third-party/native-cargo/licenses/openssl-probe-0.2.1/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "openssl-sys",
+      "version": "0.9.118",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/openssl-sys-0.9.118/LICENSE-MIT",
           "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
         }
       ]
@@ -6560,6 +6078,38 @@
         {
           "file": "third-party/native-cargo/licenses/ordered-stream-0.2.0/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "ort",
+      "version": "2.0.0-rc.15",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/ort-2.0.0-rc.15/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/ort-2.0.0-rc.15/LICENSE-MIT",
+          "sha256": "6bba08de46289c40986a2e6b310e2da61fcea33b3c112c8320f6093f8f9cb71b"
+        }
+      ]
+    },
+    {
+      "name": "ort-sys",
+      "version": "2.0.0-rc.15",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/ort-sys-2.0.0-rc.15/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/ort-sys-2.0.0-rc.15/LICENSE-MIT",
+          "sha256": "6bba08de46289c40986a2e6b310e2da61fcea33b3c112c8320f6093f8f9cb71b"
         }
       ]
     },
@@ -6833,11 +6383,20 @@
       ]
     },
     {
-      "name": "pdf-extract",
-      "version": "0.7.12",
-      "license": "MIT",
+      "name": "pem-rfc7468",
+      "version": "1.0.0",
+      "license": "Apache-2.0 OR MIT",
       "source": "crates.io registry",
-      "notices": []
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/pem-rfc7468-1.0.0/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/pem-rfc7468-1.0.0/LICENSE-MIT",
+          "sha256": "4148e7b027fba018131f297b4fe27995386ba317018d6855e182fd0e86cd754f"
+        }
+      ]
     },
     {
       "name": "percent-encoding",
@@ -6870,13 +6429,6 @@
           "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
         }
       ]
-    },
-    {
-      "name": "phf",
-      "version": "0.10.1",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "phf",
@@ -6916,25 +6468,6 @@
     },
     {
       "name": "phf_codegen",
-      "version": "0.10.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
-    },
-    {
-      "name": "phf_codegen",
-      "version": "0.11.3",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/phf_codegen-0.11.3/LICENSE",
-          "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
-        }
-      ]
-    },
-    {
-      "name": "phf_codegen",
       "version": "0.13.1",
       "license": "MIT",
       "source": "crates.io registry",
@@ -6944,13 +6477,6 @@
           "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
         }
       ]
-    },
-    {
-      "name": "phf_generator",
-      "version": "0.10.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "phf_generator",
@@ -6999,13 +6525,6 @@
           "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
         }
       ]
-    },
-    {
-      "name": "phf_shared",
-      "version": "0.10.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "phf_shared",
@@ -7172,6 +6691,22 @@
       ]
     },
     {
+      "name": "pollster",
+      "version": "1.0.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/pollster-1.0.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/pollster-1.0.3/LICENSE-MIT",
+          "sha256": "cc02a53316678ca2575cc69d12daa7b1833935d4b7742c31fbab7bd74a481077"
+        }
+      ]
+    },
+    {
       "name": "polyval",
       "version": "0.6.2",
       "license": "Apache-2.0 OR MIT",
@@ -7200,18 +6735,6 @@
         {
           "file": "third-party/native-cargo/licenses/polyval-0.7.3/LICENSE-MIT",
           "sha256": "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0"
-        }
-      ]
-    },
-    {
-      "name": "pom",
-      "version": "1.1.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/pom-1.1.0/LICENSE",
-          "sha256": "2fb01e6708ea9d53e8b7e74bd82af23bce5256f19f4de93915027a53173c50d8"
         }
       ]
     },
@@ -7256,18 +6779,6 @@
         {
           "file": "third-party/native-cargo/licenses/portable-pty-0.9.0/LICENSE.md",
           "sha256": "191c46fcf52061382b1c51a70311eb9081381cc158e5899f3739473a9432185b"
-        }
-      ]
-    },
-    {
-      "name": "postscript",
-      "version": "0.14.1",
-      "license": "Apache-2.0/MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/postscript-0.14.1/LICENSE.md",
-          "sha256": "7887d2aceab31d91abc135a3de469ec548b66a8c6f000252fd2203857347eae8"
         }
       ]
     },
@@ -7422,25 +6933,6 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
-    },
-    {
-      "name": "pulp",
-      "version": "0.22.3",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/pulp-0.22.3/LICENSE",
-          "sha256": "d64f878c89bd5f1e5ada7e4aad57690b122727cf5229b7b87ea1980c188da1d9"
-        }
-      ]
-    },
-    {
-      "name": "pulp-wasm-simd-flag",
-      "version": "0.1.1",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "pxfm",
@@ -7737,26 +7229,6 @@
       ]
     },
     {
-      "name": "rand_distr",
-      "version": "0.5.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/rand_distr-0.5.1/COPYRIGHT",
-          "sha256": "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/rand_distr-0.5.1/LICENSE-APACHE",
-          "sha256": "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/rand_distr-0.5.1/LICENSE-MIT",
-          "sha256": "a771e4354f6b3ad4c92da1a5c9a239b6c291527db869632ecea4f20e24ca1135"
-        }
-      ]
-    },
-    {
       "name": "rand_pcg",
       "version": "0.10.2",
       "license": "MIT OR Apache-2.0",
@@ -7777,34 +7249,6 @@
       ]
     },
     {
-      "name": "rangemap",
-      "version": "1.8.0",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/rangemap-1.8.0/LICENSE-APACHE",
-          "sha256": "1c7745cc26c7294bc9dbc883bcd50700b99a8c0f4859bfce84ec555098ce1ab5"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/rangemap-1.8.0/LICENSE-MIT",
-          "sha256": "29a4c3823ee29ee5a97c145574a1bac20629fd5e6708be1df0d25bab563e093c"
-        }
-      ]
-    },
-    {
-      "name": "raw-cpuid",
-      "version": "11.6.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/raw-cpuid-11.6.0/LICENSE.md",
-          "sha256": "cdd45f4d0c552c3a51725728215919e0dedb1e1af250f130e7c2d60eef6721fe"
-        }
-      ]
-    },
-    {
       "name": "raw-window-handle",
       "version": "0.6.2",
       "license": "MIT OR Apache-2.0 OR Zlib",
@@ -7821,6 +7265,22 @@
         {
           "file": "third-party/native-cargo/licenses/raw-window-handle-0.6.2/LICENSE-ZLIB.md",
           "sha256": "ae895c8576e682f310fb70d93d9f99b1dd82872094c54a8f6cdfe2ca5c2d6ecb"
+        }
+      ]
+    },
+    {
+      "name": "rawpointer",
+      "version": "0.2.1",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/rawpointer-0.2.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/rawpointer-0.2.1/LICENSE-MIT",
+          "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
         }
       ]
     },
@@ -7869,18 +7329,6 @@
         {
           "file": "third-party/native-cargo/licenses/rayon-core-1.13.0/LICENSE-MIT",
           "sha256": "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720"
-        }
-      ]
-    },
-    {
-      "name": "reborrow",
-      "version": "0.5.5",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/reborrow-0.5.5/LICENSE",
-          "sha256": "bf5a93d1014429b43e01c57d45bea928748fbf37d059306145a1a0a91aec2014"
         }
       ]
     },
@@ -8028,6 +7476,18 @@
       "notices": [
         {
           "file": "third-party/native-cargo/licenses/rfd-0.17.2/LICENSE",
+          "sha256": "65fc947f4bac882a2cd104ef73c246b1b037059df9f2b3a58b7f77f0b9e56071"
+        }
+      ]
+    },
+    {
+      "name": "rfd",
+      "version": "0.18.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/rfd-0.18.0/LICENSE",
           "sha256": "65fc947f4bac882a2cd104ef73c246b1b037059df9f2b3a58b7f77f0b9e56071"
         }
       ]
@@ -8276,30 +7736,6 @@
       ]
     },
     {
-      "name": "safetensors",
-      "version": "0.4.5",
-      "license": "Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/safetensors-0.4.5/LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-        }
-      ]
-    },
-    {
-      "name": "safetensors",
-      "version": "0.7.0",
-      "license": "Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/safetensors-0.7.0/LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
-        }
-      ]
-    },
-    {
       "name": "same-file",
       "version": "1.0.6",
       "license": "Unlicense/MIT",
@@ -8380,6 +7816,22 @@
       ]
     },
     {
+      "name": "scoped-tls",
+      "version": "1.0.1",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/scoped-tls-1.0.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/scoped-tls-1.0.1/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
       "name": "scopeguard",
       "version": "1.2.0",
       "license": "MIT OR Apache-2.0",
@@ -8392,34 +7844,6 @@
         {
           "file": "third-party/native-cargo/licenses/scopeguard-1.2.0/LICENSE-MIT",
           "sha256": "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7"
-        }
-      ]
-    },
-    {
-      "name": "scraper",
-      "version": "0.20.0",
-      "license": "ISC",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/scraper-0.20.0/LICENSE",
-          "sha256": "b588253a6393c12b434da980b8952939e96f97f352b5718ef387a94a555ba4b9"
-        }
-      ]
-    },
-    {
-      "name": "secret-service",
-      "version": "5.2.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/secret-service-5.2.0/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/secret-service-5.2.0/LICENSE-MIT",
-          "sha256": "074585dbaf488db540c26f7b20f36053a157d7580bb1c390dc9f6afdb017c83a"
         }
       ]
     },
@@ -8454,13 +7878,6 @@
           "sha256": "91e934255ba3b2f21103d68c5581c23ef34aa95c4628e4405b8c901935e11c69"
         }
       ]
-    },
-    {
-      "name": "selectors",
-      "version": "0.25.0",
-      "license": "MPL-2.0",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "selectors",
@@ -8594,22 +8011,6 @@
         {
           "file": "third-party/native-cargo/licenses/serde_path_to_error-0.1.20/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "serde_plain",
-      "version": "1.0.2",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/serde_plain-1.0.2/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/serde_plain-1.0.2/LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
         }
       ]
     },
@@ -8791,13 +8192,6 @@
     },
     {
       "name": "servo_arc",
-      "version": "0.3.0",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": []
-    },
-    {
-      "name": "servo_arc",
       "version": "0.4.3",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
@@ -8861,18 +8255,14 @@
       ]
     },
     {
-      "name": "sha2",
-      "version": "0.11.1",
-      "license": "MIT OR Apache-2.0",
+      "name": "sharded-slab",
+      "version": "0.1.7",
+      "license": "MIT",
       "source": "crates.io registry",
       "notices": [
         {
-          "file": "third-party/native-cargo/licenses/sha2-0.11.1/LICENSE-APACHE",
-          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/sha2-0.11.1/LICENSE-MIT",
-          "sha256": "831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25"
+          "file": "third-party/native-cargo/licenses/sharded-slab-0.1.7/LICENSE",
+          "sha256": "eafbfa606bc005ed7fd2f623d65af17ffe4ef7c017221ac14405bf4140771ea9"
         }
       ]
     },
@@ -8986,18 +8376,6 @@
     },
     {
       "name": "siphasher",
-      "version": "0.3.11",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/siphasher-0.3.11/COPYING",
-          "sha256": "306b56d1a86d1ff32cffdf3bd26d809354f7f06bcc8c4c1697fcb5e28aeedb7a"
-        }
-      ]
-    },
-    {
-      "name": "siphasher",
       "version": "1.0.3",
       "license": "MIT/Apache-2.0",
       "source": "crates.io registry",
@@ -9105,6 +8483,18 @@
       ]
     },
     {
+      "name": "spin",
+      "version": "0.9.9",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/spin-0.9.9/LICENSE",
+          "sha256": "6ac8711fb340c62ce0a4ecd463342d3fa0e8e70de697c863a2e1c0c53006003c"
+        }
+      ]
+    },
+    {
       "name": "spm_precompiled",
       "version": "0.1.4",
       "license": "Apache-2.0",
@@ -9174,22 +8564,6 @@
     },
     {
       "name": "string_cache",
-      "version": "0.8.9",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/string_cache-0.8.9/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/string_cache-0.8.9/LICENSE-MIT",
-          "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
-        }
-      ]
-    },
-    {
-      "name": "string_cache",
       "version": "0.9.0",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
@@ -9200,22 +8574,6 @@
         },
         {
           "file": "third-party/native-cargo/licenses/string_cache-0.9.0/LICENSE-MIT",
-          "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
-        }
-      ]
-    },
-    {
-      "name": "string_cache_codegen",
-      "version": "0.5.4",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/string_cache_codegen-0.5.4/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/string_cache_codegen-0.5.4/LICENSE-MIT",
           "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
         }
       ]
@@ -9233,6 +8591,22 @@
         {
           "file": "third-party/native-cargo/licenses/string_cache_codegen-0.6.1/LICENSE-MIT",
           "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
+        }
+      ]
+    },
+    {
+      "name": "string-interner",
+      "version": "0.19.0",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/string-interner-0.19.0/LICENSE-APACHE",
+          "sha256": "1129d26272a056e37e5e7bd2985b8c72e6acd8f55c899c7a2bc136d13ee172b6"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/string-interner-0.19.0/LICENSE-MIT",
+          "sha256": "7f304506d28acecccba0e2ee0bb6aebdf46385d4a7cd602e18dd1a2f123bba75"
         }
       ]
     },
@@ -9365,18 +8739,6 @@
       ]
     },
     {
-      "name": "sysctl",
-      "version": "0.6.0",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/sysctl-0.6.0/LICENSE-MIT",
-          "sha256": "53c2dcd4a0105784749459719bc59d759bb8dbb28939fd742645ac543416b556"
-        }
-      ]
-    },
-    {
       "name": "sysinfo",
       "version": "0.33.1",
       "license": "MIT",
@@ -9433,6 +8795,22 @@
         {
           "file": "third-party/native-cargo/licenses/system-deps-6.2.2/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "tao",
+      "version": "0.33.0",
+      "license": "Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/tao-0.33.0/LICENSE",
+          "sha256": "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/tao-0.33.0/LICENSE.spdx",
+          "sha256": "02b6448337b757772d90e5f31caaa0f9e6afaad2221c01771d0a3deaa4d4196c"
         }
       ]
     },
@@ -9757,22 +9135,6 @@
     },
     {
       "name": "tendril",
-      "version": "0.4.3",
-      "license": "MIT/Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/tendril-0.4.3/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/tendril-0.4.3/LICENSE-MIT",
-          "sha256": "60a7062291b01ba068f300612cdbdc20382ac1d4934f07bcdd7167c15299f309"
-        }
-      ]
-    },
-    {
-      "name": "tendril",
       "version": "0.5.1",
       "license": "MIT OR Apache-2.0",
       "source": "crates.io registry",
@@ -9860,6 +9222,22 @@
         {
           "file": "third-party/native-cargo/licenses/thiserror-impl-2.0.20/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "thread_local",
+      "version": "1.1.10",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/thread_local-1.1.10/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/thread_local-1.1.10/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
         }
       ]
     },
@@ -10300,6 +9678,42 @@
       ]
     },
     {
+      "name": "tracing-log",
+      "version": "0.2.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/tracing-log-0.2.0/LICENSE",
+          "sha256": "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1"
+        }
+      ]
+    },
+    {
+      "name": "tracing-serde",
+      "version": "0.2.0",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/tracing-serde-0.2.0/LICENSE",
+          "sha256": "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1"
+        }
+      ]
+    },
+    {
+      "name": "tracing-subscriber",
+      "version": "0.3.23",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/tracing-subscriber-0.3.23/LICENSE",
+          "sha256": "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1"
+        }
+      ]
+    },
+    {
       "name": "tray-icon",
       "version": "0.25.1",
       "license": "MIT OR Apache-2.0",
@@ -10374,29 +9788,6 @@
           "sha256": "7fea0ee51a4ca5d5cea7464135fd55e8b09caf3a61da3d451ac8a22af95c033f"
         }
       ]
-    },
-    {
-      "name": "tungstenite",
-      "version": "0.30.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/tungstenite-0.30.0/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/tungstenite-0.30.0/LICENSE-MIT",
-          "sha256": "7fea0ee51a4ca5d5cea7464135fd55e8b09caf3a61da3d451ac8a22af95c033f"
-        }
-      ]
-    },
-    {
-      "name": "type1-encoding-parser",
-      "version": "0.1.1",
-      "license": "MIT",
-      "source": "crates.io registry",
-      "notices": []
     },
     {
       "name": "typed-path",
@@ -10551,26 +9942,6 @@
       ]
     },
     {
-      "name": "unicode-normalization",
-      "version": "0.1.25",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/unicode-normalization-0.1.25/COPYRIGHT",
-          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/unicode-normalization-0.1.25/LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/unicode-normalization-0.1.25/LICENSE-MIT",
-          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
-        }
-      ]
-    },
-    {
       "name": "unicode-normalization-alignments",
       "version": "0.1.12",
       "license": "MIT/Apache-2.0",
@@ -10703,6 +10074,38 @@
       ]
     },
     {
+      "name": "ureq",
+      "version": "3.5.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/ureq-3.5.2/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/ureq-3.5.2/LICENSE-MIT",
+          "sha256": "7e5886959f67f8c75063a9d55cd3cb08c5a8cbea9a944fa1df2d4ae038f53721"
+        }
+      ]
+    },
+    {
+      "name": "ureq-proto",
+      "version": "0.7.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/ureq-proto-0.7.1/LICENSE-APACHE.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/ureq-proto-0.7.1/LICENSE-MIT.txt",
+          "sha256": "5b460f37be48ac4cf2181596181cc6cae432fc2caae05944873f380730829a4b"
+        }
+      ]
+    },
+    {
       "name": "url",
       "version": "2.5.8",
       "license": "MIT OR Apache-2.0",
@@ -10767,6 +10170,22 @@
       ]
     },
     {
+      "name": "utf8-zero",
+      "version": "0.8.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/utf8-zero-0.8.1/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/utf8-zero-0.8.1/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
       "name": "utf8parse",
       "version": "0.2.2",
       "license": "Apache-2.0 OR MIT",
@@ -10797,6 +10216,13 @@
           "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d"
         }
       ]
+    },
+    {
+      "name": "valuable",
+      "version": "0.1.1",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": []
     },
     {
       "name": "vcpkg",
@@ -11019,6 +10445,26 @@
       ]
     },
     {
+      "name": "wasm-encoder",
+      "version": "0.263.0",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/wasm-encoder-0.263.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wasm-encoder-0.263.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wasm-encoder-0.263.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
       "name": "wasm-streams",
       "version": "0.4.2",
       "license": "MIT OR Apache-2.0",
@@ -11046,6 +10492,101 @@
         },
         {
           "file": "third-party/native-cargo/licenses/wasm-streams-0.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "wasmi",
+      "version": "2.0.2",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "wasmi_collections",
+      "version": "2.0.2",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "wasmi_core",
+      "version": "2.0.2",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "wasmi_ir",
+      "version": "2.0.2",
+      "license": "MIT/Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "wasmparser",
+      "version": "0.228.0",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "wasmparser",
+      "version": "0.263.0",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/wasmparser-0.263.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wasmparser-0.263.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wasmparser-0.263.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "wast",
+      "version": "263.0.0",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/wast-263.0.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wast-263.0.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wast-263.0.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "wat",
+      "version": "1.263.0",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/wat-1.263.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wat-1.263.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/wat-1.263.0/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
@@ -11962,22 +11503,6 @@
       ]
     },
     {
-      "name": "windows-native-keyring-store",
-      "version": "1.1.0",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/windows-native-keyring-store-1.1.0/LICENSE-APACHE",
-          "sha256": "c50e49cbc9917204c7e1d9c046342069e839c4947ef8c6027d23a3184ae73706"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/windows-native-keyring-store-1.1.0/LICENSE-MIT",
-          "sha256": "1b9916aeb17b63b74372d5493b6c6ce828eef2853e1dc48ac2bba701f148920c"
-        }
-      ]
-    },
-    {
       "name": "windows-numerics",
       "version": "0.2.0",
       "license": "MIT OR Apache-2.0",
@@ -12470,6 +11995,26 @@
       ]
     },
     {
+      "name": "xkeysym",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/xkeysym-0.2.1/LICENSE-APACHE",
+          "sha256": "d4aca2f5936fa638b062f0585df37eec086ca8620d437b2d6be2c95f01199d1a"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/xkeysym-0.2.1/LICENSE-MIT",
+          "sha256": "875e64a5df9f892ebd29c71ad0b58a765b5789d7e9142aa70ec07fae74a67686"
+        },
+        {
+          "file": "third-party/native-cargo/licenses/xkeysym-0.2.1/LICENSE-ZLIB",
+          "sha256": "319736510aa7dbd6f49546f6ee57c787dbe2c7dfa0507dfbd543375f86a4416d"
+        }
+      ]
+    },
+    {
       "name": "yoke",
       "version": "0.8.4",
       "license": "Unicode-3.0",
@@ -12526,22 +12071,6 @@
         {
           "file": "third-party/native-cargo/licenses/zbus_names-4.3.4/LICENSE",
           "sha256": "260e4ff3fc493695880c90774283eb1e3d018f898fabe655bbd52dd2cbd2fcad"
-        }
-      ]
-    },
-    {
-      "name": "zbus-secret-service-keyring-store",
-      "version": "1.0.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "crates.io registry",
-      "notices": [
-        {
-          "file": "third-party/native-cargo/licenses/zbus-secret-service-keyring-store-1.0.1/LICENSE-APACHE",
-          "sha256": "78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4"
-        },
-        {
-          "file": "third-party/native-cargo/licenses/zbus-secret-service-keyring-store-1.0.1/LICENSE-MIT",
-          "sha256": "157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d"
         }
       ]
     },
@@ -12670,6 +12199,18 @@
         {
           "file": "third-party/native-cargo/licenses/zerovec-derive-0.11.7/LICENSE",
           "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ]
+    },
+    {
+      "name": "zip",
+      "version": "2.6.1",
+      "license": "MIT",
+      "source": "crates.io registry",
+      "notices": [
+        {
+          "file": "third-party/native-cargo/licenses/zip-2.6.1/LICENSE",
+          "sha256": "04dc52136d82400b11df5f474949863a70a5d05d2278dec45b99c479494450a6"
         }
       ]
     },
@@ -12808,6 +12349,27 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
+    },
+    {
+      "name": "zvec-rust",
+      "version": "0.8.1",
+      "license": "Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "zvec-rust-build",
+      "version": "0.8.1",
+      "license": "Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
+    },
+    {
+      "name": "zvec-rust-sys",
+      "version": "0.8.1",
+      "license": "Apache-2.0",
+      "source": "crates.io registry",
+      "notices": []
     }
   ]
 }

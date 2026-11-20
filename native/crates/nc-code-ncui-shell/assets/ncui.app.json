@@ -1,0 +1,26 @@
+{
+  "name": "zcode-desktop",
+  "identity": "dev.zcode.ncui-desktop",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "assets": "public",
+  "default_locale": "en",
+  "window": {
+    "title": "ZCode",
+    "width": 1280,
+    "height": 840,
+    "min_width": 960,
+    "min_height": 640,
+    "decorations": true
+  },
+  "capabilities": [
+    "filesystem.read",
+    "filesystem.write",
+    "process.spawn",
+    "clipboard",
+    "notifications",
+    "dialog",
+    "window",
+    "read.metrics"
+  ]
+}
