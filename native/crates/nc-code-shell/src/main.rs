@@ -39,6 +39,7 @@ mod power_save;
 mod print_pdf;
 mod remote_discovery;
 mod resource_manager;
+mod resource_guard;
 mod telemetry;
 mod temp_attachment;
 mod updater;
@@ -56,6 +57,7 @@ use mcp_config::{
 use notifications::NotificationClickRegistry;
 use power_save::PowerSaveManager;
 use resource_manager::{resource_manager_snapshot, ResourceManagerState};
+use resource_guard::{resource_guard_snapshot, ResourceGuardState};
 use temp_attachment::create_temp_text_attachment;
 use updater::{
     acknowledge_post_update_release_notes, cancel_update_download, check_for_updates,
@@ -1079,6 +1081,14 @@ fn main() {
     if std::env::args().any(|argument| argument == "--browser-selftest") {
         std::process::exit(browser_selftest::run());
     }
+    if std::env::args().any(|argument| argument == "--resource-guard-selftest") {
+        let snapshot = resource_guard::selftest();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&snapshot).unwrap_or_else(|_| "{}".to_string())
+        );
+        std::process::exit(0);
+    }
     tauri::Builder::default()
         // Must be the first plugin: a second launch has to be intercepted before any
         // window or backend is created (Electron `requestSingleInstanceLock` parity).
@@ -1099,6 +1109,7 @@ fn main() {
         .manage(UpdaterState::default())
         .manage(PowerSaveManager::default())
         .manage(ResourceManagerState::default())
+        .manage(ResourceGuardState::default())
         .manage(app_menu::MenuState::from_settings())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -1149,7 +1160,8 @@ fn main() {
             deep_link_current,
             desktop_command,
             get_desktop_zoom_level,
-            resource_manager_snapshot,
+resource_manager_snapshot,
+            resource_guard_snapshot,
             print_page_to_pdf,
             save_browser_recording,
             is_docker_available,
@@ -1240,6 +1252,7 @@ fn main() {
                 .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
             // Start the real Rust backend and navigate the window to it.
             backend::start(app).map_err(Box::<dyn std::error::Error>::from)?;
+            resource_guard::start(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

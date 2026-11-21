@@ -43,6 +43,7 @@ commands.allow = [
   "desktop_command",
   "get_desktop_zoom_level",
   "resource_manager_snapshot",
+  "resource_guard_snapshot",
   "print_page_to_pdf",
   "save_browser_recording",
   "is_docker_available",
