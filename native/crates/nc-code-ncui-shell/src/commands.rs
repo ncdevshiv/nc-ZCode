@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use ncui_core::error::validation;
 use ncui_core::{CapabilitySet, Result as NcuiResult};
+use ncui_native::dialog::{validate_options, DialogBackend, DialogKind, DialogOptions};
+use ncui_native::RfdDialogs;
 use ncui_runtime::{commands::CommandRegistration, Runtime};
 use ncui_webview::SeamError;
 use serde_json::{json, Value};
@@ -18,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "zcode.backend_origin",
     "app_version",
     "platform_info",
+    "save_file",
     "system_locale",
     "get_device_id",
 ];
@@ -45,7 +48,7 @@ fn locale_handler() -> impl Fn(Value) -> Result<Value, SeamError> {
     |_| {
         let locale = std::env::var("ZCODE_LOCALE")
             .ok()
-            .or_else(|| sys_locale::get_locale())
+            .or_else(sys_locale::get_locale)
             .unwrap_or_else(|| "en".to_owned());
         Ok(Value::String(locale))
     }
@@ -53,6 +56,87 @@ fn locale_handler() -> impl Fn(Value) -> Result<Value, SeamError> {
 
 fn device_id_handler(device_id: String) -> impl Fn(Value) -> Result<Value, SeamError> {
     move |_| Ok(Value::String(device_id.clone()))
+}
+
+/// The most bytes one `save_file` call may write, bounded so a caller cannot
+/// hand the host an unbounded buffer behind one dialog click.
+const MAX_SAVE_BYTES: usize = 64 * 1024 * 1024;
+/// The longest `suggestedName` accepted; the dialog option bounds it the same way.
+const MAX_SUGGESTED_NAME_BYTES: usize = 256;
+
+/// Opens the platform's save dialog and writes the supplied bytes to the path
+/// the person chose.
+///
+/// NC-UI's `dialog.save_file` returns the path; the write is ZCode's contract
+/// (the Tauri shell's `save_file` wrote the bytes), so the shell owns the write
+/// here. The path the person chose is the authority: nothing else constrains
+/// where it lands. A cancel is a result, not an error.
+fn save_file_handler(
+    backend: Arc<dyn DialogBackend>,
+) -> impl Fn(Value) -> Result<Value, SeamError> {
+    move |payload| {
+        let request = payload
+            .get("payload")
+            .ok_or_else(|| SeamError::new("invalid_params", "`payload` must be an object"))?;
+        let suggested = request
+            .get("suggestedName")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if suggested.len() > MAX_SUGGESTED_NAME_BYTES {
+            return Err(SeamError::new(
+                "invalid_params",
+                "`suggestedName` must be at most 256 bytes",
+            ));
+        }
+        let bytes = request
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or_else(|| SeamError::new("invalid_params", "`data` must be an array of bytes"))?;
+        if bytes.len() > MAX_SAVE_BYTES {
+            return Err(SeamError::new(
+                "invalid_params",
+                "`data` exceeds the 64 MiB limit",
+            ));
+        }
+        let mut buffer = Vec::with_capacity(bytes.len());
+        for byte in bytes {
+            let value = byte.as_u64().ok_or_else(|| {
+                SeamError::new("invalid_params", "`data` must be an array of bytes")
+            })?;
+            if value > 255 {
+                return Err(SeamError::new(
+                    "invalid_params",
+                    "a `data` byte must be between 0 and 255",
+                ));
+            }
+            buffer.push(value as u8);
+        }
+        let options = DialogOptions {
+            title: Some("Save file".to_owned()),
+            default_path: if suggested.is_empty() {
+                None
+            } else {
+                Some(suggested)
+            },
+            filters: None,
+        };
+        validate_options(DialogKind::SaveFile, &options)
+            .map_err(|error| SeamError::new(error.code(), error.to_string()))?;
+        match backend.show(DialogKind::SaveFile, &options) {
+            Ok(outcome) => {
+                let path = outcome.paths.first().ok_or_else(|| {
+                    SeamError::new("dialog_failed", "the dialog returned no path")
+                })?;
+                std::fs::write(path, &buffer).map_err(|error| {
+                    SeamError::new("write_failed", format!("cannot write {path}: {error}"))
+                })?;
+                Ok(json!({ "success": true, "path": path }))
+            }
+            Err(error) if error.is_cancelled() => Ok(json!({ "success": true, "canceled": true })),
+            Err(error) => Err(SeamError::new(error.code(), error.to_string())),
+        }
+    }
 }
 
 /// Register every command before the window opens.
@@ -116,6 +200,17 @@ pub fn register(
             )
             .map_err(|error| validation("get_device_id", error.to_string()))?,
     );
+    let dialogs: Arc<dyn DialogBackend> = Arc::new(RfdDialogs::new());
+    keep.push(
+        runtime
+            .register_page_command(
+                "save_file",
+                CapabilitySet::empty(),
+                "Show the platform save dialog and write the supplied bytes to the path the person chose",
+                save_file_handler(dialogs),
+            )
+            .map_err(|error| validation("save_file", error.to_string()))?,
+    );
     debug_assert_eq!(keep.len(), COMMANDS.len());
     Ok(())
 }
@@ -130,14 +225,19 @@ pub fn device_id(app_dir: &std::path::Path) -> Result<String, String> {
         }
     }
     let id = uuid::Uuid::new_v4().to_string();
-    std::fs::write(&path, &id)
-        .map_err(|error| format!("cannot persist the device id at {}: {error}", path.display()))?;
+    std::fs::write(&path, &id).map_err(|error| {
+        format!(
+            "cannot persist the device id at {}: {error}",
+            path.display()
+        )
+    })?;
     Ok(id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ncui_native::dialog::{DialogError, DialogOutcome};
 
     #[test]
     fn command_names_are_unique_and_expected() {
@@ -147,7 +247,8 @@ mod tests {
         }
         assert!(unique.contains("zcode.backend_origin"));
         assert!(unique.contains("get_device_id"));
-        assert_eq!(unique.len(), 5);
+        assert!(unique.contains("save_file"));
+        assert_eq!(unique.len(), 6);
     }
 
     #[test]
@@ -176,5 +277,127 @@ mod tests {
         assert_eq!(first, second);
         assert!(!first.is_empty());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A dialog backend that answers from a canned outcome and records what it
+    /// was asked, so the save path is tested without a display.
+    #[derive(Debug)]
+    struct AnsweringDialogs {
+        outcome: Result<DialogOutcome, DialogError>,
+        shown: std::sync::atomic::AtomicUsize,
+        last_default_path: std::sync::Mutex<Option<String>>,
+    }
+
+    impl AnsweringDialogs {
+        fn new(outcome: Result<DialogOutcome, DialogError>) -> Self {
+            Self {
+                outcome,
+                shown: std::sync::atomic::AtomicUsize::new(0),
+                last_default_path: std::sync::Mutex::new(None),
+            }
+        }
+    }
+
+    impl DialogBackend for AnsweringDialogs {
+        fn show(
+            &self,
+            _kind: DialogKind,
+            options: &DialogOptions,
+        ) -> Result<DialogOutcome, DialogError> {
+            self.shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            *self.last_default_path.lock().expect("dialog options lock") =
+                options.default_path.clone();
+            self.outcome.clone()
+        }
+    }
+
+    #[test]
+    fn save_file_writes_the_bytes_the_page_sent_to_the_chosen_path() {
+        let root = std::env::temp_dir().join(format!("zcode-ncui-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create temp dir");
+        let path = root.join("hi.txt");
+        let dialogs = Arc::new(AnsweringDialogs::new(Ok(DialogOutcome {
+            paths: vec![path.to_string_lossy().to_string()],
+        })));
+        let result = save_file_handler(dialogs)(json!({
+            "payload": { "data": [72, 105], "suggestedName": "hi.txt" }
+        }))
+        .expect("save succeeds");
+        assert_eq!(result["success"], Value::Bool(true));
+        assert_eq!(
+            result["path"],
+            Value::String(path.to_string_lossy().to_string())
+        );
+        assert_eq!(std::fs::read(&path).expect("file written"), vec![72u8, 105]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_file_passes_the_suggested_name_to_the_platform_dialog() {
+        let root =
+            std::env::temp_dir().join(format!("zcode-ncui-save-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create temp dir");
+        let path = root.join("z.txt");
+        let dialogs = Arc::new(AnsweringDialogs::new(Ok(DialogOutcome {
+            paths: vec![path.to_string_lossy().to_string()],
+        })));
+        let backend = Arc::clone(&dialogs) as Arc<dyn DialogBackend>;
+        let _ = save_file_handler(backend)(json!({
+            "payload": { "data": [1], "suggestedName": "note.md" }
+        }))
+        .expect("save succeeds");
+        assert_eq!(
+            *dialogs.last_default_path.lock().expect("options lock"),
+            Some("note.md".to_owned())
+        );
+        assert_eq!(std::fs::read(&path).expect("file written"), vec![1u8]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_file_treats_a_cancelled_dialog_as_a_cancellation_not_an_error() {
+        let dialogs = Arc::new(AnsweringDialogs::new(Err(DialogError::Cancelled)));
+        let result = save_file_handler(dialogs)(json!({
+            "payload": { "data": [1], "suggestedName": "x.txt" }
+        }))
+        .expect("cancel is a result, not a refusal");
+        assert_eq!(result["canceled"], Value::Bool(true));
+        assert_eq!(result["success"], Value::Bool(true));
+    }
+
+    #[test]
+    fn save_file_reports_a_backend_failure_under_its_own_code() {
+        let dialogs = Arc::new(AnsweringDialogs::new(Err(DialogError::Failed {
+            reason: "the platform refused".to_owned(),
+        })));
+        let error = save_file_handler(dialogs)(json!({
+            "payload": { "data": [1], "suggestedName": "x.txt" }
+        }))
+        .expect_err("backend failure is reported");
+        assert_eq!(error.code, "dialog_failed");
+    }
+
+    #[test]
+    fn save_file_refuses_a_malformed_request_before_asking_the_person() {
+        let dialogs = Arc::new(AnsweringDialogs::new(Ok(DialogOutcome { paths: vec![] })));
+        for payload in [
+            json!({}),
+            json!({ "payload": { "suggestedName": "x.txt" } }),
+            json!({ "payload": { "data": [256], "suggestedName": "x.txt" } }),
+            json!({ "payload": { "data": "not-an-array", "suggestedName": "x.txt" } }),
+            json!({ "payload": { "data": [1], "suggestedName": "x".repeat(300) } }),
+        ] {
+            let backend = Arc::clone(&dialogs) as Arc<dyn DialogBackend>;
+            let error = save_file_handler(backend)(payload.clone())
+                .expect_err("malformed request is refused");
+            assert_eq!(error.code, "invalid_params", "payload: {payload}");
+        }
+        assert_eq!(
+            dialogs.shown.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "no dialog for a malformed request"
+        );
     }
 }

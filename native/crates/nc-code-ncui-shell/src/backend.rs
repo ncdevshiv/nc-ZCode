@@ -21,11 +21,17 @@ pub struct BackendHandle {
 const DEFAULT_SHELL_PORT: u16 = 43117;
 
 /// Start the backend. The returned origin is what `zcode.backendOrigin` reports.
-pub async fn start(static_dir: &Path) -> Result<BackendHandle, String> {
+pub async fn start(
+    static_dir: &Path,
+    browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
+) -> Result<BackendHandle, String> {
     if !static_dir.join("index.html").is_file() {
-        return Err(format!("web frontend build not found at {}", static_dir.display()));
+        return Err(format!(
+            "web frontend build not found at {}",
+            static_dir.display()
+        ));
     }
-    let backend = nc_code_app::build_with_ports(AppPaths::from_env(), None, None)
+    let backend = nc_code_app::build_with_ports(AppPaths::from_env(), browser_port, None)
         .map_err(|error| format!("channel registration failed: {error}"))?;
     let registry = Arc::clone(&backend.registry);
     let channels = registry.len();
@@ -36,9 +42,11 @@ pub async fn start(static_dir: &Path) -> Result<BackendHandle, String> {
         &backend.agent.service,
     )));
     let ncag = match nc_code_orchestrator::NcagConfig::from_env() {
-        Ok(config) => nc_code_orchestrator::main_support::runtime_from_config(config, &backend.paths)
-            .map(Arc::new)
-            .ok(),
+        Ok(config) => {
+            nc_code_orchestrator::main_support::runtime_from_config(config, &backend.paths)
+                .map(Arc::new)
+                .ok()
+        }
         Err(_) => None,
     };
     if let Some(runtime) = &ncag {

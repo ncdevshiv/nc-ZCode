@@ -31,3 +31,7 @@ ncui-runtime = { path = "../../../../nc-ui/crates/ncui-runtime", features = ["wr
 ncui-app = { path = "../../../../nc-ui/crates/ncui-app" }
 ncui-core = { path = "../../../../nc-ui/crates/ncui-core" }
 ncui-webview = { path = "../../../../nc-ui/crates/ncui-webview" }
+ncui-webview-child = { path = "../../../../nc-ui/crates/ncui-webview-child" }
+ncui-webview-wry = { path = "../../../../nc-ui/crates/ncui-webview-wry", features = ["wry-engine"] }
+# The platform dialog backend behind the shell's `save_file` command.
+ncui-native = { path = "../../../../nc-ui/crates/ncui-native", features = ["dialogs"] }

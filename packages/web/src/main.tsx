@@ -472,8 +472,10 @@ function desktopEvent(): DesktopEventListen | null {
   ).__TAURI__;
   if (desktopKind() === "tauri" && tauri?.event?.listen) return tauri.event;
   if (desktopKind() !== "ncui") return null;
-  // NC-UI has no application-defined host-to-page events. A listener for a
-  // ZCode event gets a working unsubscribe but never a fabricated payload.
+  // NC-UI can now deliver application-defined events (Runtime::emit /
+  // ncui.app.emit), but this shell has no host-side producer for a ZCode event
+  // yet. A listener gets a working unsubscribe but never a fabricated payload;
+  // see docs/ncui-runtime-gaps.md.
   return { listen: async () => () => {} };
 }
 
@@ -503,13 +505,55 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
       return call(command, args ?? {});
     case "select_file":
     case "select_files":
-      return call("dialog.pick_file", { title: "Select a file" }).then((raw) => {
-        const paths = (raw as { paths?: unknown })?.paths;
-        const values = Array.isArray(paths)
-          ? paths.filter((item): item is string => typeof item === "string")
-          : [];
-        return command === "select_files" ? values : (values[0] ?? null);
-      });
+      return call("dialog.pick_file", { title: "Select a file" })
+        .then((raw) => {
+          const paths = (raw as { paths?: unknown })?.paths;
+          const values = Array.isArray(paths)
+            ? paths.filter((item): item is string => typeof item === "string")
+            : [];
+          return command === "select_files" ? values : (values[0] ?? null);
+        })
+        .catch((error: unknown) => {
+          // Cancelling the platform picker is an answer, not a failure: the
+          // Tauri-shaped command resolves to null (or an empty list).
+          if ((error as { code?: string })?.code === "dialog_cancelled") {
+            return command === "select_files" ? [] : null;
+          }
+          throw error;
+        });
+    case "select_directory":
+      return ncuiUnsupported(
+        command,
+        "NC-UI exposes no folder-picker command (dialog.pick_file and dialog.save_file only); see docs/ncui-runtime-gaps.md",
+      );
+    case "save_file": {
+      // The shell's save_file command writes the bytes the page supplies;
+      // NC-UI's dialog only returns the path the person chose, so a sourceUrl
+      // is read into bytes here first.
+      const request = (args?.payload ?? {}) as {
+        data?: unknown;
+        sourceUrl?: string;
+        suggestedName?: string;
+      };
+      if (request.data == null && typeof request.sourceUrl === "string") {
+        return fetch(request.sourceUrl)
+          .then((response) => {
+            if (!response.ok) {
+              throw new Error(`fetch failed: ${response.status}`);
+            }
+            return response.arrayBuffer();
+          })
+          .then((data) =>
+            call("save_file", {
+              payload: {
+                data: Array.from(new Uint8Array(data)),
+                suggestedName: request.suggestedName,
+              },
+            }),
+          );
+      }
+      return call("save_file", args ?? {});
+    }
     case "clipboard_write_text":
       return call("clipboard.write_text", {
         text: typeof args?.text === "string" ? args.text : "",
@@ -1160,6 +1204,26 @@ function createDesktopPlatform(): IPlatformService {
         handler(payload),
       ),
     onFileDropPaths: (handler) => {
+      if (desktopKind() === "ncui") {
+        // NC-UI delivers OS file drops as a bridge `drop` event carrying the
+        // dropped paths; it carries no drop position.
+        const bridge = ncuiBridge();
+        if (!bridge?.on) return () => {};
+        const off = bridge.on("drop", (raw) => {
+          const paths = (raw as { paths?: unknown })?.paths;
+          const values = Array.isArray(paths)
+            ? paths.filter(
+                (path): path is string =>
+                  typeof path === "string" && path.trim().length > 0,
+              )
+            : [];
+          if (values.length === 0) return;
+          handler({ paths: values, position: undefined });
+        });
+        return () => {
+          off?.();
+        };
+      }
       const webview = tauriWebview();
       if (!webview?.onDragDropEvent) return () => {};
       let disposed = false;

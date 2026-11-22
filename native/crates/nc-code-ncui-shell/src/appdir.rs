@@ -38,7 +38,10 @@ pub fn prepare(web_dist: &Path, out_root: &Path) -> Result<PathBuf, String> {
             .map_err(|error| format!("cannot write {}: {error}", manifest.display()))?;
     }
     if !public.join("index.html").is_file() {
-        return Err(format!("entry page missing after staging: {}", public.display()));
+        return Err(format!(
+            "entry page missing after staging: {}",
+            public.display()
+        ));
     }
     Ok(app_dir)
 }
@@ -83,8 +86,11 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
     for entry in fs::read_dir(source)
         .map_err(|error| format!("cannot read {}: {error}", source.display()))?
     {
-        let entry = entry.map_err(|error| format!("cannot read an entry in {}: {error}", source.display()))?;
-        let kind = entry.file_type().map_err(|error| format!("cannot stat {}: {error}", entry.path().display()))?;
+        let entry = entry
+            .map_err(|error| format!("cannot read an entry in {}: {error}", source.display()))?;
+        let kind = entry
+            .file_type()
+            .map_err(|error| format!("cannot stat {}: {error}", entry.path().display()))?;
         let destination = target.join(entry.file_name());
         if kind.is_dir() {
             fs::create_dir_all(&destination)
@@ -92,7 +98,11 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
             copy_tree(&entry.path(), &destination)?;
         } else if kind.is_file() {
             fs::copy(entry.path(), &destination).map_err(|error| {
-                format!("cannot copy {} to {}: {error}", entry.path().display(), destination.display())
+                format!(
+                    "cannot copy {} to {}: {error}",
+                    entry.path().display(),
+                    destination.display()
+                )
             })?;
         }
     }

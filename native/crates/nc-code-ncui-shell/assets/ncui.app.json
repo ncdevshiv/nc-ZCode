@@ -14,13 +14,10 @@
     "decorations": true
   },
   "capabilities": [
-    "filesystem.read",
-    "filesystem.write",
     "process.spawn",
     "clipboard",
     "notifications",
     "dialog",
-    "window",
-    "read.metrics"
+    "window"
   ]
 }
