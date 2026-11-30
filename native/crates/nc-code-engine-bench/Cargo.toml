@@ -1,0 +1,21 @@
+[package]
+name = "nc-code-engine-bench"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# DEV-ONLY head-to-head benchmark. This crate is NOT a dependency of any
+# product crate; it exists solely to answer "better than nc-tools?" with a
+# measured, same-workload comparison. The out-of-repo SDK path here is the
+# pinned SDK under comparison, not a product dependency.
+
+[dependencies]
+serde_json = "1"
+criterion = "0.7"
+nc-code-native-tools = { path = "../nc-code-native-tools" }
+nct-core = { path = "../../../../nc-sdk/nc-tools/crates/nct-core" }
+
+[[bench]]
+name = "head_to_head"
+harness = false

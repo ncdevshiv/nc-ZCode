@@ -1,0 +1,17 @@
+[package]
+name = "nc-code-services-user-config-sync"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+nc-code-channels = { path = "../nc-code-channels" }
+nc-code-rpc = { path = "../nc-code-rpc" }
+nc-code-service-core = { path = "../nc-code-service-core" }
+nc-code-services-remote-transport = { path = "../nc-code-services-remote-transport" }
+tokio = { workspace = true }
+
+[dev-dependencies]

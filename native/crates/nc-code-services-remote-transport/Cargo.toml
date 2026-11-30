@@ -1,0 +1,20 @@
+[package]
+name = "nc-code-services-remote-transport"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+# `ring` crypto backend (not the default `aws-lc-rs`): `aws-lc-sys` requires NASM to build,
+# which is not available in this toolchain. `ring` keeps RSA key auth + compression.
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa", "flate2"] }
+nc-code-channels = { path = "../nc-code-channels" }
+nc-code-rpc = { path = "../nc-code-rpc" }
+nc-code-service-core = { path = "../nc-code-service-core" }
+tokio = { workspace = true }
+
+[dev-dependencies]

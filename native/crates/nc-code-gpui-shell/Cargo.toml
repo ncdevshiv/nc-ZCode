@@ -1,0 +1,39 @@
+[package]
+name = "nc-code-gpui-shell"
+version = "3.14.0"
+# Edition 2024: gpui 0.2's `Context::spawn` takes `AsyncFnOnce`, whose ergonomics
+# (borrowing `&mut AsyncApp` inside the future) require async closures.
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Opt-in GPUI desktop runtime: fully native ZCode UI rendered with Zed's GPUI, sharing the embedded Rust backend"
+
+[[bin]]
+name = "zcode-gpui"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+async-trait = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+# ZCode backend crates — the same composition the Tauri and NC-UI shells embed.
+nc-code-app = { path = "../nc-code-app" }
+nc-code-server = { path = "../nc-code-server" }
+nc-code-service-core = { path = "../nc-code-service-core" }
+nc-code-services-agent = { path = "../nc-code-services-agent" }
+nc-code-orchestrator = { path = "../nc-code-orchestrator" }
+# Channel RPC wire protocol (13-byte framing + channel messages), reused verbatim.
+nc-code-rpc = { path = "../nc-code-rpc" }
+
+# GPUI (Zed's GPU UI framework) + a small sync WebSocket client for the channel transport.
+gpui = "0.2.2"
+tungstenite = "0.24"
+
+# Windows system-UI-language detection for the i18n "system" preference (same
+# crate/version the Tauri shell already uses — no new lock resolution).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_SystemInformation"] }

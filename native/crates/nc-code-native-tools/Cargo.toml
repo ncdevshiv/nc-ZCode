@@ -1,0 +1,34 @@
+[package]
+name = "nc-code-native-tools"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+serde = { workspace = true }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+regex = "1"
+walkdir = "2"
+rusqlite = { version = "0.37", features = ["bundled"] }
+aes-gcm = "0.10"
+rand = "0.8"
+ureq = { version = "2", features = ["json"] }
+portable-pty = "0.9"
+image = { version = "0.25", default-features = false, features = ["png"] }
+tungstenite = "0.24"
+nc-code-cdp = { path = "../nc-code-cdp" }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+serde_json = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+thiserror = "2"
+
+[dev-dependencies]
+criterion = "0.7"
+tempfile = "3"
+
+[[bench]]
+name = "engine"
+harness = false

@@ -1,0 +1,36 @@
+[package]
+name = "nc-code-services-zvec"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "zvec local vector store service channel"
+
+[dependencies]
+serde.workspace = true
+async-trait = "0.1"
+serde_json.workspace = true
+tokio.workspace = true
+zvec-rust = "0.8.1"
+ort = { version = "=2.0.0-rc.15", features = ["download-binaries"] }
+# `esaxx_fast` (default) compiles a static-CRT C++ object that conflicts with the
+# dynamic-CRT onnxruntime objects at link time; the pure-Rust fallback is enough
+# for encoding-only use.
+tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+sha2 = "0.10"
+hex = "0.4"
+futures-util = "0.3"
+nc-code-channels = { path = "../nc-code-channels" }
+nc-code-rpc = { path = "../nc-code-rpc" }
+nc-code-service-core = { path = "../nc-code-service-core" }
+
+[build-dependencies]
+# Stages the bundled zvec shared library next to built binaries/tests so the
+# runtime loader finds `zvec_c_api.dll` (README "deployed binary" setup).
+zvec-rust-build = "0.8.1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread", "fs"] }

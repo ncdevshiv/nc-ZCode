@@ -1,0 +1,3 @@
+# Pre-push gate: same checks as `bun run verify:pre-push` (lint + architecture).
+# Keep this in sync with package.json -> scripts.verify:pre-push.
+bun run verify:pre-push
