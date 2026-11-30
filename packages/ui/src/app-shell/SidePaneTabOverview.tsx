@@ -10,7 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command.js";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
+import { Popover } from "antd";
 import {
   buildSearchFields,
   filterAndRankSearchItems,
@@ -140,19 +140,15 @@ export function SidePaneTabOverview({
           setQuery("");
         }
       }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-md"
-          className="shrink-0"
-          aria-label={labels.title}
-        >
-          <ChevronsDownIcon className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 gap-0 bg-menu p-0">
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-72 !max-w-[calc(100vw-2rem)] !rounded-xl !border !border-border !bg-menu !p-0 !text-popover-foreground",
+      }}
+      content={
         <Command
           // 旧搜索菜单手写输入框、标题和列表项，和模型选择菜单的 Command 视觉体系不一致。
           // 这里复用 Command 容器统一搜索框、分组标题、hover 和键盘选中态，同时保留现有 ranking 逻辑。
@@ -260,7 +256,17 @@ export function SidePaneTabOverview({
             ) : null}
           </CommandList>
         </Command>
-      </PopoverContent>
+      }
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-md"
+        className="shrink-0"
+        aria-label={labels.title}
+      >
+        <ChevronsDownIcon className="size-4" />
+      </Button>
     </Popover>
   );
 }

@@ -17,7 +17,6 @@ use nc_code_service_core::fs_fault_injection::{
 };
 use nc_code_service_core::logger::{CaptureLogSink, ServiceLogger};
 use nc_code_service_core::memory_diagnostics::{self, MemoryDiagnosticsRegistry};
-use nc_code_service_core::remote_sync::check_remote_sync_directory_write_access;
 
 #[test]
 fn fs_fault_injection_integration() {
@@ -68,13 +67,6 @@ fn memory_diagnostics_integration() {
     assert_eq!(got.get("tasks.open"), Some(&1.0));
     // global helpers are callable
     let _ = memory_diagnostics::collect_service_memory_diagnostics();
-}
-
-#[tokio::test]
-async fn remote_sync_integration() {
-    let tmp = tempfile::TempDir::new().unwrap();
-    let r = check_remote_sync_directory_write_access(tmp.path()).await;
-    assert!(r.ok);
 }
 
 #[test]

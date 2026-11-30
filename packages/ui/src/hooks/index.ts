@@ -7,7 +7,10 @@
 
 // 服务上下文
 export { ServiceProvider, useServices } from "./useServices.js";
-export { useBaseWorkspaceServices, useWorkspaceServices } from "./useWorkspaceServices.js";
+export {
+  useBaseWorkspaceServices,
+  useWorkspaceServices,
+} from "./useWorkspaceServices.js";
 
 // 平台操作上下文
 export {
@@ -27,6 +30,9 @@ export { useWatchedReaddir } from "./useFileWatcherService.js";
 export { useSystemInfo, useIntranetProbe } from "./useSystemService.js";
 export { useWorkspaceHomePath } from "./useWorkspaceHomePath.js";
 
+// 源服务器管理快照（数据同步设置段）
+export { useSourceServerSnapshot } from "./useSourceServerSnapshot.js";
+
 // 终端服务
 export { useTerminal } from "./useTerminalService.js";
 
@@ -43,7 +49,7 @@ export { useConfirmDialog } from "./useConfirmDialog.js";
 export { useAlertDialog } from "./useAlertDialog.js";
 
 // 凭据服务
-export { useCredentials, useAuthToken } from "./useCredentials.js";
+export { useCredentials } from "./useCredentials.js";
 export { useZCodeAgentService } from "./useZCodeAgentService.js";
 
 // Git pane

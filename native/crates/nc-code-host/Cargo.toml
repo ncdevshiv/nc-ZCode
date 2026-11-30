@@ -55,11 +55,12 @@ nc-code-proc = { path = "../nc-code-proc" }
 nc-code-workflow = { path = "../nc-code-workflow" }
 nc-code-node-repl = { path = "../nc-code-node-repl" }
 nc-code-service-core = { path = "../nc-code-service-core" }
-# nc-toolsï¼šä»¥ crate å½¢å¼**è¿›ç¨‹å†…ç›´æŽ¥é“¾æŽ¥**ï¼ˆä¸æ˜¯ MCP serverã€ä¸æ˜¯ sidecarï¼‰ã€‚
-# å®ƒçš„ 89 ä¸ª typed å·¥å…·é€šè¿‡ Kernel æ³¨å†Œè¡¨è¿›å…¥ host çš„å·¥å…·é¢ã€‚
-nct-mcp = { path = "../../../../nc-sdk/nc-tools/crates/nct-mcp" }
-nct-core = { path = "../../../../nc-sdk/nc-tools/crates/nct-core" }
+nc-code-services-zvec = { path = "../nc-code-services-zvec" }
+# nc-tools：in-repo engine（169 typed 工具 + 策略 + 审计）进程内直接链接，
+# 不再依赖 out-of-repo 的 nct-mcp / nct-core。
+nc-code-native-tools = { path = "../nc-code-native-tools" }
 
 [dev-dependencies]
 criterion = { version = "0.7", features = ["html_reports"] }
 nc-code-testkit = { path = "../nc-code-testkit" }
+tempfile = "3"

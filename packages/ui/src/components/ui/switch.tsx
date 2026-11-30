@@ -1,30 +1,31 @@
 import * as React from "react";
-import { Switch as SwitchPrimitive } from "radix-ui";
+import { Switch as AntdSwitch } from "antd";
 
-import { cn } from "../lib/utils.js";
-
-function Switch({
-  className,
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof SwitchPrimitive.Root> & {
+// 兼容层：保留旧 Radix Switch 的消费者 API（size="sm"、onCheckedChange、DOM 风格 onClick），
+// 内部渲染统一切换到 antd Switch，使开关视觉/动效进入 Ant Design 设计体系。
+// 注意 antd/rc Switch 的 onClick 签名是 (checked, event) 而非 DOM 的 (event)，这里做参数适配。
+// antd Switch 底层同样渲染 <button type="button" role="switch">，表单安全与无障碍语义一致。
+type SwitchProps = Omit<
+  React.ComponentProps<typeof AntdSwitch>,
+  "size" | "onChange" | "onClick"
+> & {
   size?: "sm" | "default";
-}) {
+  onCheckedChange?: (checked: boolean) => void;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+};
+
+function Switch({ size = "default", onCheckedChange, onClick, ...props }: SwitchProps) {
   return (
-    <SwitchPrimitive.Root
-      data-slot="switch"
-      data-size={size}
-      className={cn(
-        "p-px peer group/switch relative inline-flex shrink-0 items-center rounded-full transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-input-border-focused/30 aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-[size=default]:h-[18px] data-[size=default]:w-[32px] data-[size=sm]:h-[16px] data-[size=sm]:w-[28px] dark:aria-invalid:ring-destructive/40 data-checked:bg-primary data-unchecked:bg-primary/30 data-disabled:cursor-not-allowed data-disabled:opacity-50",
-        className,
-      )}
+    <AntdSwitch
+      size={size === "sm" ? "small" : "default"}
+      onChange={(checked) => {
+        onCheckedChange?.(checked);
+      }}
+      onClick={(_checked, event) => {
+        onClick?.(event as React.MouseEvent<HTMLButtonElement>);
+      }}
       {...props}
-    >
-      <SwitchPrimitive.Thumb
-        data-slot="switch-thumb"
-        className="pointer-events-none block rounded-full bg-primary-foreground ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3.5 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=default]/switch:data-unchecked:translate-x-0 group-data-[size=sm]/switch:data-unchecked:translate-x-0"
-      />
-    </SwitchPrimitive.Root>
+    />
   );
 }
 

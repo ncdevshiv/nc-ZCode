@@ -21,12 +21,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { TabsTrigger } from "@/components/ui/tabs.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import type { WorkspaceSidePaneTab } from "@/lib/workspaceSidePane.js";
@@ -142,7 +137,7 @@ export function SortableSidePaneTabTrigger({
           "!border-transparent !bg-transparent text-foreground-subtle !rounded-lg",
           "hover:text-foreground",
           !isActive && "hover:!bg-hover",
-          // TabsTrigger asChild 经过 ContextMenuTrigger 再包一层后，Radix 的 active 标记不会稳定落到真实 tab div。
+          // TabsTrigger asChild 经过 Dropdown trigger 包装后，Radix 的 active 标记不会稳定落到真实 tab div。
           // 这里用受控的 isActive 同步补齐 data-active / data-state，保证 Tailwind 的 active variant 能命中。
           "data-active:!bg-selected data-active:text-foreground",
           "cursor-default",
@@ -182,18 +177,37 @@ export function SortableSidePaneTabTrigger({
   );
 
   return (
-    <ContextMenu>
-      <SidePaneTabTitleTooltip isDragging={isDragging} title={title}>
-        <ContextMenuTrigger asChild>{tabTrigger}</ContextMenuTrigger>
-      </SidePaneTabTitleTooltip>
-      <ContextMenuContent className="w-44">
-        <ContextMenuItem onSelect={() => onCloseTab(tab.id)}>{closeTabMenuLabel}</ContextMenuItem>
-        <ContextMenuItem disabled={!canCloseOtherTabs} onSelect={() => onCloseOtherTabs(tab.id)}>
-          {closeOtherTabsLabel}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={onCloseAllTabs}>{closeAllTabsLabel}</ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <Dropdown
+      trigger={["contextMenu"]}
+      placement="bottomLeft"
+      classNames={{ root: "w-44" }}
+      menu={{
+        items: [
+          { key: "close", label: closeTabMenuLabel },
+          {
+            key: "close-others",
+            label: closeOtherTabsLabel,
+            disabled: !canCloseOtherTabs,
+          },
+          { key: "close-all", label: closeAllTabsLabel },
+        ],
+        onClick: ({ key }) => {
+          if (key === "close") {
+            onCloseTab(tab.id);
+          } else if (key === "close-others") {
+            onCloseOtherTabs(tab.id);
+          } else {
+            onCloseAllTabs();
+          }
+        },
+      }}
+    >
+      <span className="inline-flex">
+        <SidePaneTabTitleTooltip isDragging={isDragging} title={title}>
+          {tabTrigger}
+        </SidePaneTabTitleTooltip>
+      </span>
+    </Dropdown>
   );
 }
 

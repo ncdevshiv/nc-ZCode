@@ -1,3 +1,5 @@
+// antd 迁移说明：保留。Slot 拼接的按钮组 + Separator；antd Space.Compact
+// 是另一套范式。唯一消费方是 vendored ai-elements message.tsx。
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 

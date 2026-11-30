@@ -1,3 +1,5 @@
+// antd 迁移说明：保留。细进度条 + 自定义 segments 分段能力；antd Progress
+// 的轨道/信息布局与 token 体系不对应，迁移需逐点重写样式。
 "use client";
 
 import * as React from "react";

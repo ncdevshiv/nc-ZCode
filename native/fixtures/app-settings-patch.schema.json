@@ -240,6 +240,22 @@
     "modelIoFullRetentionEnabled": {
       "type": "boolean"
     },
+    "dynamicWorkflowMode": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "onDemand",
+            "alwaysOn"
+          ]
+        },
+        {
+          "type": "string",
+          "const": ""
+        }
+      ]
+    },
     "startPlanRecommendationDismissed": {
       "type": "boolean"
     },
@@ -420,6 +436,19 @@
       "type": "boolean"
     },
     "memoryEnabled": {
+      "type": "boolean"
+    },
+    "zvecEnabled": {
+      "type": "boolean"
+    },
+    "zvecEmbeddingModel": {
+      "type": "string",
+      "minLength": 1
+    },
+    "zvecAutoIndexWorkspaceFiles": {
+      "type": "boolean"
+    },
+    "zvecAutoIndexSessions": {
       "type": "boolean"
     },
     "lastWorkspaceSession": {

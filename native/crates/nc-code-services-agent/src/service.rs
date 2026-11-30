@@ -45,6 +45,14 @@ pub struct AgentService {
     runtimes: Mutex<HashMap<String, Arc<AgentRuntime>>>,
     preferences: Mutex<Value>,
     lifecycle: EventBus,
+    /// Process-wide conversation/sessions-index frame fan-out. Every workspace
+    /// runtime forwards its frames here tagged with the workspace key, so a
+    /// listener attached BEFORE the runtime exists (cold workspace boot) still
+    /// receives every frame once the runtime is created. Binding to a specific
+    /// runtime's private bus at listen time was the root cause of the
+    /// "prompt sent → UI stays empty" defect (specs/rust-backend-replacement.md
+    /// §4.6 addendum, 2026-11-16).
+    frames: EventBus,
     connection_id: String,
     sequence: AtomicU64,
     /// The plugin-management channel is injected by the composition root: one implementation, two dispatch points (plugin-management and nc-code-agent).
@@ -62,6 +70,9 @@ pub struct AgentService {
     /// Native computer-use port injected by the composition root. `None` =
     /// `Computer` tool fails closed.
     computer_port: Option<Arc<dyn nc_code_host::tools::computer::ComputerControlPort>>,
+    /// Local vector store (zvec) injected by the composition root. `None` =
+    /// `Zvec` tool fails closed (web/remote runtimes).
+    zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
     slash_directory: OnceLock<Arc<dyn SlashCommandDirectory>>,
     /// Last connection mode observed on this channel. The service is process-wide,
     /// so this is only a hint for single-client desktop use; multi-client routing is
@@ -78,7 +89,7 @@ pub struct AgentService {
 
 impl AgentService {
     pub fn new(paths: AppPaths, store: Arc<ProviderStore>) -> Arc<Self> {
-        Self::new_with_ports(paths, store, None, None)
+        Self::new_with_ports(paths, store, None, None, None)
     }
 
     /// Composition-root entry that injects the native browser-control port.
@@ -87,7 +98,7 @@ impl AgentService {
         store: Arc<ProviderStore>,
         browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
     ) -> Arc<Self> {
-        Self::new_with_ports(paths, store, browser_port, None)
+        Self::new_with_ports(paths, store, browser_port, None, None)
     }
 
     /// Composition-root entry that injects both native desktop ports.
@@ -96,6 +107,7 @@ impl AgentService {
         store: Arc<ProviderStore>,
         browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
         computer_port: Option<Arc<dyn nc_code_host::tools::computer::ComputerControlPort>>,
+        zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
     ) -> Arc<Self> {
         let sequence = now_ms();
         let automation = Arc::new(AutomationService::new(Arc::new(
@@ -116,11 +128,13 @@ impl AgentService {
             runtimes: Mutex::new(HashMap::new()),
             preferences: Mutex::new(json!({})),
             lifecycle: EventBus::default(),
+            frames: EventBus::default(),
             connection_id: format!("zcode-agent-{sequence}"),
             sequence: AtomicU64::new(1),
             plugin_management: OnceLock::new(),
             browser_port,
             computer_port,
+            zvec,
             slash_directory: OnceLock::new(),
             client_mode: std::sync::Mutex::new(ClientMode::DesktopContinuous),
             deferred_drafts: std::sync::Mutex::new(std::collections::HashSet::new()),
@@ -458,7 +472,7 @@ impl AgentService {
                 workspace_path.clone(),
                 key.clone(),
             ));
-        let runtime = AgentRuntime::create(
+        let runtime = AgentRuntime::create_with_toolset(
             std::path::PathBuf::from(&workspace_path),
             data_dir,
             provider,
@@ -466,10 +480,55 @@ impl AgentService {
             Some(automation_port),
             self.browser_port.clone(),
             self.computer_port.clone(),
+            self.zvec.clone(),
+            nc_code_host::nc_tools::NcToolset::default(),
         )?;
         let mut runtimes = self.runtimes.lock().await;
-        let entry = runtimes.entry(key).or_insert_with(|| Arc::clone(&runtime));
-        Ok(Arc::clone(entry))
+        let entry = runtimes
+            .entry(key.clone())
+            .or_insert_with(|| Arc::clone(&runtime));
+        let created = Arc::ptr_eq(entry, &runtime);
+        let handle = Arc::clone(entry);
+        drop(runtimes);
+        if created {
+            // 修复说明：TS 后端在运行时首次创建时会广播 runtime lifecycle
+            // "available"，dormant 的 sessions-index/conversation 投影依赖该事件
+            // 立即重订阅。Rust 侧此前只在 agent "initialize"（UI 的 v4 握手并不
+            // 调用它）里发布，导致发送首条提示、运行时真正创建之后，侧栏/会话
+            // 仍要等错误退避重试（最长 60s）才恢复渲染 —— 即用户看到的
+            // "发提示后长时间空白"。这里在真实创建时补发同一事件（缓存命中不重复发）。
+            self.lifecycle.send(WireValue::Json(json!({
+                "workspaceKey": key,
+                "state": "available",
+            })));
+            // 把该 runtime 的帧转发到进程级 frames 总线并打上 workspace 标签。
+            // 转发任务只持有 receiver：runtime 被 dispose/restart 移除后 sender
+            // 随之 drop，任务自然结束，不会延长 runtime 的生命周期。
+            let bus = self.frames.clone();
+            let mut upstream = runtime.frames.subscribe();
+            let frame_key = key.clone();
+            tokio::spawn(async move {
+                loop {
+                    match upstream.recv().await {
+                        Ok(value) => {
+                            let frame = match value {
+                                WireValue::Json(value) => value,
+                                WireValue::String(line) => Value::String(line),
+                                // 通知帧只会以 JSON 或行载体出现；其余 wire 值不是帧，丢弃。
+                                _ => continue,
+                            };
+                            bus.send(WireValue::Json(json!({
+                                "zcodeWorkspaceKey": frame_key,
+                                "zcodeFrame": frame,
+                            })));
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+        }
+        Ok(handle)
     }
 
     fn command_envelope(
@@ -830,9 +889,15 @@ impl AgentService {
         } else {
             self.ensure_runtime(params).await?
         };
-        let (_, key) = Self::workspace_of(params)?;
+        let (workspace_path, _) = Self::workspace_of(params)?;
         let mut request = params.clone();
-        request["topic"] = Value::String(format!("sessions-index/{key}"));
+        // 修复说明：host 的 identity 恒为 identity_key(None, workspacePath)
+        // （HostServer::new 不接收逻辑 identity），而 workspace_of 的 key 是
+        // identity?:path。当 UI 携带与路径不同的 workspaceIdentity（远程/恢复的
+        // 工作区）时，注入 identity 主题会被 host 的 ensure_sessions_index_topic
+        // 以 invalid params 拒绝 → 侧栏三个 RPC 全部必败、列表被清空。
+        // 主题必须按 host 的路径 identity 计算（live-pipe audit 2026-11-16 Finding 2）。
+        request["topic"] = Value::String(format!("sessions-index/{workspace_path}"));
         request["connectionId"] = Value::String(self.connection_id.clone());
         if subscribe {
             request["clientMode"] = Value::String(self.client_mode_string().to_string());
@@ -879,10 +944,16 @@ impl AgentService {
     async fn existing_runtime(&self, params: &Value) -> Result<Arc<AgentRuntime>, ServiceError> {
         let (_, key) = Self::workspace_of(params)?;
         self.runtime_for(&key).await.ok_or_else(|| {
+            // 修复说明：UI 的 sessionsIndexStore.isRuntimeUnavailableError 依据
+            // code === "ZCODE_AGENT_RUNTIME_UNAVAILABLE" 识别"运行时未启动"并进入
+            // dormant 等待，而不是当成永久失败清空侧栏。历史 TS 后端抛该 code；
+            // Rust 侧此前只带 name，导致 code 永远匹配不上 → 启动期订阅被误判为
+            // error 态并进入退避重试（用户看到的"长时间空白"之一）。
             ServiceError::named(
                 "ZCodeWorkspaceRuntimeNotFound",
                 format!("workspace runtime is not running: {key}"),
             )
+            .with_code("ZCODE_AGENT_RUNTIME_UNAVAILABLE")
         })
     }
 
@@ -1653,6 +1724,16 @@ impl AgentService {
                     runtime.request("v4/commands/query", params).await?.result,
                 ))
             }
+            // Span/alert telemetry (plan W4): read-only pass-through to the
+            // host's bounded span ring. Stateless and safe to retry; a host
+            // without tracing returns an empty span list, not an error.
+            "queryTelemetrySpans" => {
+                let params = args.required_json(0, "params")?;
+                let runtime = self.ensure_runtime(&params).await?;
+                Ok(WireValue::Json(
+                    runtime.request("v4/telemetry/spans", params).await?.result,
+                ))
+            }
             "conversationRowsRangeV4" => Ok(WireValue::Json(
                 self.rows_range(&args.required_json(0, "params")?).await?,
             )),
@@ -1883,7 +1964,9 @@ impl AgentService {
                     return Err(ServiceError::named(
                         "ZCodeWorkspaceRuntimeNotFound",
                         format!("workspace runtime is not running: {key}"),
-                    ));
+                    )
+                    // 与 existing_runtime 同因：UI 依赖该 code 进入 dormant 等待。
+                    .with_code("ZCODE_AGENT_RUNTIME_UNAVAILABLE"));
                 }
                 Ok(WireValue::Json(json!({
                     // The in-process host has no generation recycling (runtime.rs has no recycle path), so this is always 1.
@@ -1964,13 +2047,21 @@ impl AgentService {
             }
             "generateWorkspaceText" => {
                 let params = args.required_json(0, "params")?;
-                let workspace = params
-                    .get("workspace")
-                    .ok_or_else(|| ServiceError::invalid_params("workspace is required"))?;
-                let mut host_params = json!({
-                    "workspacePath": workspace.get("workspacePath"),
-                    "workspaceIdentity": workspace.get("workspaceIdentity"),
-                });
+                // 修复说明：TS 接口（zcodeAgent.ts generateWorkspaceText / zcodeAgentPluginParams.ts）
+                // 声明的是与其他成员一致的扁平 workspacePath/workspaceIdentity 参数；
+                // 此前这里硬性要求嵌套 params.workspace，按声明类型调用必然报
+                // "workspace is required"（RPC parity audit 2026-11-16 CONFIRMED）。
+                // 现在两种形状都接受：优先嵌套 workspace，否则读顶层扁平字段。
+                let mut host_params = match params.get("workspace") {
+                    Some(workspace) => json!({
+                        "workspacePath": workspace.get("workspacePath"),
+                        "workspaceIdentity": workspace.get("workspaceIdentity"),
+                    }),
+                    None => json!({
+                        "workspacePath": params.get("workspacePath"),
+                        "workspaceIdentity": params.get("workspaceIdentity"),
+                    }),
+                };
                 for key in [
                     "selection",
                     "prompt",
@@ -2938,25 +3029,43 @@ impl Channel for AgentService {
 }
 
 impl AgentService {
-    /// Filter one workspace runtime's frame bus by notification method, delivering the notification params.
+    /// Filter the process-wide frame bus by workspace key and notification method,
+    /// delivering the notification params.
+    ///
+    /// 修复说明：此前在监听时刻绑定"当时的 runtime"的私有总线——冷启动工作区在
+    /// runtime 创建之前挂监听会拿到永不产帧的 empty_subscription；之后
+    /// subscribe/resync 的 ACK 正常、帧却全部落在孤儿总线上（"发提示后界面长期
+    /// 空白/重载后不渲染"的根因）。现在统一订阅进程级 frames 总线（runtime 创建
+    /// 时转发并带 workspace 标签），监听与 runtime 生命周期解耦。
     async fn notification_subscription(
         &self,
         arg: &WireValue,
         method: &'static str,
     ) -> Result<EventSubscription, ChannelFailure> {
         let key = event_workspace_key(arg);
-        let runtimes = self.runtimes.lock().await;
-        let runtime = key
-            .and_then(|key| runtimes.get(&key))
-            .cloned()
-            .or_else(|| runtimes.values().next().cloned());
-        match runtime {
-            Some(runtime) => Ok(EventSubscription::from_broadcast_mapped(
-                runtime.frames.subscribe(),
-                move |value| notification_params(value, method),
-            )),
-            None => Ok(empty_subscription()),
-        }
+        Ok(EventSubscription::from_broadcast_mapped(
+            self.frames.subscribe(),
+            move |value| {
+                let envelope = match value {
+                    WireValue::Json(envelope) => envelope,
+                    _ => return None,
+                };
+                if let Some(expected) = &key {
+                    if envelope.get("zcodeWorkspaceKey").and_then(Value::as_str)
+                        != Some(expected.as_str())
+                    {
+                        return None;
+                    }
+                }
+                match envelope.get("zcodeFrame") {
+                    Some(Value::String(line)) => {
+                        notification_params(WireValue::String(line.clone()), method)
+                    }
+                    Some(frame) => notification_params(WireValue::Json(frame.clone()), method),
+                    None => None,
+                }
+            },
+        ))
     }
 }
 
@@ -3010,10 +3119,6 @@ fn is_removed_agent_surface(command: &str) -> bool {
             | "conversationAttachmentStatV4"
             | "promptAttachmentTransfer"
     )
-}
-fn empty_subscription() -> EventSubscription {
-    let (_, receiver) = tokio::sync::mpsc::channel(1);
-    EventSubscription::from_receiver(receiver)
 }
 
 /// Project one Rust workflow-journal row onto the renderer's `ZCodeSavedWorkflowRun`
@@ -3590,6 +3695,71 @@ snapshot.provider_order.push("personal:1".to_string());
         assert_eq!(snapshot["rounds"], json!([]));
         assert_eq!(snapshot["networkEntries"], json!([]));
         assert_eq!(snapshot["cache"], Value::Null);
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn conversation_frames_reach_listeners_attached_before_runtime_creation() {
+        // Finding 1 regression (live-pipe audit 2026-11-16): the dynamic frame pipe
+        // used to bind to the runtime's private bus AT LISTEN TIME, so a listener
+        // attached before the workspace runtime existed (cold boot: the UI data
+        // layer mounts before the first createSession/sendPrompt) captured a
+        // never-emitting empty subscription — the UI then saw "prompt sent →
+        // conversation stays empty; reload shows the backend ran but nothing
+        // renders". The process-wide frame bus must deliver frames produced AFTER
+        // the listener attached.
+        let (service, root) = configured_service("frame-pipe-late-runtime").await;
+        let workspace = root.join("ws");
+        std::fs::create_dir_all(&workspace).expect("workspace");
+        let target = json!({"workspacePath": workspace.to_string_lossy()});
+        let ctx = nc_code_channels::ChannelContext::new(
+            "conn-ws-frames",
+            nc_code_channels::ClientMode::DesktopContinuous,
+        );
+        // 1) Attach the conversation frame listener FIRST (no runtime exists yet).
+        let mut frames = service
+            .listen(
+                &ctx,
+                "onDynamicConversationFrame",
+                WireValue::Json(target.clone()),
+            )
+            .await
+            .expect("frame subscription");
+        // 2) Create the session — this lazily creates the runtime and its frame flow.
+        let created = service
+            .call_inner("createSession", vec![WireValue::Json(target.clone())])
+            .await
+            .expect("create");
+        let WireValue::Json(created) = created else {
+            panic!("create must return JSON");
+        };
+        let session_id = created["session"]["sessionId"]
+            .as_str()
+            .expect("sessionId")
+            .to_string();
+        // 3) Frames produced after the runtime's creation must arrive on the
+        // pre-existing listener. The subscribe snapshot carries the new session's
+        // id; the sessions-index ticker may deliver unrelated frames first, so
+        // scan within a bounded window instead of asserting on the first frame.
+        let saw_session_frame = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let frame = frames.next().await;
+                let Some(WireValue::Json(frame)) = frame else {
+                    continue;
+                };
+                // wire 帧 params 顶层没有 sessionId；会话身份在 topic
+                // （conversation/<sessionId>）里（frame.rs build_wire_frame）。
+                if frame["topic"] == json!(format!("conversation/{session_id}")) {
+                    break true;
+                }
+            }
+        })
+        .await
+        .unwrap_or(false);
+        assert!(
+            saw_session_frame,
+            "a conversation frame for the new session must reach the listener attached before the runtime existed"
+        );
         std::fs::remove_dir_all(root).ok();
     }
 

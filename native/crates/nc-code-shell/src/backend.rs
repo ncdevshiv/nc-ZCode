@@ -12,7 +12,7 @@ use nc_code_server::{ServerOptions, WorkspaceInfo};
 use nc_code_service_core::logger::ServiceLogger;
 use nc_code_service_core::AppPaths;
 use tauri::path::BaseDirectory;
-use tauri::{AppHandle, Emitter, Manager, Url};
+use tauri::{AppHandle, Manager, Url};
 use tokio::net::TcpListener;
 
 pub struct BackendHandle {
@@ -105,10 +105,6 @@ pub fn start(app: &tauri::App) -> Result<BackendHandle, String> {
         // The loop runs for the whole app lifetime; the flag must outlive this scope.
         std::mem::forget(shutdown);
     }
-    // Remote host lifecycle â†’ renderer. The registry owns the SSH tunnel and
-    // emits a real `session-closed` when that host exits (TS `handle.onDidClose`
-    // â†’ `RemoteSessionClosed` + warn log).
-    forward_remote_lifecycle(app.handle(), backend.client.remotes.subscribe());
     struct AgentTaskActivity(Arc<nc_code_services_agent::AgentService>);
     #[async_trait::async_trait]
     impl nc_code_server::TaskActivity for AgentTaskActivity {
@@ -121,11 +117,9 @@ pub fn start(app: &tauri::App) -> Result<BackendHandle, String> {
         spa_fallback: true,
         server_id: "zcode-shell".to_string(),
         name: None,
-        auth_token: None,
         workspaces: vec![WorkspaceInfo::new(
             backend.paths.home_dir().to_string_lossy().to_string(),
         )],
-        remote: Some(Arc::clone(&backend.client.remotes)),
         ncag: ncag_runtime,
         task_activity: Some(Arc::new(AgentTaskActivity(Arc::clone(
             &backend.agent.service,
@@ -184,38 +178,6 @@ fn bind_listener() -> Result<TcpListener, String> {
     }
 }
 
-/// Map one registry lifecycle value to the renderer event name + payload.
-/// `None` for unrelated values (the registry only publishes these two today).
-fn remote_lifecycle_event(event: &serde_json::Value) -> Option<(&'static str, serde_json::Value)> {
-    let name = match event.get("kind").and_then(serde_json::Value::as_str)? {
-        "connection-log" => "zcode:remote-connection-log",
-        "session-closed" => "zcode:remote-session-closed",
-        _ => return None,
-    };
-    Some((name, event.get("payload")?.clone()))
-}
-
-fn forward_remote_lifecycle(
-    app: &AppHandle,
-    mut receiver: tokio::sync::broadcast::Receiver<nc_code_rpc::WireValue>,
-) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        loop {
-            match receiver.recv().await {
-                Ok(nc_code_rpc::WireValue::Json(event)) => {
-                    if let Some((name, payload)) = remote_lifecycle_event(&event) {
-                        let _ = app.emit(name, payload);
-                    }
-                }
-                Ok(_) => {}
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(_) => break,
-            }
-        }
-    });
-}
-
 fn resolve_static_dir(app: &AppHandle) -> PathBuf {
     if let Ok(value) = std::env::var("ZCODE_WEB_DIST") {
         let path = PathBuf::from(value);
@@ -249,38 +211,4 @@ fn resolve_static_dir(app: &AppHandle) -> PathBuf {
         }
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../packages/web/dist")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::remote_lifecycle_event;
-    use serde_json::json;
-
-    #[test]
-    fn remote_lifecycle_kinds_map_to_the_platform_events() {
-        let (name, payload) = remote_lifecycle_event(&json!({
-            "kind": "connection-log",
-            "payload": {"label": "window-host-main", "level": "info"}
-        }))
-        .expect("connection log");
-        assert_eq!(name, "zcode:remote-connection-log");
-        assert_eq!(payload["label"], json!("window-host-main"));
-
-        let (name, payload) = remote_lifecycle_event(&json!({
-            "kind": "session-closed",
-            "payload": {
-                "sessionId": "remote-session-1",
-                "reason": "host-exit",
-                "exitCode": 7,
-                "signal": null
-            }
-        }))
-        .expect("session closed");
-        assert_eq!(name, "zcode:remote-session-closed");
-        assert_eq!(payload["reason"], json!("host-exit"));
-        assert_eq!(payload["exitCode"], json!(7));
-
-        assert!(remote_lifecycle_event(&json!({"kind": "other"})).is_none());
-        assert!(remote_lifecycle_event(&json!({"kind": "connection-log"})).is_none());
-    }
 }

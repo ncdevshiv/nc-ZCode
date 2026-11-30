@@ -5,7 +5,6 @@ import {
   TID_WORKSPACE_MORE_BUTTON,
   TID_WORKSPACE_PATH,
   TID_WORKSPACE_TITLE,
-  type RemoteTarget,
   type ZCodeTaskMeta,
 } from "@zcode/shared";
 import { useMemo, useRef, useState } from "react";
@@ -15,16 +14,10 @@ import { Button } from "@/components/ui/button.js";
 import { Cloud, Ellipsis, Folder, GitBranch, LoaderIcon } from "lucide-react";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useGlobalTaskList } from "@/hooks/useGlobalTaskList.js";
-import { useBaseWorkspaceServices, useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useTaskListItemContextActions } from "@/useTaskListItemContextActions.js";
-import { TaskActionMenuContent } from "@/TaskActionMenuContent.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { buildTaskActionMenuModel } from "@/TaskActionMenuContent.js";
+import { Dropdown } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   formatRemoteWorkspaceDisplayLabel,
@@ -45,30 +38,12 @@ import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { useRemotePinnedTaskStore } from "@/store/remotePinnedTaskStore.js";
 import { useRemoteTimelineTaskStore } from "@/store/remoteTimelineTaskStore.js";
 import { TaskRenameDialog } from "@/TaskRenameDialog.js";
-import {
-  RemoteSyncDialogs,
-  RemoteSyncMenuItems,
-  shouldShowRemoteSyncActions,
-} from "@/settings/RemoteSyncActions.js";
-import { invalidateDeferredDraftSessionForSkillChange } from "@/lib/zcodeDraftSkillInvalidation.js";
-import { refreshSharedSkillStoreForWorkspace } from "@/lib/skillStoreRefresh.js";
-import { refreshWorkspacePluginCapabilitiesAfterRemoteSync } from "@/lib/remotePluginSyncRefresh.js";
-import { useMcpStore } from "@/store/mcpStore.js";
 
 export type { WorkspaceHeaderState, WorkspaceHeaderTitleSectionProps };
 export {
   WorkspaceHeaderActionSection,
   type WorkspaceHeaderActionSectionProps,
 } from "@/WorkspaceHeaderSections/WorkspaceHeaderActionSection.js";
-
-function shouldShowRemoteSkillSyncAction(params: {
-  remoteSessionId?: string | null;
-  remoteTarget?: RemoteTarget | null;
-  clientMode?: "desktop-continuous" | "web-remote-replayable";
-  hasLocalSourceService?: boolean;
-}): boolean {
-  return shouldShowRemoteSyncActions(params);
-}
 
 export function WorkspaceHeaderTitleSection({
   variant,
@@ -77,7 +52,6 @@ export function WorkspaceHeaderTitleSection({
   remoteSessionId,
   workspaceIdentity,
   remoteTarget,
-  localWorkspacePath,
   projectName,
   activeTaskTitle,
   activeTaskChangeSummary: _activeTaskChangeSummary,
@@ -101,13 +75,11 @@ export function WorkspaceHeaderTitleSection({
   isWindowsDesktop: _isWindowsDesktop,
   selectedEditor: _selectedEditor,
   simplifyForNarrowRemote = false,
-  compact = false,
 }: WorkspaceHeaderTitleSectionProps) {
   const { intl } = useZCodeIntl();
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const confirmDialog = useConfirmDialog();
   const services = useWorkspaceServices(workspaceAbsPath, remoteSessionId, workspaceIdentity);
-  const baseServices = useBaseWorkspaceServices();
   const removeTaskState = useZCodeSessionStore((state) => state.removeTaskState);
   const upsertOptimisticTaskListItem = useZCodeSessionStore(
     (state) => state.upsertOptimisticTaskListItem,
@@ -120,9 +92,6 @@ export function WorkspaceHeaderTitleSection({
   const [workspaceContextOpen, setWorkspaceContextOpen] = useState(false);
   const [renamingTaskId, setRenamingTaskId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const [remoteSkillSyncOpen, setRemoteSkillSyncOpen] = useState(false);
-  const [remoteMcpSyncOpen, setRemoteMcpSyncOpen] = useState(false);
-  const [remotePluginSyncOpen, setRemotePluginSyncOpen] = useState(false);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const headerWorkspaceTabs = useMemo(
     () => [
@@ -201,16 +170,6 @@ export function WorkspaceHeaderTitleSection({
   const isRemoteWorkspace = Boolean(
     remoteWorkspaceHostLabel || workspaceIdentity?.trim() || remoteSessionId,
   );
-  const showRemoteSkillSyncAction = shouldShowRemoteSkillSyncAction({
-    remoteSessionId,
-    remoteTarget,
-    clientMode: "desktop-continuous" as const,
-    hasLocalSourceService: Boolean(
-      baseServices.skillSyncService &&
-      baseServices.mcpSyncService &&
-      baseServices.pluginSyncService,
-    ),
-  });
   const workspaceActionLoading = reloadSessionPending;
   const workspaceActionLoadingTitle = intl.formatMessage({
     id: "appHeader.workspaceSessionActionLoading",
@@ -377,6 +336,174 @@ export function WorkspaceHeaderTitleSection({
       });
   };
 
+  const taskActionMenuModel = buildTaskActionMenuModel({
+    intl,
+    isPinned,
+    fileManagerLabel,
+    taskSessionFile,
+    activeSessionId,
+    taskNativeSessionLogFile,
+    disableTaskTargetActions: disableTaskTargetActions || taskMenuMembershipLoading,
+    disableTaskActions: Boolean(readOnlyReason),
+    disabledReason: readOnlyReason,
+    disablePinTaskAction: taskMenuMembershipLoading,
+    hideMobileUnsupportedActions: simplifyForNarrowRemote,
+    onTogglePinTask: () => {
+      if (!resolvedTaskActionTaskId) {
+        return;
+      }
+      const optimisticTask = activeTaskMeta ?? null;
+      if (optimisticTask) {
+        // Header 里切换 pin 以前只等 RPC 成功后更新列表缓存，
+        // pinned 区会在请求期间被旧查询结果覆盖。先乐观切换，失败再回滚。
+        if (workspaceIdentity && !isPinned) {
+          useRemotePinnedTaskStore.getState().upsertTask(optimisticTask);
+          useRemoteTimelineTaskStore
+            .getState()
+            .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+        }
+        if (workspaceIdentity && isPinned) {
+          useRemotePinnedTaskStore
+            .getState()
+            .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+          useRemoteTimelineTaskStore.getState().upsertTask(optimisticTask);
+        }
+        applyTaskQueryCacheMutation({
+          previousTask: optimisticTask,
+          nextTask: optimisticTask,
+          previousState: { pinned: isPinned, archived: false },
+          nextState: { pinned: !isPinned, archived: false },
+        });
+      }
+      void services.zcodeTaskService
+        .setTaskPinned({
+          taskId: resolvedTaskActionTaskId,
+          workspacePath: workspaceAbsPath,
+          pinned: !isPinned,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        })
+        .then((meta) => {
+          removeOptimisticTaskListItem(
+            workspaceAbsPath,
+            resolvedTaskActionTaskId,
+            workspaceIdentity,
+          );
+          if (workspaceIdentity && !isPinned) {
+            useRemotePinnedTaskStore.getState().upsertTask(meta);
+            useRemoteTimelineTaskStore
+              .getState()
+              .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+          }
+          if (workspaceIdentity && isPinned) {
+            useRemotePinnedTaskStore
+              .getState()
+              .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+            useRemoteTimelineTaskStore.getState().upsertTask(meta);
+          }
+          applyTaskQueryCacheMutation({
+            previousTask: buildHeaderTaskSnapshot(meta),
+            nextTask: meta,
+            previousState: { pinned: !isPinned, archived: false },
+            nextState: { pinned: !isPinned, archived: false },
+          });
+        })
+        .catch(() => {
+          if (optimisticTask) {
+            if (workspaceIdentity && !isPinned) {
+              useRemotePinnedTaskStore
+                .getState()
+                .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+              useRemoteTimelineTaskStore.getState().upsertTask(optimisticTask);
+            }
+            if (workspaceIdentity && isPinned) {
+              useRemotePinnedTaskStore.getState().upsertTask(optimisticTask);
+              useRemoteTimelineTaskStore
+                .getState()
+                .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
+            }
+            applyTaskQueryCacheMutation({
+              previousTask: optimisticTask,
+              nextTask: optimisticTask,
+              previousState: { pinned: !isPinned, archived: false },
+              nextState: { pinned: isPinned, archived: false },
+            });
+          }
+          toast(intl.formatMessage({ id: "taskList.pinFailed" }));
+        });
+    },
+    onStartRenameTask: handleStartRenameTask,
+    onArchiveTask: () => {
+      void handleArchiveTask();
+    },
+    onMarkTaskAsUnread: () => {
+      if (!resolvedTaskActionTaskId) {
+        return;
+      }
+      void services.zcodeTaskService
+        .setTaskUnread({
+          taskId: resolvedTaskActionTaskId,
+          workspacePath: workspaceAbsPath,
+          unread: true,
+          ...(workspaceIdentity ? { workspaceIdentity } : {}),
+        })
+        .then((meta) => {
+          setTaskUnreadIndicator(
+            workspaceAbsPath,
+            resolvedTaskActionTaskId,
+            true,
+            workspaceIdentity,
+          );
+          upsertOptimisticTaskListItem(workspaceAbsPath, meta, workspaceIdentity);
+          if (workspaceIdentity) {
+            if (isPinned) {
+              useRemotePinnedTaskStore.getState().upsertTask(meta);
+            } else {
+              useRemoteTimelineTaskStore.getState().upsertTask(meta);
+            }
+          }
+          applyTaskQueryCacheMutation({
+            previousTask: buildHeaderTaskSnapshot(meta),
+            nextTask: meta,
+            previousState: { pinned: isPinned, archived: false },
+            nextState: { pinned: isPinned, archived: false },
+          });
+        });
+    },
+    onOpenTaskFeedback: () => {
+      void handleOpenTaskFeedback();
+    },
+    onOpenTaskPathInFileManager: () => {
+      void handleOpenTaskPathInFileManager();
+    },
+    onCopyWorkspacePath: () => {
+      void handleCopyText(intl.formatMessage({ id: "appHeader.copyPath" }), workspaceAbsPath);
+    },
+    onCopyTaskPath: () => {
+      void handleCopyText(
+        intl.formatMessage({ id: "appHeader.copyTaskPath" }),
+        taskSessionFile.path,
+      );
+    },
+    onCopyTaskLogPath: () => {
+      void handleCopyText(
+        intl.formatMessage({ id: "appHeader.copyLogPath" }),
+        taskNativeSessionLogFile.path,
+      );
+    },
+    onCopySessionId: () => {
+      void handleCopyText(intl.formatMessage({ id: "appHeader.copySessionId" }), activeSessionId);
+    },
+    onViewModelTrajectory: resolvedTaskActionTaskId
+      ? () => {
+          useModelTrajectoryStore.getState().requestOpen({
+            taskId: resolvedTaskActionTaskId,
+            workspaceKey: workspaceIdentity?.trim() || workspaceAbsPath,
+            title: activeTaskMeta?.title ?? null,
+          });
+        }
+      : undefined,
+  });
+
   return (
     <div
       className={cn(
@@ -452,7 +579,7 @@ export function WorkspaceHeaderTitleSection({
           <Button
             type="button"
             variant="ghost"
-            size={compact ? "icon-sm" : "icon-md"}
+            size="icon-md"
             data-testid={TID_WORKSPACE_PATH}
             aria-label={[workspaceContextLabel, workspaceBranchLabel].filter(Boolean).join(" · ")}
             onClick={() => setWorkspaceContextOpen(true)}
@@ -470,7 +597,7 @@ export function WorkspaceHeaderTitleSection({
         className={cn(
           "flex min-w-12 max-w-100 shrink items-center gap-2 truncate font-semibold text-foreground @max-[560px]/workspace-header:max-w-[30vw] @max-[420px]/workspace-header:max-w-[22vw]",
           simplifyForNarrowRemote && "max-md:max-w-[42vw]",
-          compact ? "text-[0.92rem]" : "text-ui-base",
+          "text-ui-base",
         )}
         title={activeTaskTitle}
       >
@@ -492,288 +619,25 @@ export function WorkspaceHeaderTitleSection({
       </h1>
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         {!isDraftNewTask ? (
-          <DropdownMenu open={taskMenuOpen} onOpenChange={setTaskMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size={compact ? "icon-sm" : "icon-md"}
-                data-testid={TID_WORKSPACE_MORE_BUTTON}
-                aria-label={intl.formatMessage({ id: "common.more" })}
-              >
-                <Ellipsis className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-48">
-              {showRemoteSkillSyncAction && remoteTarget ? (
-                <>
-                  <RemoteSyncMenuItems
-                    canSyncSkills
-                    canSyncMcp
-                    canSyncPlugins
-                    onOpenSkillSync={() => setRemoteSkillSyncOpen(true)}
-                    onOpenMcpSync={() => setRemoteMcpSyncOpen(true)}
-                    onOpenPluginSync={() => setRemotePluginSyncOpen(true)}
-                  />
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
-              <TaskActionMenuContent
-                intl={intl}
-                isPinned={isPinned}
-                fileManagerLabel={fileManagerLabel}
-                taskSessionFile={taskSessionFile}
-                activeSessionId={activeSessionId}
-                taskNativeSessionLogFile={taskNativeSessionLogFile}
-                disableTaskTargetActions={disableTaskTargetActions || taskMenuMembershipLoading}
-                disableTaskActions={Boolean(readOnlyReason)}
-                disabledReason={readOnlyReason}
-                disablePinTaskAction={taskMenuMembershipLoading}
-                hideMobileUnsupportedActions={simplifyForNarrowRemote}
-                Item={DropdownMenuItem}
-                Separator={DropdownMenuSeparator}
-                onTogglePinTask={() => {
-                  if (!resolvedTaskActionTaskId) {
-                    return;
-                  }
-                  const optimisticTask = activeTaskMeta ?? null;
-                  if (optimisticTask) {
-                    // Header 里切换 pin 以前只等 RPC 成功后更新列表缓存，
-                    // pinned 区会在请求期间被旧查询结果覆盖。先乐观切换，失败再回滚。
-                    if (workspaceIdentity && !isPinned) {
-                      useRemotePinnedTaskStore.getState().upsertTask(optimisticTask);
-                      useRemoteTimelineTaskStore
-                        .getState()
-                        .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
-                    }
-                    if (workspaceIdentity && isPinned) {
-                      useRemotePinnedTaskStore
-                        .getState()
-                        .removeTask(workspaceAbsPath, resolvedTaskActionTaskId, workspaceIdentity);
-                      useRemoteTimelineTaskStore.getState().upsertTask(optimisticTask);
-                    }
-                    applyTaskQueryCacheMutation({
-                      previousTask: optimisticTask,
-                      nextTask: optimisticTask,
-                      previousState: { pinned: isPinned, archived: false },
-                      nextState: { pinned: !isPinned, archived: false },
-                    });
-                  }
-                  void services.zcodeTaskService
-                    .setTaskPinned({
-                      taskId: resolvedTaskActionTaskId,
-                      workspacePath: workspaceAbsPath,
-                      pinned: !isPinned,
-                      ...(workspaceIdentity ? { workspaceIdentity } : {}),
-                    })
-                    .then((meta) => {
-                      removeOptimisticTaskListItem(
-                        workspaceAbsPath,
-                        resolvedTaskActionTaskId,
-                        workspaceIdentity,
-                      );
-                      if (workspaceIdentity && !isPinned) {
-                        useRemotePinnedTaskStore.getState().upsertTask(meta);
-                        useRemoteTimelineTaskStore
-                          .getState()
-                          .removeTask(
-                            workspaceAbsPath,
-                            resolvedTaskActionTaskId,
-                            workspaceIdentity,
-                          );
-                      }
-                      if (workspaceIdentity && isPinned) {
-                        useRemotePinnedTaskStore
-                          .getState()
-                          .removeTask(
-                            workspaceAbsPath,
-                            resolvedTaskActionTaskId,
-                            workspaceIdentity,
-                          );
-                        useRemoteTimelineTaskStore.getState().upsertTask(meta);
-                      }
-                      applyTaskQueryCacheMutation({
-                        previousTask: buildHeaderTaskSnapshot(meta),
-                        nextTask: meta,
-                        previousState: { pinned: !isPinned, archived: false },
-                        nextState: { pinned: !isPinned, archived: false },
-                      });
-                    })
-                    .catch(() => {
-                      if (optimisticTask) {
-                        if (workspaceIdentity && !isPinned) {
-                          useRemotePinnedTaskStore
-                            .getState()
-                            .removeTask(
-                              workspaceAbsPath,
-                              resolvedTaskActionTaskId,
-                              workspaceIdentity,
-                            );
-                          useRemoteTimelineTaskStore.getState().upsertTask(optimisticTask);
-                        }
-                        if (workspaceIdentity && isPinned) {
-                          useRemotePinnedTaskStore.getState().upsertTask(optimisticTask);
-                          useRemoteTimelineTaskStore
-                            .getState()
-                            .removeTask(
-                              workspaceAbsPath,
-                              resolvedTaskActionTaskId,
-                              workspaceIdentity,
-                            );
-                        }
-                        applyTaskQueryCacheMutation({
-                          previousTask: optimisticTask,
-                          nextTask: optimisticTask,
-                          previousState: { pinned: !isPinned, archived: false },
-                          nextState: { pinned: isPinned, archived: false },
-                        });
-                      }
-                      toast(intl.formatMessage({ id: "taskList.pinFailed" }));
-                    });
-                }}
-                onStartRenameTask={handleStartRenameTask}
-                onArchiveTask={() => {
-                  void handleArchiveTask();
-                }}
-                onMarkTaskAsUnread={() => {
-                  if (!resolvedTaskActionTaskId) {
-                    return;
-                  }
-                  void services.zcodeTaskService
-                    .setTaskUnread({
-                      taskId: resolvedTaskActionTaskId,
-                      workspacePath: workspaceAbsPath,
-                      unread: true,
-                      ...(workspaceIdentity ? { workspaceIdentity } : {}),
-                    })
-                    .then((meta) => {
-                      setTaskUnreadIndicator(
-                        workspaceAbsPath,
-                        resolvedTaskActionTaskId,
-                        true,
-                        workspaceIdentity,
-                      );
-                      upsertOptimisticTaskListItem(workspaceAbsPath, meta, workspaceIdentity);
-                      if (workspaceIdentity) {
-                        if (isPinned) {
-                          useRemotePinnedTaskStore.getState().upsertTask(meta);
-                        } else {
-                          useRemoteTimelineTaskStore.getState().upsertTask(meta);
-                        }
-                      }
-                      applyTaskQueryCacheMutation({
-                        previousTask: buildHeaderTaskSnapshot(meta),
-                        nextTask: meta,
-                        previousState: { pinned: isPinned, archived: false },
-                        nextState: { pinned: isPinned, archived: false },
-                      });
-                    });
-                }}
-                onOpenTaskFeedback={() => {
-                  void handleOpenTaskFeedback();
-                }}
-                onOpenTaskPathInFileManager={() => {
-                  void handleOpenTaskPathInFileManager();
-                }}
-                onCopyWorkspacePath={() => {
-                  void handleCopyText(
-                    intl.formatMessage({ id: "appHeader.copyPath" }),
-                    workspaceAbsPath,
-                  );
-                }}
-                onCopyTaskPath={() => {
-                  void handleCopyText(
-                    intl.formatMessage({ id: "appHeader.copyTaskPath" }),
-                    taskSessionFile.path,
-                  );
-                }}
-                onCopyTaskLogPath={() => {
-                  void handleCopyText(
-                    intl.formatMessage({ id: "appHeader.copyLogPath" }),
-                    taskNativeSessionLogFile.path,
-                  );
-                }}
-                onCopySessionId={() => {
-                  void handleCopyText(
-                    intl.formatMessage({ id: "appHeader.copySessionId" }),
-                    activeSessionId,
-                  );
-                }}
-                onViewModelTrajectory={
-                  resolvedTaskActionTaskId
-                    ? () => {
-                        useModelTrajectoryStore.getState().requestOpen({
-                          taskId: resolvedTaskActionTaskId,
-                          workspaceKey: workspaceIdentity?.trim() || workspaceAbsPath,
-                          title: activeTaskMeta?.title ?? null,
-                        });
-                      }
-                    : undefined
-                }
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Dropdown
+            trigger={["click"]}
+            placement="bottomLeft"
+            open={taskMenuOpen}
+            onOpenChange={setTaskMenuOpen}
+            classNames={{ root: "w-48" }}
+            menu={taskActionMenuModel}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-md"
+              data-testid={TID_WORKSPACE_MORE_BUTTON}
+              aria-label={intl.formatMessage({ id: "common.more" })}
+            >
+              <Ellipsis className="size-4" />
+            </Button>
+          </Dropdown>
         ) : null}
-        <RemoteSyncDialogs
-          canSyncSkills={showRemoteSkillSyncAction}
-          canSyncMcp={showRemoteSkillSyncAction}
-          canSyncPlugins={showRemoteSkillSyncAction}
-          skillOpen={remoteSkillSyncOpen}
-          mcpOpen={remoteMcpSyncOpen}
-          pluginOpen={remotePluginSyncOpen}
-          onSkillOpenChange={setRemoteSkillSyncOpen}
-          onMcpOpenChange={setRemoteMcpSyncOpen}
-          onPluginOpenChange={setRemotePluginSyncOpen}
-          localSkillSyncService={baseServices.skillSyncService}
-          remoteSkillSyncService={services.skillSyncService}
-          localMcpSyncService={baseServices.mcpSyncService}
-          remoteMcpSyncService={services.mcpSyncService}
-          localPluginSyncService={baseServices.pluginSyncService}
-          remotePluginSyncService={services.pluginSyncService}
-          localZCodeAgentService={baseServices.zcodeAgentService}
-          remoteZCodeAgentService={services.zcodeAgentService}
-          remoteTarget={remoteTarget}
-          skillWorkspacePath={workspaceAbsPath}
-          mcpWorkspacePath={workspaceAbsPath}
-          pluginWorkspacePath={workspaceAbsPath}
-          pluginLocalWorkspacePath={localWorkspacePath}
-          mcpLocalWorkspacePath={localWorkspacePath}
-          workspaceIdentity={workspaceIdentity}
-          onSkillsSynced={async () => {
-            await invalidateDeferredDraftSessionForSkillChange({
-              zcodeSessionService: services.zcodeSessionService,
-              workspacePath: workspaceAbsPath,
-              workspaceIdentity,
-              reason: "header-remote-skill-sync",
-            });
-            await refreshSharedSkillStoreForWorkspace({
-              workspacePath: workspaceAbsPath,
-              workspaceIdentity,
-              skillsService: services.skillsService,
-            });
-          }}
-          onMcpSynced={async () => {
-            await useMcpStore
-              .getState()
-              .ensureLoadedForWorkspace(
-                workspaceAbsPath,
-                services.mcpSyncService,
-                workspaceIdentity,
-              );
-          }}
-          onPluginsSynced={async () => {
-            await refreshWorkspacePluginCapabilitiesAfterRemoteSync({
-              commandsService: services.commandsService,
-              mcpSyncService: services.mcpSyncService,
-              reason: "header-remote-plugin-sync",
-              skillsService: services.skillsService,
-              workspaceIdentity,
-              workspacePath: workspaceAbsPath,
-              zcodeAgentService: services.zcodeAgentService,
-              zcodeSessionService: services.zcodeSessionService,
-            });
-          }}
-        />
         {!isDraftNewTask && workspaceActionLoading ? (
           <ControlHintTooltip
             title={workspaceActionLoadingTitle}
@@ -785,11 +649,10 @@ export function WorkspaceHeaderTitleSection({
               role="img"
               aria-label={workspaceActionLoadingTitle}
               className={cn(
-                "inline-flex items-center justify-center rounded-full text-foreground-subtle",
-                compact ? "size-6" : "size-7",
+                "inline-flex items-center justify-center rounded-full text-foreground-subtle size-7",
               )}
             >
-              <LoaderIcon className={cn("animate-spin", compact ? "size-3.5" : "size-4")} />
+              <LoaderIcon className="animate-spin size-4" />
             </span>
           </ControlHintTooltip>
         ) : null}

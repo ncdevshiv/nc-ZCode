@@ -11,6 +11,7 @@ import {
   fail,
   isNativeStale,
   log,
+  nativeSourceStamp,
   parseFlags,
   repoRoot,
   startBackend,
@@ -62,6 +63,11 @@ async function main() {
   }
   const index = await stat(join(staticDir, "index.html")).catch(() => null);
   if (!index?.isFile()) throw new Error(`web bundle missing: ${join(staticDir, "index.html")}`);
+
+  if (flags.shell) {
+    await launchShell(configuration);
+    return;
+  }
 
   const backendArgs = [
     "--host",
@@ -161,6 +167,57 @@ function openBrowser(url) {
     process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   spawn(command, args, { detached: true, stdio: "ignore" }).unref();
+}
+
+// Tauri native desktop mode (`startprod.ps1 -Shell`): the shell embeds its own
+// backend (nc-code-app registry on an ephemeral loopback port) and points the
+// window at it, so no TCP server step from this entry is needed. We build the
+// release shell binary and exec it; it lives until the user closes the window.
+async function launchShell(configuration) {
+  const { existsSync } = await import("node:fs");
+  const shellBinary = join(repoRoot, "native", "target", configuration, "zcode-shell.exe");
+  const cargoToml = join(repoRoot, "native", "Cargo.toml");
+  // The shell binary links the whole native workspace (it embeds the nc-code-app
+  // backend registry) AND stages the built frontend via build.rs
+  // (`cargo:rerun-if-changed=packages/web/dist/index.html` → copied to $OUT_DIR/web,
+  // served by backend.rs resolve_static_dir). So staleness must be judged against
+  // two clocks, not just native sources:
+  //   1. every crate under native/ (a backend edit must not report "reusing" and
+  //      launch a stale embedded backend), and
+  //   2. the freshly built packages/web/dist/index.html (a frontend-only change -
+  //      e.g. a styles.css fix - leaves nativeSourceStamp() untouched, so without
+  //      this check cargo is skipped, build.rs never re-runs, and the shell serves
+  //      the previously staged CSS forever).
+  // Note launchShell runs after `vite build`, so dist/index.html is the new bundle.
+  let stale = true;
+  if (existsSync(shellBinary)) {
+    const { statSync } = await import("node:fs");
+    const binaryTime = statSync(shellBinary).mtimeMs;
+    const distIndex = join(repoRoot, "packages", "web", "dist", "index.html");
+    const frontendStale = existsSync(distIndex) && statSync(distIndex).mtimeMs > binaryTime;
+    stale = (await nativeSourceStamp()) > binaryTime || frontendStale;
+  }
+  if (stale) {
+    log("building the Tauri shell (release)...");
+    const exitCode = await run("cargo", [
+      "build",
+      "--release",
+      "--manifest-path",
+      cargoToml,
+      "-p",
+      "nc-code-shell",
+    ]);
+    if (exitCode !== 0) throw new Error(`cargo build (nc-code-shell) failed: ${exitCode}`);
+  } else {
+    log(`reusing ${shellBinary}`);
+  }
+  if (!existsSync(shellBinary)) throw new Error(`shell binary missing: ${shellBinary}`);
+  log(`launching the native desktop app: ${shellBinary}`);
+  const shell = spawn(shellBinary, [], { stdio: "inherit" });
+  await new Promise((resolve) => shell.on("exit", (code) => {
+    log(`zcode-shell exited (code ${code})`);
+    resolve();
+  }));
 }
 
 function readPort(value, fallback, name) {

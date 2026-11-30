@@ -217,6 +217,18 @@ impl Session {
         self.project_deltas(vec![crate::rows::state_updated(patch)], false)
     }
 
+    /// 根因 B：resolve/snooze 命令的权威清场帧必须随 ACK 立即进入同一会话 FIFO。
+    /// forced 跳过 30/150ms 缓冲窗口；deferred 让帧留在 post_frames，由 dispatcher 排在 ACK
+    /// 之后入队（不 eager 直投，避免帧早于 ACK）。与 project_queue_update_deferred 同构。
+    pub fn project_interactions_update_deferred(&self) -> Vec<String> {
+        let list = self.interactions_projection();
+        let patch = json!({
+            "pendingInteractions": list,
+            "revision": self.bump_revision(),
+        });
+        self.project_deltas_deferred(vec![crate::rows::state_updated(patch)], true)
+    }
+
     pub fn full_access_granted(&self) -> bool {
         self.full_access_flag()
     }
@@ -304,6 +316,7 @@ impl Session {
                                 );
                                 if grant_full_access {
                                     self.set_full_access_flag(true);
+                                    self.persist_full_access_grant();
                                 }
                                 PermissionOutcome::Allowed
                             }
@@ -539,11 +552,34 @@ impl Resolution {
     /// permission 应答语义（未知 option 一律拒绝，fail-closed）。
     fn permission_from(answer: &Value) -> (bool, bool) {
         match answer.get("optionId").and_then(Value::as_str) {
+            // allowAlways 与 fullAccess 同为会话级允许：前端 pendingInteractionAdapter
+            // 和 snapshot 投影都把它当作 allow，这里曾漏掉 → 被静默 deny。未知 kind 仍 fail-closed。
             Some("allowOnce") => (true, false),
-            Some("fullAccess") => (true, true),
+            Some("allowAlways" | "fullAccess") => (true, true),
             _ => (false, false),
         }
     }
+}
+
+/// 未命中 resolve/snooze 的诊断日志节流：重放风暴下每个迟到/未知 id 都会走到这里，
+/// 逐条 eprintln! 会淹没 stderr 并拖慢 host，故按时间窗口最多每 5s 记一条。
+/// 注意：下面两处的 project_interactions_update_deferred 是幂等自愈（把权威待办投影给
+/// 客户端、关掉幽灵弹窗），必须与日志节流无关地每次执行，否则审批弹窗又会卡住。
+const MISSED_INTERACTION_LOG_INTERVAL_MS: i64 = 5_000;
+static LAST_MISSED_INTERACTION_LOG_MS: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(i64::MIN);
+
+/// 返回 true 表示本次允许输出「未命中」诊断日志（无锁、无分配）。
+fn should_log_missed_interaction() -> bool {
+    use std::sync::atomic::Ordering;
+    let now = crate::store::now_ms();
+    let last = LAST_MISSED_INTERACTION_LOG_MS.load(Ordering::Relaxed);
+    if now <= last || now.saturating_sub(last) < MISSED_INTERACTION_LOG_INTERVAL_MS {
+        return false;
+    }
+    LAST_MISSED_INTERACTION_LOG_MS
+        .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+        .is_ok()
 }
 
 impl HostServer {
@@ -566,11 +602,18 @@ impl HostServer {
             .cloned()
             .unwrap_or_else(|| json!({}));
         let resolved = session.resolve_interaction(interaction_id, &answer);
-        let post = if resolved {
-            session.project_interactions_update()
-        } else {
-            Vec::new()
-        };
+        // 无论 resolve 是否命中（未知 id / 已应答的迟到重复点击），都把权威
+        // pendingInteractions 投影给客户端。此前命中失败时返回 accepted 却不带任何
+        // interactions_update 帧，客户端 projection.pendingInteractions 永不收缩，
+        // 确认弹窗会一直卡在「等待审批」且无任何报错。始终发帧 = 幂等自愈：
+        // 迟到点击 reconcile 到真实待办列表，幽灵弹窗随之关闭。
+        if !resolved && should_log_missed_interaction() {
+            eprintln!(
+                "[zcode-host] resolveInteraction missed (unknown/late id={interaction_id}); \
+                 projecting authoritative pendingInteractions to let client reconcile"
+            );
+        }
+        let post = session.project_interactions_update_deferred();
         self.accept_with(session, envelope, post)
     }
 
@@ -588,11 +631,15 @@ impl HostServer {
             return self.accept_without_frames(session, envelope);
         };
         let snoozed = session.snooze_interaction(interaction_id, crate::store::now_ms());
-        let post = if snoozed {
-            session.project_interactions_update()
-        } else {
-            Vec::new()
-        };
+        // 与 resolveInteraction 同理：未命中（未知 id / 无倒计时）也投影权威列表，
+        // 让客户端 reconcile 到真实 auto-resolution 状态，避免静默不同步。
+        if !snoozed && should_log_missed_interaction() {
+            eprintln!(
+                "[zcode-host] snoozeInteraction missed (unknown/no-countdown id={interaction_id}); \
+                 projecting authoritative pendingInteractions"
+            );
+        }
+        let post = session.project_interactions_update_deferred();
         self.accept_with(session, envelope, post)
     }
 

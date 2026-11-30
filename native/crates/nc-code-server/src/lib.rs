@@ -12,10 +12,8 @@
 //! 存活、后端未接线」），[`InMemoryHost`] 仅用于 `tests/` 的测试替身，两者都
 //! 不写入产品路径，详见 crate README。
 
-pub mod auth;
 pub mod host_capability;
 pub mod info;
-pub mod remote_api;
 pub mod static_files;
 pub mod stdio;
 pub mod ws;
@@ -31,7 +29,6 @@ use tokio::net::TcpListener;
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::middleware;
 use axum::response::Json;
 use axum::routing::{any, get};
 use axum::Router;
@@ -220,11 +217,7 @@ pub struct ServerOptions {
     pub spa_fallback: bool,
     pub server_id: String,
     pub name: Option<String>,
-    pub auth_token: Option<String>,
     pub workspaces: Vec<WorkspaceInfo>,
-    /// Window remote-session registry exposed via `/api/remote/*`
-    /// ([`crate::remote_api`]). `None` keeps those paths at JSON 404.
-    pub remote: Option<Arc<nc_code_services_client::RemoteConnectionRegistry>>,
     /// NC-AG orchestration platform (specs/nc-ag-orchestration.md). `None` disables
     /// `/api/nc-ag/*`; the paths then answer JSON 404 like other unknown API routes.
     pub ncag: Option<Arc<nc_code_orchestrator::NcagRuntime>>,
@@ -240,9 +233,7 @@ impl Default for ServerOptions {
             spa_fallback: true,
             server_id: "nc-code-server".to_string(),
             name: None,
-            auth_token: None,
             workspaces: Vec::new(),
-            remote: None,
             ncag: None,
             task_activity: None,
         }
@@ -256,12 +247,7 @@ impl std::fmt::Debug for ServerOptions {
             .field("spa_fallback", &self.spa_fallback)
             .field("server_id", &self.server_id)
             .field("name", &self.name)
-            .field(
-                "auth_token",
-                &self.auth_token.as_ref().map(|_| "<redacted>"),
-            )
             .field("workspaces", &self.workspaces)
-            .field("remote", &self.remote.is_some())
             .field("ncag", &self.ncag.is_some())
             .field("task_activity", &self.task_activity.is_some())
             .finish()
@@ -275,12 +261,6 @@ pub struct ChannelState {
     /// Single-use capabilities for the trusted-host WebSocket (`/ws/host`), mirroring TS
     /// `packages/server/src/hostCapability.ts` + the `/api/rpc-host-capability` route.
     host_capabilities: Arc<host_capability::HostCapabilityStore>,
-}
-
-impl ChannelState {
-    pub fn remote(&self) -> Option<Arc<nc_code_services_client::RemoteConnectionRegistry>> {
-        self.options.remote.clone()
-    }
 }
 
 /// Serve the full backend: HTTP bootstrap + `/ws` channel RPC + static UI.
@@ -319,8 +299,6 @@ pub fn build_channel_router(registry: Arc<ChannelRegistry>, options: ServerOptio
 fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Router {
     let static_dir = options.static_dir.clone();
     let spa = options.spa_fallback;
-    let has_remote = options.remote.is_some();
-    let auth_token = options.auth_token.clone();
     // NC-AG is mounted before the state is moved into ChannelState: its router owns its
     // own state (orchestrator/store/hub) and must not share the channel state type.
     let ncag_router = options
@@ -332,7 +310,7 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
         options: Arc::new(options),
         host_capabilities: Arc::new(host_capability::HostCapabilityStore::default()),
     };
-    let mut router = Router::new()
+    let router = Router::new()
         .route("/healthz", get(channel_healthz))
         .route("/api/version", get(channel_version))
         .route("/api/server-info", get(server_info))
@@ -345,9 +323,6 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
         )
         .route("/ws/host", get(ws_host_upgrade))
         .route("/ws", get(ws_upgrade));
-    if has_remote {
-        router = remote_api::register(router);
-    }
     // Finalize the channel state first so both routers become `Router<()>` and can be
     // merged; the NC-AG router already carries its own state.
     let router = router
@@ -358,7 +333,7 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
         Some(ncag) => router.merge(ncag),
         None => router,
     };
-    let router = if let Some(dir) = static_dir {
+    if let Some(dir) = static_dir {
         let index = dir.join("index.html");
         let service = ServeDir::new(&dir).fallback(ServeFile::new(index));
         if spa {
@@ -366,14 +341,6 @@ fn channel_router(registry: Arc<ChannelRegistry>, options: ServerOptions) -> Rou
         } else {
             router.fallback_service(ServeDir::new(dir))
         }
-    } else {
-        router
-    };
-    if let Some(token) = auth_token {
-        router.layer(middleware::from_fn_with_state(
-            auth::AuthState::new(token),
-            auth::require_token,
-        ))
     } else {
         router
     }
@@ -410,14 +377,9 @@ async fn server_status(State(state): State<ChannelState>) -> (StatusCode, Json<V
 }
 
 async fn server_info(State(state): State<ChannelState>) -> (StatusCode, Json<Value>) {
-    let auth_required = state.options.auth_token.is_some();
     (
         StatusCode::OK,
-        Json(info::server_info(
-            &state.options,
-            APP_VERSION,
-            auth_required,
-        )),
+        Json(info::server_info(&state.options, APP_VERSION, false)),
     )
 }
 
@@ -430,10 +392,6 @@ struct WsQuery {
     /// every channel on this connection is proxied to that remote host.
     #[serde(alias = "remoteSessionId")]
     remote_session_id: Option<String>,
-    #[serde(alias = "workspacePath")]
-    workspace_path: Option<String>,
-    #[serde(alias = "workspaceIdentity")]
-    workspace_identity: Option<String>,
 }
 
 async fn ws_upgrade(
@@ -462,60 +420,16 @@ async fn ws_upgrade(
         _ => ClientMode::WebRemoteReplayable,
     };
 
-    // Scoped connection: the Electron window host attaches a MessagePort per
-    // remote workspace; that port is bridged to this WS and every channel must
-    // hit the remote host. Validate before upgrading — a bad/stale scope never
-    // silently serves local services.
-    let registry = match query.remote_session_id.as_deref() {
-        None => Arc::clone(&state.registry),
-        Some(remote_session_id) => {
-            let Some(remote) = state.remote() else {
-                return (
-                    StatusCode::NOT_FOUND,
-                    Json(json!({ "error": "remote scope is not configured" })),
-                )
-                    .into_response();
-            };
-            let Some(workspace_path) = query.workspace_path.as_deref() else {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({ "error": "workspacePath is required for a remote scope" })),
-                )
-                    .into_response();
-            };
-            let Some(workspace_identity) = query.workspace_identity.as_deref() else {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({ "error": "workspaceIdentity is required for a remote scope" })),
-                )
-                    .into_response();
-            };
-            let transport = match remote.scoped_transport(
-                remote_session_id,
-                workspace_path,
-                workspace_identity,
-            ) {
-                Ok(transport) => transport,
-                Err(error) => {
-                    return (
-                        StatusCode::CONFLICT,
-                        Json(json!({ "error": error.to_string() })),
-                    )
-                        .into_response();
-                }
-            };
-            match nc_code_services_client::scoped_registry(&state.registry, transport) {
-                Ok(registry) => registry,
-                Err(error) => {
-                    return (
-                        StatusCode::CONFLICT,
-                        Json(json!({ "error": error.to_string() })),
-                    )
-                        .into_response();
-                }
-            }
-        }
-    };
+    // Remote features are removed (plan W5). A stale remote client must fail
+    // loudly rather than be silently served local services.
+    if query.remote_session_id.is_some() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "remote scope is not configured" })),
+        )
+            .into_response();
+    }
+    let registry = Arc::clone(&state.registry);
     ws.on_upgrade(move |socket| {
         ws::handle_socket(
             socket,

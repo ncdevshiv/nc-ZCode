@@ -127,6 +127,9 @@ impl HostServer {
             model: seed.model.clone(),
             thought: seed.thought.clone(),
             goal: seed.goal.clone(),
+            // fork/seed 不继承授权位——授权是「本会话」级语义；subagent 路径在
+            // 构造后按 profile 显式设置（subagent.rs），不经过 meta。
+            full_access_granted: false,
         };
         self.store
             .create_session(&meta)
@@ -179,6 +182,7 @@ impl HostServer {
             model: seed.model,
             thought: seed.thought,
             goal: seed.goal,
+            full_access_granted: false,
             hooks: self.build_hook_admission(&self.workspace_identity),
             store: self.store.clone(),
         });
@@ -235,6 +239,7 @@ mod tests {
             None,
             true,
             Vec::new(),
+            crate::nc_tools::NcToolset::Curated,
         )
         .expect("host")
         .0

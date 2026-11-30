@@ -140,8 +140,15 @@ async fn a_second_session_reads_the_first_sessions_context_through_a_model_tool_
 
     // Session A is created with a host that has **no provider**: createSession needs no model,
     // and the task argument in the script needs A's real id, so we must get it before starting the provider.
-    let (minter, _) =
-        HostServer::new(workspace.clone(), data_dir.clone(), None, true, vec![]).unwrap();
+    let (minter, _) = HostServer::new(
+        workspace.clone(),
+        data_dir.clone(),
+        None,
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .unwrap();
     let response = send(
         &minter,
         1,
@@ -181,8 +188,15 @@ async fn a_second_session_reads_the_first_sessions_context_through_a_model_tool_
     let provider = ProviderConfig::load(&config_path).expect("provider config");
 
     // The same workspace/data-dir: A's transcript is already on disk, and resume_sessions reads it back.
-    let (server, _outbox) =
-        HostServer::new(workspace, data_dir, Some(provider), true, vec![]).unwrap();
+    let (server, _outbox) = HostServer::new(
+        workspace,
+        data_dir,
+        Some(provider),
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .unwrap();
     server.resume_sessions();
 
     let _ = send(

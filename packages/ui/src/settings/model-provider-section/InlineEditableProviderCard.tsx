@@ -142,6 +142,8 @@ export function InlineEditableProviderCard({
   onSavePersonalModelDraft,
   onSetPersonalModelEnabled,
   onDeletePersonalModel,
+  onAddRemoteModels,
+  onRemoveRemoteModels,
   onDelete,
   onTestModel,
   onReorderModelIds,
@@ -169,6 +171,9 @@ export function InlineEditableProviderCard({
     enabled: boolean,
   ) => Promise<unknown>;
   onDeletePersonalModel?: (providerId: string, modelId: string) => Promise<unknown>;
+  /** Auto fetch 批量导入/移除（provider-settings 通道批量方法；未装配时按钮不展示）。 */
+  onAddRemoteModels?: (providerId: string, modelIds: readonly string[]) => Promise<unknown>;
+  onRemoveRemoteModels?: (providerId: string, modelIds: readonly string[]) => Promise<unknown>;
   onDelete?: () => void | Promise<void>;
   onTestModel?: (providerId: string, modelId: string) => Promise<ModelConnectivityResult>;
   onReorderModelIds?: (modelIds: string[]) => Promise<void>;
@@ -852,6 +857,16 @@ export function InlineEditableProviderCard({
           onModelEnabledChange={handleModelEnabledChange}
           onDeleteModel={handleDeleteModel}
           onAddModel={handleAddModel}
+          onAddRemoteModels={
+            onAddRemoteModels
+              ? (modelIds: readonly string[]) => onAddRemoteModels(provider.providerId, modelIds)
+              : undefined
+          }
+          onRemoveRemoteModels={
+            onRemoveRemoteModels
+              ? (modelIds: readonly string[]) => onRemoveRemoteModels(provider.providerId, modelIds)
+              : undefined
+          }
           onReorderModelIds={onReorderModelIds ? handleReorderModelIds : undefined}
           settingsRevision={settingsRevision ?? 0}
         />

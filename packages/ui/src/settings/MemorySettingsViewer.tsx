@@ -15,7 +15,7 @@ import {
   TID_SETTINGS_MEMORY_WORKSPACE,
   testId,
 } from "@zcode/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert.js";
+import { Alert } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import { PluginScopeMenu } from "@/settings/PluginScopeMenu.js";
@@ -66,11 +66,7 @@ export function MemorySettingsViewer({
   );
 
   if (catalogError) {
-    return (
-      <Alert>
-        <AlertDescription>{catalogError}</AlertDescription>
-      </Alert>
-    );
+    return <Alert type="error" description={catalogError} />;
   }
 
   if (catalogState === "loading" && workspaces.length === 0) {

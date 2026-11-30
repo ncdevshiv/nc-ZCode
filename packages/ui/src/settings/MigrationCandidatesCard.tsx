@@ -5,7 +5,7 @@ import type {
   ZCodeImportedSessionSkippedItem,
 } from "@zcode/shared";
 import type { ClaudeSessionMigrationSupportState } from "@/hooks/useClaudeSessionMigration.js";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert.js";
+import { Alert } from "antd";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card.js";
@@ -160,35 +160,33 @@ export function MigrationCandidatesCard({
       </CardHeader>
       <CardContent className="space-y-4 px-4 py-4">
         {importError ? (
-          <Alert>
-            <TriangleAlert className="size-4" />
-            <AlertTitle>
-              {intl.formatMessage({ id: "settings.migration.importFailedTitle" })}
-            </AlertTitle>
-            <AlertDescription>
-              {intl.formatMessage(
-                { id: "settings.migration.importFailedDescription" },
-                { error: importError },
-              )}
-            </AlertDescription>
-          </Alert>
+          <Alert
+            type="error"
+            showIcon
+            icon={<TriangleAlert className="size-4" />}
+            message={intl.formatMessage({ id: "settings.migration.importFailedTitle" })}
+            description={intl.formatMessage(
+              { id: "settings.migration.importFailedDescription" },
+              { error: importError },
+            )}
+          />
         ) : null}
 
         {lastImportResult ? (
-          <Alert>
-            <Check className="size-4" />
-            <AlertTitle>{intl.formatMessage({ id: "settings.migration.resultTitle" })}</AlertTitle>
-            <AlertDescription>
-              {intl.formatMessage(
-                { id: "settings.migration.resultSummary" },
-                {
-                  imported: String(lastImportResult.imported.length),
-                  skipped: String(lastImportResult.skipped.length),
-                  failed: String(lastImportResult.failed.length),
-                },
-              )}
-            </AlertDescription>
-          </Alert>
+          <Alert
+            type="success"
+            showIcon
+            icon={<Check className="size-4" />}
+            message={intl.formatMessage({ id: "settings.migration.resultTitle" })}
+            description={intl.formatMessage(
+              { id: "settings.migration.resultSummary" },
+              {
+                imported: String(lastImportResult.imported.length),
+                skipped: String(lastImportResult.skipped.length),
+                failed: String(lastImportResult.failed.length),
+              },
+            )}
+          />
         ) : null}
 
         {candidates.length === 0 ? (

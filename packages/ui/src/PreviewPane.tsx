@@ -52,17 +52,8 @@ import { logger } from "@/logger.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
 import { useCodeCommentPreviewStore } from "@/store/codeCommentPreviewStore.js";
 import { resolveTheme } from "@/useTheme.js";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { readLastSelectedEditorId } from "@/lib/editorPreference.js";
 import { PreviewPaneContent } from "@/previewPaneContent.js";
 import {
@@ -1591,109 +1582,128 @@ export function PreviewPane({
           ) : null}
           {/* 图片和 patch 这类预览没有任何显示选项，继续渲染触发器会打开空菜单，所以只在存在菜单项时显示更多按钮。*/}
           {hasMoreMenu || source.path ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon-md"
-                  variant="ghost"
-                  className="shrink-0 text-foreground-subtle hover:text-foreground"
-                  aria-label={intl.formatMessage({ id: "common.more" })}
-                  title={intl.formatMessage({ id: "common.more" })}
-                >
-                  <Ellipsis className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {canToggleMarkdownView ? (
-                  <>
-                    <DropdownMenuLabel>
-                      {intl.formatMessage({ id: "codeViewer.markdownMode" })}
-                    </DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={markdownViewMode}
-                      onValueChange={(value) => {
-                        setMarkdownViewMode(value as "preview" | "code");
-                      }}
-                    >
-                      <DropdownMenuRadioItem value="preview">
-                        <EyeIcon className="size-4" />
-                        {intl.formatMessage({
-                          id: "codeViewer.markdownPreview",
-                        })}
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="code">
-                        <FileCode2Icon className="size-4" />
-                        {intl.formatMessage({
-                          id: "codeViewer.markdownSource",
-                        })}
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                  </>
-                ) : null}
-                {canToggleSvgView ? (
-                  <>
-                    {canToggleMarkdownView ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuLabel>
-                      {intl.formatMessage({ id: "codeViewer.svgMode" })}
-                    </DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={svgViewMode}
-                      onValueChange={(value) => {
-                        setSvgViewMode(value as "preview" | "code");
-                      }}
-                    >
-                      <DropdownMenuRadioItem value="preview">
-                        <EyeIcon className="size-4" />
-                        {intl.formatMessage({ id: "codeViewer.svgPreview" })}
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="code">
-                        <FileCode2Icon className="size-4" />
-                        {intl.formatMessage({ id: "codeViewer.svgSource" })}
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                  </>
-                ) : null}
-                {canToggleCodeWrap ? (
-                  <>
-                    {canToggleMarkdownView || canToggleSvgView ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuCheckboxItem
-                      checked={wrapLongLines}
-                      onCheckedChange={(checked) => {
-                        setWrapLongLinesOverride(Boolean(checked));
-                      }}
-                    >
-                      <FileCode2Icon className="size-4" />
-                      {intl.formatMessage({ id: "codeViewer.wrapLines" })}
-                    </DropdownMenuCheckboxItem>
-                  </>
-                ) : null}
-                {source.path ? (
-                  <>
-                    {hasMoreMenu ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuItem
-                      onSelect={() => void fileActions.copyAbsolutePath({ path: source.path! })}
-                    >
-                      <CopyIcon className="size-4" />
-                      {intl.formatMessage({ id: "fileActions.copyAbsolutePath" })}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        void fileActions.copyRelativePath({
-                          path: source.path!,
-                          relativePath: sourceWorkspacePath
-                            ? getWorkspaceFileRelativePath(sourceWorkspacePath, source.path!)
-                            : source.path!,
-                        })
-                      }
-                    >
-                      <CopyIcon className="size-4" />
-                      {intl.formatMessage({ id: "fileActions.copyRelativePath" })}
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Dropdown
+              trigger={["click"]}
+              placement="bottomRight"
+              menu={{
+                // 原实现所有条目（含 CheckboxItem）均未 preventDefault，Radix 一律关闭菜单；
+                // antd 单选 selectable 同样点击即关，wrap 复选框以勾选态呈现。
+                selectable: true,
+                selectedKeys: [
+                  ...(canToggleMarkdownView ? [`md-${markdownViewMode}`] : []),
+                  ...(canToggleSvgView ? [`svg-${svgViewMode}`] : []),
+                  ...(canToggleCodeWrap && wrapLongLines ? ["wrap"] : []),
+                ],
+                items: [
+                  ...(canToggleMarkdownView
+                    ? [
+                        {
+                          type: "group" as const,
+                          label: intl.formatMessage({ id: "codeViewer.markdownMode" }),
+                          children: [
+                            {
+                              key: "md-preview",
+                              icon: <EyeIcon className="size-4" />,
+                              label: intl.formatMessage({
+                                id: "codeViewer.markdownPreview",
+                              }),
+                            },
+                            {
+                              key: "md-code",
+                              icon: <FileCode2Icon className="size-4" />,
+                              label: intl.formatMessage({
+                                id: "codeViewer.markdownSource",
+                              }),
+                            },
+                          ],
+                        },
+                      ]
+                    : []),
+                  ...(canToggleSvgView
+                    ? [
+                        ...(canToggleMarkdownView ? [{ type: "divider" as const }] : []),
+                        {
+                          type: "group" as const,
+                          label: intl.formatMessage({ id: "codeViewer.svgMode" }),
+                          children: [
+                            {
+                              key: "svg-preview",
+                              icon: <EyeIcon className="size-4" />,
+                              label: intl.formatMessage({ id: "codeViewer.svgPreview" }),
+                            },
+                            {
+                              key: "svg-code",
+                              icon: <FileCode2Icon className="size-4" />,
+                              label: intl.formatMessage({ id: "codeViewer.svgSource" }),
+                            },
+                          ],
+                        },
+                      ]
+                    : []),
+                  ...(canToggleCodeWrap
+                    ? [
+                        ...(canToggleMarkdownView || canToggleSvgView
+                          ? [{ type: "divider" as const }]
+                          : []),
+                        {
+                          key: "wrap",
+                          icon: <FileCode2Icon className="size-4" />,
+                          label: intl.formatMessage({ id: "codeViewer.wrapLines" }),
+                        },
+                      ]
+                    : []),
+                  ...(source.path
+                    ? [
+                        ...(hasMoreMenu ? [{ type: "divider" as const }] : []),
+                        {
+                          key: "copy-absolute-path",
+                          icon: <CopyIcon className="size-4" />,
+                          label: intl.formatMessage({
+                            id: "fileActions.copyAbsolutePath",
+                          }),
+                        },
+                        {
+                          key: "copy-relative-path",
+                          icon: <CopyIcon className="size-4" />,
+                          label: intl.formatMessage({
+                            id: "fileActions.copyRelativePath",
+                          }),
+                        },
+                      ]
+                    : []),
+                ] as MenuProps["items"],
+                onSelect: ({ key }) => {
+                  const value = String(key);
+                  if (value === "md-preview" || value === "md-code") {
+                    setMarkdownViewMode(value.slice(3) as "preview" | "code");
+                  } else if (value === "svg-preview" || value === "svg-code") {
+                    setSvgViewMode(value.slice(4) as "preview" | "code");
+                  } else if (value === "wrap") {
+                    setWrapLongLinesOverride(!wrapLongLines);
+                  } else if (value === "copy-absolute-path") {
+                    void fileActions.copyAbsolutePath({ path: source.path! });
+                  } else if (value === "copy-relative-path") {
+                    void fileActions.copyRelativePath({
+                      path: source.path!,
+                      relativePath: sourceWorkspacePath
+                        ? getWorkspaceFileRelativePath(sourceWorkspacePath, source.path!)
+                        : source.path!,
+                    });
+                  }
+                },
+              }}
+            >
+              <Button
+                type="button"
+                size="icon-md"
+                variant="ghost"
+                className="shrink-0 text-foreground-subtle hover:text-foreground"
+                aria-label={intl.formatMessage({ id: "common.more" })}
+                title={intl.formatMessage({ id: "common.more" })}
+              >
+                <Ellipsis className="size-3.5" />
+              </Button>
+            </Dropdown>
           ) : null}
           {/* 第一期 PPTX 明确为只读预览，不展示任何编辑入口。 */}
           <Button

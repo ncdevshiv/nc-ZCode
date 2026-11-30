@@ -4,9 +4,9 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentType,
+  type ReactNode,
   type SVGProps,
 } from "react";
 import { CircleCheck, RotateCcw, TriangleAlert } from "lucide-react";
@@ -27,13 +27,8 @@ import {
   type ZCodeOffPeakTask,
 } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { Spinner } from "@/components/ui/spinner.js";
 import { toast as showToast, type ToastOptions } from "@/components/ui/toast.js";
 import { cn } from "@/components/lib/utils.js";
@@ -407,97 +402,101 @@ function AutomationActionsMenu({
   onDelete,
 }: AutomationActionsMenuProps) {
   const { intl } = useZCodeIntl();
+  // antd Dropdown 不向触发器注入 data-state，受控 open 维持「菜单展开时按钮高亮」。
+  const [menuOpen, setMenuOpen] = useState(false);
+  const actionIcon = (icon: ReactNode) => (
+    <span className="flex size-5 items-center justify-center">{icon}</span>
+  );
+  const menuItems: MenuProps["items"] = [
+    // 立即运行：当前 RPC 期间用 busy 防重，返回后恢复入口；活动 run 由 host single-flight 判重。
+    {
+      key: "run-now",
+      icon: actionIcon(<AutomationRunNowIcon className="size-4" aria-hidden="true" />),
+      label: intl.formatMessage({ id: "automations.runNow" }),
+      disabled: busy,
+    },
+    ...(canRestart
+      ? [
+          {
+            key: "restart",
+            icon: actionIcon(
+              <RotateCcw className="size-4" strokeWidth={1.33} aria-hidden="true" />,
+            ),
+            label: intl.formatMessage({ id: "automations.restart" }),
+            disabled: busy,
+          },
+        ]
+      : []),
+    // 终态任务不展示 pause/resume：failed 可 Restart，completed 彻底收口只保留查看/删除。
+    ...(canToggle
+      ? [
+          {
+            key: "toggle",
+            icon: automation.enabled
+              ? actionIcon(<AutomationPauseActionIcon className="size-4" aria-hidden="true" />)
+              : actionIcon(<AutomationContinueIcon className="size-4" aria-hidden="true" />),
+            label: intl.formatMessage({
+              id: automation.enabled ? "automations.pause" : "automations.resume",
+            }),
+            disabled: busy,
+            "data-testid": TID_AUTOMATION_ACTION_TOGGLE,
+          },
+        ]
+      : []),
+    {
+      key: "edit",
+      icon: actionIcon(<AutomationEditActionIcon className="size-4" aria-hidden="true" />),
+      label: intl.formatMessage({ id: "automations.form.editTitle" }),
+      disabled: busy,
+    },
+    { type: "divider" as const },
+    {
+      key: "delete",
+      danger: true,
+      icon: <AutomationTrashIcon />,
+      label: intl.formatMessage({ id: "automations.delete" }),
+      disabled: busy,
+      "data-testid": TID_AUTOMATION_ACTION_DELETE,
+    },
+  ];
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="flex size-6 items-center justify-center rounded-md opacity-100 transition-colors hover:bg-hover md:opacity-0 md:group-hover:opacity-100 data-[state=open]:bg-hover data-[state=open]:opacity-100"
-          data-testid={TID_AUTOMATION_CARD_MENU}
-          aria-label={intl.formatMessage({ id: "automations.moreActions" })}
-          disabled={busy}
-          // 卡片可点进编辑;菜单点击不冒泡到卡片。
-          onClick={(event) => event.stopPropagation()}
-        >
-          <AutomationMoreHorizontalIcon
-            className="size-4 text-foreground-subtle"
-            aria-hidden="true"
-          />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={4}
-        className="w-[190px]"
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      classNames={{ root: "w-[190px]" }}
+      // 菜单内点击不冒泡到卡片（原 Content onClick stopPropagation）。
+      popupRender={(node) => <div onClick={(event) => event.stopPropagation()}>{node}</div>}
+      menu={{
+        items: menuItems,
+        onClick: ({ key }) => {
+          if (key === "run-now") void onRunNow(automation);
+          else if (key === "restart") void onRestart(automation);
+          else if (key === "toggle") void onToggle(automation, !automation.enabled);
+          else if (key === "edit") void onEdit(automation);
+          else if (key === "delete") void onDelete(automation);
+        },
+      }}
+    >
+      <button
+        type="button"
+        className={cn(
+          "flex size-6 items-center justify-center rounded-md opacity-100 transition-colors hover:bg-hover md:opacity-0 md:group-hover:opacity-100",
+          menuOpen && "bg-hover opacity-100",
+        )}
+        data-testid={TID_AUTOMATION_CARD_MENU}
+        aria-label={intl.formatMessage({ id: "automations.moreActions" })}
+        disabled={busy}
+        // 卡片可点进编辑;菜单点击不冒泡到卡片。
         onClick={(event) => event.stopPropagation()}
       >
-        {/* 立即运行：当前 RPC 期间用 busy 防重，返回后恢复入口；活动 run 由 host single-flight 判重。 */}
-        <DropdownMenuItem
-          className="gap-1"
-          disabled={busy}
-          onSelect={() => void onRunNow(automation)}
-        >
-          <span className="flex size-5 items-center justify-center">
-            <AutomationRunNowIcon className="size-4" aria-hidden="true" />
-          </span>
-          {intl.formatMessage({ id: "automations.runNow" })}
-        </DropdownMenuItem>
-        {canRestart ? (
-          <DropdownMenuItem
-            className="gap-1"
-            disabled={busy}
-            onSelect={() => void onRestart(automation)}
-          >
-            <span className="flex size-5 items-center justify-center">
-              <RotateCcw className="size-4" strokeWidth={1.33} aria-hidden="true" />
-            </span>
-            {intl.formatMessage({ id: "automations.restart" })}
-          </DropdownMenuItem>
-        ) : null}
-        {/* 终态任务不展示 pause/resume：failed 可 Restart，completed 彻底收口只保留查看/删除。 */}
-        {canToggle ? (
-          <DropdownMenuItem
-            data-testid={TID_AUTOMATION_ACTION_TOGGLE}
-            className="gap-1"
-            disabled={busy}
-            onSelect={() => void onToggle(automation, !automation.enabled)}
-          >
-            {automation.enabled ? (
-              <span className="flex size-5 items-center justify-center">
-                <AutomationPauseActionIcon className="size-4" aria-hidden="true" />
-              </span>
-            ) : (
-              <span className="flex size-5 items-center justify-center">
-                <AutomationContinueIcon className="size-4" aria-hidden="true" />
-              </span>
-            )}
-            {intl.formatMessage({
-              id: automation.enabled ? "automations.pause" : "automations.resume",
-            })}
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem
-          className="gap-1"
-          disabled={busy}
-          onSelect={() => void onEdit(automation)}
-        >
-          <span className="flex size-5 items-center justify-center">
-            <AutomationEditActionIcon className="size-4" aria-hidden="true" />
-          </span>
-          {intl.formatMessage({ id: "automations.form.editTitle" })}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid={TID_AUTOMATION_ACTION_DELETE}
-          className="gap-1 !text-destructive data-[highlighted]:!bg-menu-hover data-[highlighted]:!text-destructive focus:!text-destructive [&_svg]:!text-destructive"
-          disabled={busy}
-          onSelect={() => void onDelete(automation)}
-        >
-          <AutomationTrashIcon />
-          {intl.formatMessage({ id: "automations.delete" })}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <AutomationMoreHorizontalIcon
+          className="size-4 text-foreground-subtle"
+          aria-hidden="true"
+        />
+      </button>
+    </Dropdown>
   );
 }
 

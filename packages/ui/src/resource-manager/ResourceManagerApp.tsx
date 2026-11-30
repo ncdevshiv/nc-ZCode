@@ -6,7 +6,7 @@ import {
   type ResourceUsageSnapshot,
   type StorageManagementBridge,
 } from "@zcode/shared";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
+import { Segmented } from "antd";
 import { useZCodeIntl } from "@/i18n/index.js";
 import { StorageSection } from "./storage/StorageSection.js";
 import { UNSAMPLED_PLACEHOLDER, UsageGroup, UsageMeter } from "./resourceUsageParts.js";
@@ -130,20 +130,18 @@ export function ResourceManagerApp({
             </div>
           ) : null}
         </div>
-        <Tabs value={tab} onValueChange={(value) => setTab(value as ResourceManagerTab)}>
-          <TabsList variant="line" className="h-8 gap-1 p-0">
-            {RESOURCE_MANAGER_TABS.map((item) => (
-              <TabsTrigger
-                key={item}
-                value={item}
-                data-testid={testId(TID_RESOURCE_MANAGER_TAB, item)}
-                className="h-8 flex-none rounded-full px-3 hover:bg-hover data-active:!bg-selected data-active:hover:!bg-hover after:hidden"
-              >
+        <Segmented
+          options={RESOURCE_MANAGER_TABS.map((item) => ({
+            label: (
+              <span data-testid={testId(TID_RESOURCE_MANAGER_TAB, item)}>
                 {intl.formatMessage({ id: TAB_LABEL_IDS[item] })}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+              </span>
+            ),
+            value: item,
+          }))}
+          value={tab}
+          onChange={(value) => setTab(value as ResourceManagerTab)}
+        />
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto bg-background-alt p-4">

@@ -43,6 +43,8 @@ fn ctx(root: &Path, full_access: bool, interactive: bool) -> ToolContext {
         browser: None,
         computer: None,
         offpeak: None,
+        zvec: None,
+        kernel: None,
     }
 }
 

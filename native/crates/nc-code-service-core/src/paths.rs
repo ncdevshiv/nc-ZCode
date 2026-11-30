@@ -87,6 +87,25 @@ impl AppPaths {
         self.nc_code_data_root().join("git-checkpoint-index")
     }
 
+    /// `{dataBaseDir}/.zcode/device-sync-state.json` — host-local record of the last
+    /// data-sync push per remote source server. Never synced remote, never in setting.json.
+    pub fn device_sync_state_file(&self) -> PathBuf {
+        self.nc_code_data_root().join("device-sync-state.json")
+    }
+
+    /// `{dataBaseDir}/.zcode/source-servers.json` — the source-server + connection-profile
+    /// store backing the `source-server` channel (local persistence; profiles never leave the
+    /// host except under an explicit, future SSH push).
+    pub fn source_server_store_file(&self) -> PathBuf {
+        self.nc_code_data_root().join("source-servers.json")
+    }
+
+    /// `{dataBaseDir}/.zcode/source-server-workspace-alias.json` — the canonical workspace-key
+    /// alias + migration store backing the `source-server-workspace` channel.
+    pub fn source_server_workspace_alias_file(&self) -> PathBuf {
+        self.nc_code_data_root().join("source-server-workspace-alias.json")
+    }
+
     /// `sha256(workspaceIdentity?.trim() || workspacePath)` first 12 hex chars.
     pub fn workspace_hash(&self, workspace_path: &str, workspace_identity: Option<&str>) -> String {
         let key = workspace_identity

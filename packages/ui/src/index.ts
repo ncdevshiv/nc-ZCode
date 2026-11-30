@@ -22,7 +22,6 @@ export type {
   GitGraphRef,
   GitGraphRefKind,
 } from "./git-graph/layout.js";
-export { SSHDialog, RemoteConnectionDialog } from "./SSHDialog.js";
 export { useTheme } from "./useTheme.js";
 export type { Theme } from "./useTheme.js";
 export { useTestActions } from "./test-actions.js";
@@ -32,12 +31,12 @@ export type { ZCodeState } from "./store/index.js";
 export {
   bindRemoteWorkspacePath,
   getRemoteWorkspaceSession,
-  registerBaseWorkspaceServices,
   registerRemoteWorkspaceSession,
   unbindRemoteWorkspacePath,
   unregisterRemoteWorkspaceSession,
   useRemoteWorkspaceSessionStore,
 } from "./store/remoteWorkspaceSessionStore.js";
+export { registerBaseWorkspaceServices } from "./store/baseWorkspaceServicesStore.js";
 export {
   REMOTE_WORKSPACE_DISCONNECTED_ERROR_CODE,
   createRemoteWorkspaceDisconnectedError,
@@ -60,12 +59,15 @@ export {
   useRecentProjects,
   useConfirmDialog,
   useCredentials,
-  useAuthToken,
   useGitRepository,
   useGitActions,
 } from "./hooks/index.js";
 
-export { ZCodeIntlProvider, useZCodeIntl, LocaleSwitcher } from "./i18n/index.js";
+export {
+  ZCodeIntlProvider,
+  useZCodeIntl,
+  LocaleSwitcher,
+} from "./i18n/index.js";
 export { ResourceManagerApp } from "./resource-manager/ResourceManagerApp.js";
 export type {
   ResourceManagerAppProps,
@@ -79,7 +81,10 @@ export {
   resolveFileDisplayDescriptor,
   setDefaultFileDisplayBasePath,
 } from "./lib/fileDisplay.js";
-export type { FileDisplayDescriptor, FileDisplayOptions } from "./lib/fileDisplay.js";
+export type {
+  FileDisplayDescriptor,
+  FileDisplayOptions,
+} from "./lib/fileDisplay.js";
 export { playTaskNotificationSound } from "./lib/taskNotificationSound.js";
 export {
   applyUiFontSizePx,
@@ -106,7 +111,11 @@ export {
   ZCODE_CODING_PLAN_AVAILABLE,
 } from "./lib/productCapabilities.js";
 export { recordArmsCustomEventForE2E } from "./lib/armsCustomEventObservability.js";
-export { generateMobileDeviceFingerprint, setStreamClientId } from "./lib/streamClientId.js";
+export {
+  generateMobileDeviceFingerprint,
+  setStreamClientId,
+} from "./lib/streamClientId.js";
+export { logger } from "./logger.js";
 export {
   getBrowserUseLifecycleController,
   type BrowserUseTabStateSnapshot,
@@ -114,9 +123,18 @@ export {
 } from "./browser-use/browserUseLifecycle.js";
 export { GlobalDatabaseStartupLoading } from "./root/GlobalDatabaseStartupLoading.js";
 
-export { LocalTtftObserver, setLocalTtftObserver } from "@/v4/telemetry/localTtftObserver.js";
+export {
+  LocalTtftObserver,
+  setLocalTtftObserver,
+} from "@/v4/telemetry/localTtftObserver.js";
 
 export { NcagApp } from "./nc-ag/NcagApp.js";
 export { NcagDagView } from "./nc-ag/NcagDagView.js";
 export { ncagApi, subscribeNcagEvents } from "./nc-ag/client.js";
 export * as NcagTypes from "./nc-ag/types.js";
+
+// 副作用导入：导入即安装全页 UI 交互埋点（ghost-confirm 排查），生产默认开启。
+import "./v4/uiInteractionTrace.js";
+// 副作用导入：导入即安装全局崩溃/未处理 rejection 采集 + window.__zcodeDiag 聚合查询面，
+// 生产默认开启。必须早于 createRoot（见 specs/client-runtime-observability.md）。
+import "./diagnostics/runtimeCapture.js";

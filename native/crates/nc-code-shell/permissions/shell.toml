@@ -59,6 +59,8 @@ commands.allow = [
   "export_logs",
   "capture_window_screenshot",
   "get_installed_editors",
+  "zcode:zcorp-get-state",
+  "zcode:zcorp-save-state",
   "open_in_editor",
   "load_mcp_from_user_directory",
   "save_mcp_to_user_directory",

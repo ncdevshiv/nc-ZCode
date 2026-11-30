@@ -2,13 +2,7 @@
    一行汇总一次完整执行（3h 续跑分段对用户透明）：Instructions / Triggered /
    Status / Duration + 行菜单 Go to session / Delete；无执行记录 → 「No history yet.」 */
 import { isOffPeakTerminalStatus, type ZCodeOffPeakTask } from "@zcode/shared";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { formatDateTime } from "@/settings/automationFormat.js";
@@ -111,52 +105,67 @@ export function OffPeakHistoryTab({
             </td>
             <td className="px-4">
               <div className="flex items-center justify-end">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={intl.formatMessage({
-                        id: "automations.moreActions",
-                      })}
-                      className="flex size-6 items-center justify-center rounded-[6px] text-foreground-subtle transition-colors hover:bg-white/10 hover:text-foreground data-[state=open]:bg-white/10 data-[state=open]:text-foreground"
-                    >
-                      <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  {/* 旧版按触发器右缘对齐且沿用紧凑菜单内距，导致浮层向表格内侧偏移并少 17.5px。 */}
-                  <DropdownMenuContent
-                    align="start"
-                    alignOffset={-10}
-                    sideOffset={4}
-                    collisionPadding={8}
-                    className="flex w-[160px] min-w-[160px] flex-col gap-0.5 border-0 px-1 py-1.5"
+                <Dropdown
+                  trigger={["click"]}
+                  // 原 align="start" + alignOffset=-10 + sideOffset=4 → bottomLeft + 像素偏移。
+                  placement="bottomLeft"
+                  align={{ offset: [-10, 4] }}
+                  classNames={{ root: "w-[160px] min-w-[160px]" }}
+                  menu={{
+                    items: [
+                      ...(task.sessionId && onOpenSession
+                        ? [
+                            {
+                              key: "open-session",
+                              label: (
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="flex size-5 shrink-0 items-center justify-center">
+                                    <AutomationExternalLinkIcon
+                                      className="size-4"
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                  {intl.formatMessage({ id: "offPeak.goToSession" })}
+                                </span>
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(task.sessionId && onOpenSession && onDelete
+                        ? [{ type: "divider" as const }]
+                        : []),
+                      ...(onDelete
+                        ? [
+                            {
+                              key: "delete",
+                              danger: true,
+                              label: (
+                                <span className="inline-flex items-center gap-1">
+                                  <AutomationTrashIcon />
+                                  {intl.formatMessage({ id: "offPeak.history.delete" })}
+                                </span>
+                              ),
+                            },
+                          ]
+                        : []),
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === "open-session") onOpenSession?.(task);
+                      else if (key === "delete") onDelete?.(task);
+                    },
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label={intl.formatMessage({
+                      id: "automations.moreActions",
+                    })}
+                    // antd 展开态在触发器上加 .ant-dropdown-open（替代原 data-state=open）。
+                    className="flex size-6 items-center justify-center rounded-[6px] text-foreground-subtle transition-colors hover:bg-white/10 hover:text-foreground [&.ant-dropdown-open]:bg-white/10 [&.ant-dropdown-open]:text-foreground"
                   >
-                    {task.sessionId && onOpenSession ? (
-                      <DropdownMenuItem
-                        className="min-h-9 gap-1 rounded-md p-2 text-ui-base leading-5 tracking-[-0.18px]"
-                        onSelect={() => onOpenSession(task)}
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center">
-                          <AutomationExternalLinkIcon className="size-4" aria-hidden="true" />
-                        </span>
-                        {intl.formatMessage({ id: "offPeak.goToSession" })}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {task.sessionId && onOpenSession && onDelete ? (
-                      <DropdownMenuSeparator className="m-0 h-px w-full" />
-                    ) : null}
-                    {onDelete ? (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        className="min-h-9 gap-1 p-2 text-ui-base leading-5 tracking-[-0.18px]"
-                        onSelect={() => onDelete(task)}
-                      >
-                        <AutomationTrashIcon />
-                        {intl.formatMessage({ id: "offPeak.history.delete" })}
-                      </DropdownMenuItem>
-                    ) : null}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
+                  </button>
+                </Dropdown>
               </div>
             </td>
           </tr>

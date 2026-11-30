@@ -1,13 +1,7 @@
 import { CheckIcon, FolderIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { Progress } from "@/components/ui/progress.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type {
   ClaudeMigrationRange,
@@ -86,46 +80,30 @@ export function OnboardingSessionsStep(props: {
     <div className="flex h-full min-h-0 flex-1 flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
         <Select
+          size="middle"
+          className="h-9 text-ui-base"
           value={props.migration.range}
-          onValueChange={(value) => props.migration.setRange(value as ClaudeMigrationRange)}
-        >
-          <SelectTrigger size="lg" className="h-9 justify-between text-ui-base">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="7d">
-              {intl.formatMessage({ id: "settings.migration.range.7d" })}
-            </SelectItem>
-            <SelectItem value="30d">
-              {intl.formatMessage({ id: "settings.migration.range.30d" })}
-            </SelectItem>
-            <SelectItem value="90d">
-              {intl.formatMessage({ id: "settings.migration.range.90d" })}
-            </SelectItem>
-            <SelectItem value="all">
-              {intl.formatMessage({ id: "settings.migration.range.all" })}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+          onChange={(value) => props.migration.setRange(value as ClaudeMigrationRange)}
+          options={(["7d", "30d", "90d", "all"] as const).map((value) => ({
+            value,
+            label: intl.formatMessage({ id: `settings.migration.range.${value}` }),
+          }))}
+        />
         <Select
+          size="middle"
+          className="h-9 text-ui-base"
           value={props.migration.limitInput}
-          onValueChange={(value) => {
+          onChange={(value) => {
             props.migration.setLimitInput(value);
           }}
-        >
-          <SelectTrigger size="lg" className="h-9 justify-between text-ui-base">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {["30", "50", "100", UNLIMITED_SCAN_LIMIT_INPUT].map((value) => (
-              <SelectItem key={value} value={value}>
-                {value === UNLIMITED_SCAN_LIMIT_INPUT
-                  ? intl.formatMessage({ id: "onboarding.sessions.unlimited" })
-                  : intl.formatMessage({ id: "onboarding.sessions.count" }, { count: value })}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={["30", "50", "100", UNLIMITED_SCAN_LIMIT_INPUT].map((value) => ({
+            value,
+            label:
+              value === UNLIMITED_SCAN_LIMIT_INPUT
+                ? intl.formatMessage({ id: "onboarding.sessions.unlimited" })
+                : intl.formatMessage({ id: "onboarding.sessions.count" }, { count: value }),
+          }))}
+        />
         <Button
           type="button"
           variant="secondary"

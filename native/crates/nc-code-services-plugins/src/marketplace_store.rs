@@ -304,7 +304,7 @@ mod tests {
             cache_transaction_id: None,
             last_refresh_failure: None,
         };
-        write_known_marketplaces(&root, &[user_record.clone()])
+        write_known_marketplaces(&root, std::slice::from_ref(&user_record))
             .await
             .expect("seed user record");
         let known = ensure_default_plugin_marketplaces(&root)

@@ -89,8 +89,7 @@ impl Harness {
         let paths = AppPaths::new(root.join("home"), root.join("data"));
         let agent = AgentServices::new(paths.clone(), ProviderStore::new(paths.clone()));
         seed_state(&paths);
-        let remotes = nc_code_services_client::RemoteConnectionRegistry::new();
-        let client = ClientServices::new(Arc::clone(&agent.tasks), Arc::clone(&remotes));
+        let client = ClientServices::new(Arc::clone(&agent.tasks));
         let registry = Arc::new(ChannelRegistry::new());
         client.register(&registry).expect("register");
         Self {

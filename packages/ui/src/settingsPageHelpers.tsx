@@ -16,13 +16,7 @@ import {
   TID_SETTINGS_LOCALE_SELECT_TRIGGER,
   testId,
 } from "@zcode/shared";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import { Input } from "@/components/ui/input.js";
 import { Button } from "@/components/ui/button.js";
@@ -31,6 +25,7 @@ import { DataBaseDirControl } from "@/settings/DataBaseDirControl.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { ProactiveSuggestionsSetting } from "@/settings/ProactiveSuggestionsSetting.js";
+import { DynamicWorkflowModeSetting } from "@/settings/DynamicWorkflowModeSetting.js";
 import { normalizeInterfaceMode, type InterfaceMode } from "@/lib/interfaceMode.js";
 import {
   createSettingsPageConfig,
@@ -284,37 +279,21 @@ export function GeneralSectionContent({
           description={intl.formatMessage({ id: "settings.localeDescription" })}
           control={
             <Select
+              size="middle"
+              className="w-[260px] min-w-0"
+              data-testid={TID_SETTINGS_LOCALE_SELECT_TRIGGER}
               value={localePreference}
-              onValueChange={(value) => setLocalePreference(value as LocalePreference)}
-            >
-              <SelectTrigger
-                size="lg"
-                className="w-[260px] min-w-0 justify-between"
-                data-testid={TID_SETTINGS_LOCALE_SELECT_TRIGGER}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  value="system"
-                  data-testid={testId(TID_SETTINGS_LOCALE_SELECT_ITEM, "system")}
-                >
-                  {intl.formatMessage({ id: "settings.locale.system" })}
-                </SelectItem>
-                <SelectItem
-                  value="zh-CN"
-                  data-testid={testId(TID_SETTINGS_LOCALE_SELECT_ITEM, "zh-CN")}
-                >
-                  {intl.formatMessage({ id: "settings.locale.zh-CN" })}
-                </SelectItem>
-                <SelectItem
-                  value="en-US"
-                  data-testid={testId(TID_SETTINGS_LOCALE_SELECT_ITEM, "en-US")}
-                >
-                  {intl.formatMessage({ id: "settings.locale.en-US" })}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(value) => setLocalePreference(value as LocalePreference)}
+              options={(["system", "zh-CN", "en-US"] as const).map((value) => ({
+                value,
+                label: intl.formatMessage({ id: `settings.locale.${value}` }),
+              }))}
+              optionRender={(option) => (
+                <span data-testid={testId(TID_SETTINGS_LOCALE_SELECT_ITEM, String(option.value))}>
+                  {option.label}
+                </span>
+              )}
+            />
           }
         />
       </SettingsGroupCard>
@@ -326,25 +305,16 @@ export function GeneralSectionContent({
           description={intl.formatMessage({ id: "settings.interfaceMode.description" })}
           control={
             <Select
+              size="middle"
+              className="w-full min-w-0 sm:w-64"
+              aria-label={intl.formatMessage({ id: "settings.interfaceMode" })}
               value={interfaceMode}
-              onValueChange={(value) => setInterfaceMode(normalizeInterfaceMode(value))}
-            >
-              <SelectTrigger
-                size="lg"
-                className="w-full min-w-0 sm:w-64"
-                aria-label={intl.formatMessage({ id: "settings.interfaceMode" })}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="coding">
-                  {intl.formatMessage({ id: "settings.interfaceMode.coding" })}
-                </SelectItem>
-                <SelectItem value="office">
-                  {intl.formatMessage({ id: "settings.interfaceMode.office" })}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(value) => setInterfaceMode(normalizeInterfaceMode(value))}
+              options={(["coding", "office"] as const).map((value) => ({
+                value,
+                label: intl.formatMessage({ id: `settings.interfaceMode.${value}` }),
+              }))}
+            />
           }
         />
         {hasServices ? <ProactiveSuggestionsSetting /> : null}
@@ -403,25 +373,23 @@ export function GeneralSectionContent({
             })}
             control={
               <Select
+                size="middle"
+                className="w-[260px] min-w-0"
                 value={integratedTerminalShellValue}
-                onValueChange={(value) => {
+                onChange={(value) => {
                   void handleIntegratedTerminalShellChange(value);
                 }}
-              >
-                <SelectTrigger size="lg" className="w-[260px] min-w-0 justify-between">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">
-                    {intl.formatMessage({ id: "settings.integratedTerminalShell.auto" })}
-                  </SelectItem>
-                  {visibleIntegratedTerminalShellOptions.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={[
+                  {
+                    value: "auto",
+                    label: intl.formatMessage({ id: "settings.integratedTerminalShell.auto" }),
+                  },
+                  ...visibleIntegratedTerminalShellOptions.map((option) => ({
+                    value: option.id,
+                    label: option.label,
+                  })),
+                ]}
+              />
             }
           />
         ) : null}
@@ -677,24 +645,19 @@ export function GeneralSectionContent({
           })}
           control={
             <Select
+              size="middle"
+              className="w-[260px] min-w-0"
               value={zcodeInteractionBehavior}
-              onValueChange={(value) => {
+              onChange={(value) => {
                 void onZCodeInteractionBehaviorChange(value as ZCodeInteractionBehavior);
               }}
-            >
-              <SelectTrigger size="lg" className="w-[260px] min-w-0 justify-between">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ZCODE_INTERACTION_BEHAVIOR_OPTIONS.map((behavior) => (
-                  <SelectItem key={behavior} value={behavior}>
-                    {intl.formatMessage({
-                      id: `settings.zcodeInteractionBehavior.option.${behavior}`,
-                    })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={ZCODE_INTERACTION_BEHAVIOR_OPTIONS.map((behavior) => ({
+                value: behavior,
+                label: intl.formatMessage({
+                  id: `settings.zcodeInteractionBehavior.option.${behavior}`,
+                }),
+              }))}
+            />
           }
         />
         <SettingsRow
@@ -717,6 +680,8 @@ export function GeneralSectionContent({
             />
           }
         />
+        {/* docs/dynamic-workflow/launch.md「The user's choice」：服务端未提供时整行不渲染。 */}
+        {hasServices ? <DynamicWorkflowModeSetting /> : null}
         <SettingsRow
           label={intl.formatMessage({ id: "settings.modelIoFullRetention" })}
           description={intl.formatMessage({
@@ -831,25 +796,20 @@ export function GeneralSectionContent({
           })}
           control={
             <Select
+              size="middle"
+              className="w-[260px] min-w-0"
               value={String(taskAutoArchiveOlderThanDays)}
-              onValueChange={(value) => {
+              onChange={(value) => {
                 void onTaskAutoArchiveOlderThanDaysChange(Number(value));
               }}
               disabled={!taskAutoArchiveEnabled}
-            >
-              <SelectTrigger size="lg" className="w-[260px] min-w-0 justify-between">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TASK_AUTO_ARCHIVE_DAY_OPTIONS.map((days) => (
-                  <SelectItem key={days} value={String(days)}>
-                    {intl.formatMessage({
-                      id: `settings.taskAutoArchiveDays.option.${days}`,
-                    })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={TASK_AUTO_ARCHIVE_DAY_OPTIONS.map((days) => ({
+                value: String(days),
+                label: intl.formatMessage({
+                  id: `settings.taskAutoArchiveDays.option.${days}`,
+                }),
+              }))}
+            />
           }
         />
       </SettingsGroupCard>

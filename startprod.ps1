@@ -41,11 +41,19 @@
 .PARAMETER Rebuild
     Force both builds even when the artifacts look fresh.
 
+.PARAMETER Shell
+    Launch the Tauri native desktop app (zcode-shell.exe) after building instead of
+    serving the web bundle to a browser. The shell embeds its own backend; only the
+    builds run from this entry.
+
+.EXAMPLE
+    .\startprod.ps1 -Shell # build + launch the native desktop app
+
 .EXAMPLE
     .\startprod.ps1
 
 .EXAMPLE
-    .\startprod.ps1 -Port 8080 -AuthToken (Read-Host -AsSecureString) # see notes on plain-text token
+    .\startprod.ps1 -Port 8080 -AuthToken 'your-token' # token is required on /api/* and /ws*
 #>
 [CmdletBinding()]
 param(
@@ -58,7 +66,8 @@ param(
     [string]$AuthToken = '',
     [switch]$Open,
     [switch]$NoBuild,
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [switch]$Shell
 )
 
 Set-StrictMode -Version 3.0
@@ -79,6 +88,7 @@ if ($AuthToken) { $arguments += @('--token', $AuthToken) }
 if ($Open) { $arguments += '--open' }
 if ($NoBuild) { $arguments += '--no-build' }
 if ($Rebuild) { $arguments += '--rebuild' }
+if ($Shell) { $arguments += '--shell' }
 
 exit (Invoke-ZCodeNodeScript -Node $node -ScriptPath (Join-Path $RepoRoot 'scripts\prod-web.mjs') `
     -Arguments $arguments)

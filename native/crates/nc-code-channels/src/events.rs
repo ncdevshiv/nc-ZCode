@@ -104,7 +104,13 @@ impl EventSubscription {
             EventSource::Broadcast(receiver) => loop {
                 match receiver.recv().await {
                     Ok(value) => return Some(value),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Lagged(dropped)) => {
+                        // Slow-consumer drops are silent by design, but they must be
+                        // diagnosable: a dropped frame is exactly the kind of loss that
+                        // otherwise only shows up as a client-side recovery fault.
+                        eprintln!("[nc-code-channels] event subscription lagged; {dropped} value(s) dropped");
+                        continue;
+                    }
                     Err(broadcast::error::RecvError::Closed) => return None,
                 }
             },
@@ -115,7 +121,10 @@ impl EventSubscription {
                             return Some(projected);
                         }
                     }
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Lagged(dropped)) => {
+                        eprintln!("[nc-code-channels] event subscription lagged; {dropped} value(s) dropped");
+                        continue;
+                    }
                     Err(broadcast::error::RecvError::Closed) => return None,
                 }
             },

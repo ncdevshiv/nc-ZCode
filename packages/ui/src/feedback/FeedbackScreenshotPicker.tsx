@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type DragEvent as ReactDragEvent } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import type { FeedbackSubmissionAttachmentDraft } from "@/feedback/feedbackSubmissionJob.js";
@@ -123,31 +123,25 @@ export function FeedbackScreenshotPicker({
         </div>
       </div>
 
-      <Dialog
+      <Modal
         open={Boolean(previewScreenshot)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setPreviewScreenshot(null);
-          }
-        }}
+        onCancel={() => setPreviewScreenshot(null)}
+        title={previewScreenshot?.filename}
+        width={896}
+        footer={null}
+        destroyOnHidden
+        classNames={{ title: "truncate text-ui-base" }}
       >
-        <DialogContent className="rounded-xl max-w-4xl">
-          <DialogHeader>
-            <DialogTitle className="truncate text-ui-base">
-              {previewScreenshot?.filename}
-            </DialogTitle>
-          </DialogHeader>
-          {previewScreenshot ? (
-            <div className="max-h-[72vh] overflow-auto rounded-lg border border-border bg-background p-2">
-              <img
-                src={getScreenshotDataUrl(previewScreenshot)}
-                alt={previewScreenshot.filename}
-                className="mx-auto max-h-[68vh] max-w-full rounded-md object-contain"
-              />
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        {previewScreenshot ? (
+          <div className="max-h-[72vh] overflow-auto rounded-lg border border-border bg-background p-2">
+            <img
+              src={getScreenshotDataUrl(previewScreenshot)}
+              alt={previewScreenshot.filename}
+              className="mx-auto max-h-[68vh] max-w-full rounded-md object-contain"
+            />
+          </div>
+        ) : null}
+      </Modal>
     </>
   );
 }

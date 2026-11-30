@@ -41,6 +41,8 @@ fn test_ctx(root: &Path) -> ToolContext {
         browser: None,
         computer: None,
         offpeak: None,
+        zvec: None,
+        kernel: None,
     }
 }
 

@@ -14,7 +14,6 @@ pub mod fs_fault_injection;
 pub mod logger;
 pub mod memory_diagnostics;
 pub mod paths;
-pub mod remote_sync;
 pub mod usage_aggregate;
 pub mod usage_store;
 

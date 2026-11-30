@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { ensureAgentV4ConnectionHandshake } from "@/v4/agentV4ConnectionHandshake.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
+import { useBaseWorkspaceServicesStore } from "@/store/baseWorkspaceServicesStore.js";
 import { logger } from "@/logger.js";
 import { resolveWorkspaceRemoteSessionId } from "@/lib/workspaceServiceResolver.js";
 import { useRemoteWorkspaceSessionStore } from "@/store/remoteWorkspaceSessionStore.js";
@@ -22,13 +23,16 @@ export function useTaskInteractionAutoResolutionSnooze(
 ) {
   const loggedInteractionIdsRef = useRef(new Set<string>());
   const contextServices = useOptionalServices();
+  const registeredBaseServices = useBaseWorkspaceServicesStore(
+    (state) => state.baseServices,
+  );
   const workspaceIdentity = target.workspaceIdentity?.trim() || undefined;
   const remoteSessionId = target.remoteSessionId?.trim() || undefined;
   const isRemoteTarget = Boolean(workspaceIdentity || remoteSessionId);
   const selectTargetServices = useCallback(
     (state: ReturnType<typeof useRemoteWorkspaceSessionStore.getState>) => {
       if (!isRemoteTarget) {
-        return state.baseServices ?? contextServices;
+        return registeredBaseServices ?? contextServices;
       }
 
       const resolvedRemoteSessionId = resolveWorkspaceRemoteSessionId(
@@ -49,7 +53,14 @@ export function useTaskInteractionAutoResolutionSnooze(
       // 可能被投递到错误 workspace；保留可重试失败，等待远端 attachment 恢复。
       return null;
     },
-    [contextServices, isRemoteTarget, remoteSessionId, target.workspacePath, workspaceIdentity],
+    [
+      contextServices,
+      isRemoteTarget,
+      registeredBaseServices,
+      remoteSessionId,
+      target.workspacePath,
+      workspaceIdentity,
+    ],
   );
   const targetServices = useRemoteWorkspaceSessionStore(selectTargetServices);
 

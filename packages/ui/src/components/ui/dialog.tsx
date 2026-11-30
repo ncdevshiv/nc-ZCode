@@ -1,3 +1,5 @@
+// antd 迁移说明：保留。唯一消费方 TaskFindDialog 是非模态查找条
+// （modal={false}、无遮罩、外部点击不关闭），antd Modal/Drawer 无法表达。
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 

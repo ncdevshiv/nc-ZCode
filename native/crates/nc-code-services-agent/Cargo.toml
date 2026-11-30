@@ -22,6 +22,7 @@ nc-code-rpc = { path = "../nc-code-rpc" }
 nc-code-service-core = { path = "../nc-code-service-core" }
 nc-code-services-automation = { path = "../nc-code-services-automation" }
 nc-code-services-provider = { path = "../nc-code-services-provider" }
+nc-code-services-zvec = { path = "../nc-code-services-zvec" }
 # Attachment upload transaction framing (base64 decode) shares the v4 wire crate.
 nc-code-v4-wire = { path = "../nc-code-v4-wire" }
 

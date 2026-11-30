@@ -1,7 +1,7 @@
 /* oxlint-disable max-lines -- 热力图在同一文件内维护每日、每周、累计三种展示计算，拆分会割裂共享列模型。 */
 import { useState } from "react";
 import type { AppUsageHeatmapCell, AppUsageHeatmapWeek } from "@zcode/shared";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
+import { Segmented } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   HeatmapColumn,
@@ -9,8 +9,6 @@ import {
   type TokenActivityMode,
 } from "@/settings/usage-stats/UsageHeatmapCells.js";
 import {
-  USAGE_STATS_TABS_LIST_CLASS,
-  USAGE_STATS_TABS_TRIGGER_CLASS,
   formatCompactNumber,
   formatCompactTokenUsage,
   formatFullDay,
@@ -343,26 +341,17 @@ export function UsageHeatmap({
           <h3 className="min-w-0 truncate text-ui-base font-medium text-foreground">
             {intl.formatMessage({ id: "settings.usage.heatmapTitle" })}
           </h3>
-          <Tabs
-            value={mode}
-            onValueChange={(value) => setMode(value as TokenActivityMode)}
+          <Segmented
             className="shrink-0"
-          >
-            <TabsList className={USAGE_STATS_TABS_LIST_CLASS}>
-              {TOKEN_ACTIVITY_MODES.map((option) => (
-                <TabsTrigger
-                  key={option}
-                  value={option}
-                  onClick={() => setMode(option)}
-                  className={USAGE_STATS_TABS_TRIGGER_CLASS}
-                >
-                  {intl.formatMessage({
-                    id: `settings.usage.heatmap.range.${option}`,
-                  })}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+            options={TOKEN_ACTIVITY_MODES.map((option) => ({
+              label: intl.formatMessage({
+                id: `settings.usage.heatmap.range.${option}`,
+              }),
+              value: option,
+            }))}
+            value={mode}
+            onChange={(value) => setMode(value as TokenActivityMode)}
+          />
         </div>
 
         <div>

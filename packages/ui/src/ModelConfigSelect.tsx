@@ -1,4 +1,6 @@
 /* eslint-disable max-lines -- 模型菜单同时维护触发器、模型项、provider family 连接方式子菜单和焦点恢复，拆开会增加受控 Dropdown 状态同步成本。 */
+// antd 迁移说明：保留 Radix Select + DropdownMenu 复合实现。provider 分组、
+// 连接方式子菜单、锁定态与焦点恢复的耦合交互无 antd Select/Dropdown 等价表达。
 import {
   Fragment,
   memo,
@@ -27,12 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { Tooltip } from "antd";
 import { AlertCircle, CheckIcon, ChevronDownIcon, LoaderIcon, PackageIcon } from "lucide-react";
 import {
   TID_CHAT_MODEL_SELECT_GROUP,
@@ -307,28 +304,21 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
             {item.supportsVisionInput ? <ModelInputCapabilityBadge /> : null}
           </span>
           {itemLocked ? (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    className="inline-flex size-4 items-center justify-center rounded-full text-foreground-subtlest hover:text-foreground-subtle"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                    }}
-                    onPointerDown={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                    }}
-                  >
-                    <AlertCircle className="size-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="right" align="center" sideOffset={6}>
-                  {lockReasonMessage}
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <Tooltip title={lockReasonMessage} placement="right" color="var(--color-tooltip)">
+              <span
+                className="inline-flex size-4 items-center justify-center rounded-full text-foreground-subtlest hover:text-foreground-subtle"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+              >
+                <AlertCircle className="size-4" />
+              </span>
+            </Tooltip>
           ) : null}
           {itemLocked && itemSelected ? (
             <CheckIcon className="size-4 text-foreground-subtle" />

@@ -89,6 +89,9 @@ fn ctx(root: &Path) -> ToolContext {
         background: None,
         browser: None,
         computer: None,
+        zvec: None,
+        // bench 不装配 kernel；ToolContext 新增字段按 None（fail-closed）补齐。
+        kernel: None,
         offpeak: None,
     }
 }

@@ -11,14 +11,8 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown, Modal } from "antd";
+import type { MenuProps } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -590,16 +584,39 @@ export function DiagramPreviewDialog({
   const zoomPercent = Math.round(transform.scale * 100);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none grid-rows-none flex-col gap-0 rounded-2xl border-0 p-0 sm:h-[86vh] sm:max-h-[86vh] sm:w-[90vw] sm:border sm:border-popover-border"
+    <Modal
+      open={open}
+      // 遮罩点击与 Esc 统一走 onOpenChange(false)，与原 Radix 行为一致。
+      onCancel={() => onOpenChange(false)}
+      // 标题栏由工具条自绘；title 只承担无障碍名称，header 收成 0 高度避免重复标题。
+      title={<span className="sr-only">{title}</span>}
+      footer={null}
+      closable={false}
+      centered
+      // 移动端全屏、桌面 90vw 卡片；antd 的 maxWidth/margin 默认值会裁掉边缘，显式解除。
+      className="!m-0 !max-w-none"
+      // 关闭时卸载 SVG 节点，与原 Radix portal 行为一致。
+      destroyOnHidden
+      classNames={{
+        header: "!m-0 !border-0 !bg-transparent !p-0",
+        container: cn(
+          // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+          "mx-auto h-[100dvh] max-h-[100dvh] w-screen max-w-none !rounded-2xl !border-0 !bg-popover !p-0 overflow-hidden",
+          "sm:h-[86vh] sm:max-h-[86vh] sm:w-[90vw]",
+        ),
+        body: "h-full !p-0",
+      }}
+      width="100vw"
+    >
+      {/* 桌面端描边放在内部 wrapper：antd container 的 border:0 会把 border-style 重置为 none，
+          直接在 container 上补 !border 宽度也画不出来；wrapper 是自有元素，普通 Tailwind 类即可。 */}
+      <div
         ref={dialogContentRef}
-        showCloseButton={false}
+        className="flex h-full min-h-0 flex-col sm:rounded-2xl sm:border sm:border-popover-border"
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">
+        <div className="sr-only">
           {intl.formatMessage({ id: "codeBlock.mermaid.previewDescription" })}
-        </DialogDescription>
+        </div>
         <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-border border-b px-3">
           <div className="min-w-0 truncate text-ui-base font-medium text-foreground">{title}</div>
           <div className="flex shrink-0 items-center gap-1">
@@ -609,40 +626,48 @@ export function DiagramPreviewDialog({
             >
               <CircleMinusIcon className="size-3.5" />
             </PreviewButton>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label={intl.formatMessage({ id: "codeBlock.mermaid.zoomLevel" })}
-                  className="min-w-14 gap-1 px-1.5 font-mono text-foreground-subtle"
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <span>{zoomPercent}%</span>
-                  <ChevronDownIcon className="size-3 text-foreground-subtlest" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" className="min-w-36">
-                {zoomScaleOptions.map((scale) => {
-                  const percent = Math.round(scale * 100);
-                  return (
-                    <DropdownMenuItem key={percent} onSelect={() => zoomToScale(scale)}>
-                      {intl.formatMessage(
-                        { id: "codeBlock.mermaid.zoomToPercent" },
-                        { percent: String(percent) },
-                      )}
-                    </DropdownMenuItem>
-                  );
-                })}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={fitToViewport}>
-                  {intl.formatMessage({ id: "codeBlock.mermaid.zoomToFit" })}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={reset}>
-                  {intl.formatMessage({ id: "codeBlock.mermaid.resetZoom" })}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Dropdown
+              trigger={["click"]}
+              placement="bottom"
+              menu={{
+                items: [
+                  ...zoomScaleOptions.map((scale) => ({
+                    key: `zoom-${scale}`,
+                    label: intl.formatMessage(
+                      { id: "codeBlock.mermaid.zoomToPercent" },
+                      { percent: String(Math.round(scale * 100)) },
+                    ),
+                  })),
+                  { type: "divider" as const },
+                  {
+                    key: "fit",
+                    label: intl.formatMessage({ id: "codeBlock.mermaid.zoomToFit" }),
+                  },
+                  {
+                    key: "reset",
+                    label: intl.formatMessage({ id: "codeBlock.mermaid.resetZoom" }),
+                  },
+                ] as MenuProps["items"],
+                onClick: ({ key }) => {
+                  if (key === "fit") fitToViewport();
+                  else if (key === "reset") reset();
+                  else if (key.startsWith("zoom-")) {
+                    zoomToScale(Number(key.slice("zoom-".length)));
+                  }
+                },
+              }}
+            >
+              <Button
+                aria-label={intl.formatMessage({ id: "codeBlock.mermaid.zoomLevel" })}
+                className="min-w-14 gap-1 px-1.5 font-mono text-foreground-subtle"
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <span>{zoomPercent}%</span>
+                <ChevronDownIcon className="size-3 text-foreground-subtlest" />
+              </Button>
+            </Dropdown>
             <PreviewButton
               label={intl.formatMessage({ id: "codeBlock.mermaid.zoomIn" })}
               onClick={() => zoomBy(1.18)}
@@ -678,8 +703,8 @@ export function DiagramPreviewDialog({
             style={transformStyle}
           />
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   );
 }
 

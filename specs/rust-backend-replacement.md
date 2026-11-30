@@ -233,6 +233,31 @@ These 4 items are also in `MEMBER_BOUNDARY` of `native/tools/check-channel-cover
 **Deep subsystems still not in this product** (not the channel gap; "what the port gives users" is in `specs/disabled-features.md` §4): dynamic workflow engine (stays in TS, §3.3), cross-session durable usage (`v4/usage/stats`), controller facade alias, CUA, and unported parts of the TS built-in tool surface (TS 40 tools, 18 ported, gap 7, boundary 15; gate `node native/tools/check-tool-parity.mjs` + `native/tools/tool-parity.table.json`; see `native/crates/nc-code-host/README.md` Difference 12).
 Since 2026-10-29 **plan tool / `v4/conversation/plans`** and **backend bash / `v4/conversation/backgroundBashOutput`** are wired (ENTRY 114/119); the latter still owes three items (timeout auto-background, `progress`/`outputPreview`, `TaskStop`/`TaskOutput` stop surfaces) in `specs/rust-native-crates.md` S3 Rule 8.
 
+### 4.6 sessions-index 订阅接线（2026-11-14 缺陷修复）
+
+**缺陷（2026-11-14 现场复现）**：UI 的 `subscribeSessionsIndexV4` 只发 `{workspacePath, runtimePolicy, base?, visibility?}`，从不带 `sessionId`（`agentSessionsIndexTransport.ts`）；服务层把它转发到 **conversation** 端点（`v4/conversation/subscribe`），而 host 的 `subscribe` 第一行就要求 `params.sessionId` → 线上必然失败（`params.sessionId: required string`）。host 内置的 sessions-index 投影（`nc-code-host/src/sessions_index.rs`，`six-*` 订阅）在 RPC 分发层**不可达**（死代码）；无任何测试覆盖这条线。
+
+**修复后的行为**（唯一所有者：`HostServer` 持有每 workspace 一个 `SessionsIndex`）：
+
+- 路由：`v4/conversation/{subscribe,resync,unsubscribe}` 的 `params.topic` 以 `sessions-index/` 开头时，进入 sessions-index 处理分支，**不再要求 `sessionId`**；conversation 路径行为不变。
+- 主题校验（fail-closed）：`params.topic` 必须等于 `sessions-index/<workspaceIdentity>`（host 的 identity），不一致返回 invalid params，防止跨 workspace 串台。
+- 快照新鲜度：subscribe/resync 应答前**同步刷新**一次投影；另有 server 级 500ms ticker 周期刷新（`refresh` 只在摘要真正变化时出帧，空闲零流量）。
+- 帧路径：投影产出的帧走标准 `RequestOutcome.post_frames` → outbox → 事件总线 → `onDynamicSessionsIndexFrame`；envelope 超限时如实记录并丢弃该帧（现有 `encode` 行为），不伪造。
+- 失败语义：未知 subscriptionId 的 resync → invalid params；removed session → `session.removed` delta；cold `createdAt=0` 不产生降级帧（沿用 `same_summary` 规则）。
+- 已知留白：`lastAssistantPreview` 暂不填充（schema 可选；需要行级读取，另开增量）。
+
+**测试**：`native/crates/nc-code-host/tests/consolidated/sessions_index_e2e.rs` 走真实分发面（无 sessionId 订阅 → snapshot+initial；createSession → `session.upserted` delta；forceSnapshot resync → recovery snapshot；unsubscribe）。
+
+**运行时不可见契约（2026-11-16 补，修复"发提示后长时间空白"）**：
+
+- existing-only 订阅/探针在运行时未启动时返回的 `ZCodeWorkspaceRuntimeNotFound` 必须携带 `code: "ZCODE_AGENT_RUNTIME_UNAVAILABLE"`（UI `sessionsIndexStore.isRuntimeUnavailableError` 据此进入 dormant 等待，而不是把启动期订阅误判为永久错误并清空侧栏）。Rust 侧 `existing_runtime` 与两处 `getWorkspaceRuntimeIdentity` 均已补该 code。
+- `ensure_runtime` **首次创建**某 workspace 的运行时时必须向 `onAgentRuntimeLifecycle` 广播 `{workspaceKey, state: "available"}`（缓存命中不重复发）；dormant 的 sessions-index/conversation 投影靠它立即重订阅。此前 Rust 只在 agent `initialize` 里发布该事件，而 UI 的 v4 握手（`helloConversationV4`/`initializeConversationV4`）不调用它 → 用户发首条提示、运行时真正创建之后，侧栏仍要等错误退避重试（最长 60s）才恢复。
+- `generateWorkspaceText` 同时接受嵌套 `params.workspace` 与 TS 接口声明的扁平 `workspacePath/workspaceIdentity`（此前只认嵌套形状，按 TS 类型调用必然 `workspace is required`）。
+
+**帧管道契约（2026-11-16 补，live-pipe audit Finding 1，"发提示后空白/重载后不渲染"的主根因）**：`onDynamicConversationFrame`/`onDynamicSessionsIndexFrame` 的帧管道**不得在监听时刻绑定某个具体 runtime 的私有总线**——冷启动工作区在 runtime 创建之前挂监听会拿到永不产帧的空订阅，之后 subscribe/resync 的 ACK 正常、帧却全部落在孤儿总线上。现在 `AgentService` 持有进程级 `frames` 总线：`ensure_runtime` 首次创建 runtime 时把该 runtime 的帧（带 `zcodeWorkspaceKey` 标签）转发上总线，监听方统一订阅进程级总线并按 workspace key + 通知方法过滤；监听与 runtime 生命周期解耦，runtime 被 dispose/restart 后转发任务随 sender drop 自然结束。回归测试：`conversation_frames_reach_listeners_attached_before_runtime_creation`。
+
+**sessions-index 主题 identity 规则（2026-11-16 补，live-pipe audit Finding 2）**：host 的 identity 恒为 `identity_key(None, workspacePath)`（`HostServer::new` 不接收逻辑 identity），因此服务层注入的 `sessions-index/<topic>` 必须按**路径**计算，而不是 `workspaceIdentity ?: path`。否则任何携带与路径不同 `workspaceIdentity` 的工作区（远程 SSH/WSL/Docker 分片、逻辑 id 恢复的工作区）三个 sessions-index RPC 都会被 `ensure_sessions_index_topic` 以 invalid params 拒绝，侧栏被清空。
+
 ## 5. Anti-counterfeiting rules (hard)
 
 1. **Unimplemented channels must not be registered**. Prefer `Unknown channel` over registering a "return `{}`/`[]`" shell; not implemented = visible front-end failure.

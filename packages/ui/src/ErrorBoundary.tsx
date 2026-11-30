@@ -7,6 +7,7 @@ import zhCN from "@/i18n/locales/zh-CN.js";
 import enUS from "@/i18n/locales/en-US.js";
 import { logger } from "@/logger.js";
 import { reportReactErrorToArms } from "@/lib/reactErrorArmsTelemetry.js";
+import { captureReactError } from "@/diagnostics/runtimeCapture.js";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { AlertTriangleIcon, RefreshCw } from "lucide-react";
@@ -329,6 +330,10 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
       error: normalizedError,
       componentStack: errorInfo.componentStack ?? "",
     });
+    // ARMS 只做外部上报，本地不留副本；生产日志又是 no-op，崩溃现场会丢。
+    // 这里额外把原始 error（保 stack）与 componentStack 落进 window 诊断环，
+    // 事后可用 window.__zcodeDiag.dump() 复盘（见 specs/client-runtime-observability.md）。
+    captureReactError(error, { componentStack: errorInfo.componentStack });
     this.setState({ componentStack: errorInfo.componentStack ?? "" });
   }
 
@@ -402,6 +407,11 @@ export class ScopedErrorBoundary extends Component<
     reportReactErrorToArms({
       error: normalizedError,
       componentStack: errorInfo.componentStack ?? "",
+      scope: this.props.scope,
+    });
+    // 同根级：scoped 区域崩溃也需本地留档（保原始 stack + scope），否则 fallback 一闪即逝。
+    captureReactError(error, {
+      componentStack: errorInfo.componentStack,
       scope: this.props.scope,
     });
     this.setState({ componentStack: errorInfo.componentStack ?? "" });

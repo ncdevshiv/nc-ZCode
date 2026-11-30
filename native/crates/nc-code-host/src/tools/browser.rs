@@ -277,6 +277,8 @@ mod tests {
             browser,
             computer: None,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
 

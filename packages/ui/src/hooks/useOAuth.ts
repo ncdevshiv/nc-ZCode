@@ -6,17 +6,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OAuthProviderId, OAuthProviderMeta } from "@zcode/shared";
-import {
-  BIGMODEL_PROVIDER_ID,
-  isCredentialDecryptError,
-  resolveSafeTelemetryHostname,
-  ZAI_PROVIDER_ID,
-} from "@zcode/shared";
-import { reportAppTelemetryEvent } from "@/lib/appTelemetry.js";
+import { isCredentialDecryptError } from "@zcode/shared";
 import { ZCODE_ACCOUNT_SERVICES_AVAILABLE } from "@/lib/productCapabilities.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { LoginEntryPurpose } from "@/store/index.js";
-import { useZCodeStore } from "@/store/StoreProvider.js";
 import { logger } from "../logger.js";
 import { usePlatform } from "./usePlatform.js";
 import { useServices } from "./useServices.js";
@@ -30,11 +23,15 @@ export function useOAuth() {
   const [status, setStatus] = useState<OAuthStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [providers, setProviders] = useState<OAuthProviderMeta[]>([]);
-  const [activeProvider, setActiveProvider] = useState<OAuthProviderId | null>(null);
-  const [loadingProviders, setLoadingProviders] = useState(ZCODE_ACCOUNT_SERVICES_AVAILABLE);
-  const [pendingProvider, setPendingProvider] = useState<OAuthProviderId | null>(null);
+  const [activeProvider, setActiveProvider] = useState<OAuthProviderId | null>(
+    null,
+  );
+  const [loadingProviders, setLoadingProviders] = useState(
+    ZCODE_ACCOUNT_SERVICES_AVAILABLE,
+  );
+  const [pendingProvider, setPendingProvider] =
+    useState<OAuthProviderId | null>(null);
   const loginAttemptRef = useRef(0);
-  const setOAuthPollingActive = useZCodeStore((state) => state.setOAuthPollingActive);
 
   const refreshProviders = useCallback(async () => {
     // The Rust backend does not register the oauth channel. Calling it would surface
@@ -49,7 +46,6 @@ export function useOAuth() {
       setLoadingProviders(true);
       const providerList = await oauthService.getProviders();
       setProviders(providerList);
-
       try {
         const active = await oauthService.getActiveProvider();
         setActiveProvider(active);
@@ -61,7 +57,10 @@ export function useOAuth() {
 
         // active provider 只是登录态指针，解密失败时服务层会清理 OAuth 凭据。
         // provider 列表仍然可用，不能让用户看到“没有登录渠道”。
-        logger.warn("[useOAuth] 加载 active provider 凭据失败，已按未登录处理:", err);
+        logger.warn(
+          "[useOAuth] 加载 active provider 凭据失败，已按未登录处理:",
+          err,
+        );
         setActiveProvider(null);
       }
     } catch (err) {
@@ -81,7 +80,10 @@ export function useOAuth() {
   }, [refreshProviders]);
 
   const startLogin = useCallback(
-    async (provider: OAuthProviderId, options: { purpose?: LoginEntryPurpose } = {}) => {
+    async (
+      provider: OAuthProviderId,
+      options: { purpose?: LoginEntryPurpose } = {},
+    ) => {
       if (!ZCODE_ACCOUNT_SERVICES_AVAILABLE) {
         setError(intl.formatMessage({ id: "login.oauth.noProviders" }));
         return;
@@ -103,23 +105,7 @@ export function useOAuth() {
         }
 
         platform.registerOAuthState({ state, provider: startedProvider });
-        setOAuthPollingActive(
-          startedProvider === ZAI_PROVIDER_ID || startedProvider === BIGMODEL_PROVIDER_ID,
-        );
         platform.openExternal(authorizeUrl);
-        void reportAppTelemetryEvent(
-          platform,
-          {
-            elementName: "app_login_ck",
-            eventRegion: "app",
-            eventType: "ck",
-            eventExtraDetail: {
-              // 授权 URL 含 state/凭据参数；埋点只取 hostname，浏览器仍使用上面的完整地址。
-              login_url: resolveSafeTelemetryHostname(authorizeUrl),
-            },
-          },
-          "useOAuth",
-        );
 
         logger.info("[useOAuth] OAuth 流程已启动，等待浏览器回调", {
           provider: startedProvider,
@@ -131,7 +117,6 @@ export function useOAuth() {
           return;
         }
         logger.error("[useOAuth] 启动 OAuth 失败:", err);
-        setOAuthPollingActive(false);
         setStatus("error");
         // OAuth 启动失败也属于登录失败，不把服务端或平台错误原文展示给用户。
         // 原文通过 i18n 渲染，避免登录页出现 provider/token 等具体失败原因。
@@ -139,19 +124,18 @@ export function useOAuth() {
         setPendingProvider(null);
       }
     },
-    [intl, oauthService, platform, setOAuthPollingActive],
+    [intl, oauthService, platform],
   );
 
   const cancel = useCallback(
     async (provider?: OAuthProviderId) => {
       loginAttemptRef.current += 1;
       await oauthService.cancelPending(provider);
-      setOAuthPollingActive(false);
       setStatus("idle");
       setError(null);
       setPendingProvider(null);
     },
-    [oauthService, setOAuthPollingActive],
+    [oauthService],
   );
 
   const reset = useCallback(() => {

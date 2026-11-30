@@ -55,30 +55,17 @@ import {
   InfoIcon,
   RotateCcwIcon,
   SquareIcon,
-  XIcon,
 } from "lucide-react";
+import { Modal } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import {
   ChatErrorBanner,
   resolveChatErrorBannerDisplayMessage,
   shouldSuppressChatErrorBanner,
 } from "@/ChatErrorBanner.js";
-import {
-  Attachment,
-  Attachments,
-  AttachmentInfo,
-  AttachmentPreview,
-} from "@/components/ai-elements/attachments.js";
+import { Attachments, type AttachmentsProps } from "@ant-design/x";
+import { Button as AntdButton } from "antd";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
 import { Spinner } from "@/components/ui/spinner.js";
 import { ImagePreviewDialog } from "@/components/ai-elements/image-preview-dialog.js";
 import {
@@ -96,7 +83,6 @@ import { logger } from "@/logger.js";
 import { runUserAction, startUserAction } from "@/lib/userActionTelemetry.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import type { ComposerMentionPrefill } from "@/store/zcodeSessionStoreTypes.js";
-import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import {
   isImageChatComposerAttachment,
   isPdfChatComposerAttachment,
@@ -190,6 +176,9 @@ export interface ConversationComposerSendOptions {
 }
 
 export type ConversationComposerSendResult = "sent" | "blocked" | "confirmationRequired";
+
+/** @ant-design/x Attachments 的受控列表项（UploadFile + FileCardProps 合并形状）。 */
+type ComposerAttachmentItem = NonNullable<AttachmentsProps["items"]>[number];
 function getComposerAttachmentTypeLabel(filename: string, mimeType: string): string {
   const leaf = filename.split(/[\\/]/u).at(-1) ?? filename;
   const dotIndex = leaf.lastIndexOf(".");
@@ -702,12 +691,6 @@ function ConversationComposerImpl({
   const [pdfAttachmentPreview, setPdfAttachmentPreview] =
     useState<ChatMediaAttachmentPreviewTarget | null>(null);
   const [pdfAttachmentPreviewOpen, setPdfAttachmentPreviewOpen] = useState(false);
-  const attachmentPreviewTitle = intl.formatMessage({
-    id: "chat.attachments.preview.open",
-  });
-  const videoAttachmentPreviewTitle = intl.formatMessage({
-    id: "chat.attachments.preview.openVideo",
-  });
   const hasAttachments = attachmentsApi.hasAttachments;
   const {
     contexts: webElementContexts,
@@ -1688,6 +1671,143 @@ function ConversationComposerImpl({
       ),
     [composerAttachments],
   );
+  const handleComposerAttachmentRemove = useCallback(
+    (item: ComposerAttachmentItem) => {
+      if (item.uid) {
+        attachmentsApi.removeAttachment(item.uid);
+      }
+    },
+    [attachmentsApi],
+  );
+  // Ant Design X Attachments 的受控 items：FileCard 列表只负责展示/移除/预览入口，
+  // 上传生命周期、拖拽与粘贴仍由 useComposerAttachments + ChatPromptEditor 外壳持有。
+  const composerAttachmentItems = useMemo<ComposerAttachmentItem[]>(() => {
+    return orderedComposerAttachments.map((attachment) => {
+      const isClipboardTextAttachment = attachment.sourceKind === "clipboard-text";
+      const isVideoAttachment = isVideoChatComposerAttachment(attachment);
+      const isImageAttachment = isImageChatComposerAttachment(attachment);
+      const isPdfAttachment = isPdfChatComposerAttachment(attachment);
+      const isMediaAttachment = isMediaChatComposerAttachment(attachment);
+      const failed = attachment.uploadStatus === "failed";
+      const hasObjectUrl = Boolean(attachment.objectUrl);
+      // FileCard 的 image/video 分支不渲染 description 与 onClick；
+      // 失败态或缺少 objectUrl 时统一降级为 file 卡，保留错误文案、重试与点击预览。
+      const cardType =
+        !failed && hasObjectUrl && isImageAttachment
+          ? ("image" as const)
+          : !failed && hasObjectUrl && isVideoAttachment
+            ? ("video" as const)
+            : ("file" as const);
+      const showUploadStatus =
+        !attachment.localZeroCopy &&
+        (attachment.uploadStatus !== "ready" || attachment.showComplete);
+      const uploadStatusLabel =
+        attachment.uploadStatus === "uploading"
+          ? intl.formatMessage(
+              { id: "chat.attachments.upload.uploading" },
+              { progress: String(attachment.uploadProgress) },
+            )
+          : attachment.uploadStatus === "failed"
+            ? intl.formatMessage(
+                { id: "chat.attachments.upload.failed" },
+                { message: attachment.uploadError ?? "unknown" },
+              )
+            : intl.formatMessage({
+                id: `chat.attachments.upload.${attachment.uploadStatus}`,
+              });
+      const canPreviewMedia = hasObjectUrl && isMediaAttachment;
+      const canPreviewPdf = hasObjectUrl && isPdfAttachment;
+      const hasPreviewAction = canPreviewMedia || canPreviewPdf;
+      const openAttachmentPreview = () => {
+        if (canPreviewMedia) {
+          const previewIndex = composerMediaPreviewItems.findIndex(
+            (item) => item.src === attachment.objectUrl,
+          );
+          if (previewIndex < 0) return;
+          setAttachmentPreviewIndex(previewIndex);
+          setAttachmentPreviewOpen(true);
+          return;
+        }
+        if (canPreviewPdf) {
+          setPdfAttachmentPreview({
+            filename: attachment.filename,
+            mediaType: "application/pdf",
+            url: attachment.objectUrl,
+          });
+          setPdfAttachmentPreviewOpen(true);
+        }
+      };
+      return {
+        uid: attachment.id,
+        name: isClipboardTextAttachment
+          ? intl.formatMessage({ id: "chat.attachments.clipboardText" })
+          : attachment.filename,
+        status: failed ? "error" : attachment.uploadStatus === "ready" ? "done" : "uploading",
+        percent: attachment.uploadProgress,
+        size: attachment.sizeBytes > 0 ? attachment.sizeBytes : undefined,
+        response: failed ? (attachment.uploadError ?? uploadStatusLabel) : undefined,
+        url: attachment.objectUrl,
+        cardType,
+        videoProps:
+          cardType === "video"
+            ? { controls: true, preload: "metadata", muted: true, playsInline: true }
+            : undefined,
+        icon: isClipboardTextAttachment ? <ClipboardPenLineIcon className="size-4" /> : undefined,
+        description: (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">
+              {isClipboardTextAttachment
+                ? intl.formatMessage(
+                    { id: "chat.attachments.clipboardText.description" },
+                    { lineCount: formatAttachmentLineCount(attachment, locale) },
+                  )
+                : getComposerAttachmentTypeLabel(attachment.filename, attachment.mimeType)}
+            </span>
+            {showUploadStatus ? (
+              <span
+                data-testid={testId(TID_V4_ATTACHMENT_UPLOAD_PROGRESS, attachment.id)}
+                role={failed ? "alert" : "status"}
+                title={uploadStatusLabel}
+                className={cn("shrink-0", failed && "text-destructive")}
+              >
+                {attachment.uploadStatus === "uploading"
+                  ? `${attachment.uploadProgress}%`
+                  : uploadStatusLabel}
+              </span>
+            ) : null}
+            {failed ? (
+              <AntdButton
+                type="text"
+                size="small"
+                danger
+                data-testid={testId(TID_V4_ATTACHMENT_UPLOAD_RETRY, attachment.id)}
+                aria-label={intl.formatMessage({ id: "chat.attachments.upload.retry" })}
+                title={uploadStatusLabel}
+                icon={<RotateCcwIcon className="size-3" />}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  attachmentsApi.retryAttachment(attachment.id);
+                }}
+              />
+            ) : null}
+          </span>
+        ),
+        onClick: hasPreviewAction ? openAttachmentPreview : undefined,
+        tabIndex: hasPreviewAction ? 0 : undefined,
+        role: hasPreviewAction ? "button" : undefined,
+        "data-testid": testId(TID_V4_ATTACHMENT, attachment.id),
+        "data-upload-status": attachment.uploadStatus,
+        "data-composer-attachment-kind": isVideoAttachment
+          ? "video"
+          : isImageAttachment
+            ? "image"
+            : isPdfAttachment
+              ? "pdf"
+              : "file",
+      } as ComposerAttachmentItem;
+    });
+  }, [attachmentsApi, composerMediaPreviewItems, intl, locale, orderedComposerAttachments]);
   const topContentNode = useMemo(() => {
     if (
       composerAttachments.length === 0 &&
@@ -1701,263 +1821,19 @@ function ConversationComposerImpl({
     return (
       <div className="flex max-w-full flex-col items-start gap-2">
         {composerAttachments.length > 0 ? (
+          // Ant Design X Attachments：受控 FileCard 列表；
+          // placeholder/DropArea/静默上传全部关闭，拖拽仍由编辑器外壳处理。
           <Attachments
-            variant="inline"
-            className="flex max-w-full flex-wrap gap-2"
-            data-composer-file-attachments-row="true"
-          >
-            {orderedComposerAttachments.map((attachment) => {
-              const isClipboardTextAttachment = attachment.sourceKind === "clipboard-text";
-              const isMediaAttachment = isMediaChatComposerAttachment(attachment);
-              const isVideoAttachment = isVideoChatComposerAttachment(attachment);
-              const isPdfAttachment = isPdfChatComposerAttachment(attachment);
-              const mediaType = attachment.objectUrl
-                ? attachment.mimeType
-                : attachment.mimeType.startsWith("image/")
-                  ? "application/octet-stream"
-                  : attachment.mimeType;
-              const canPreviewImageAttachment =
-                Boolean(attachment.objectUrl) && isImageChatComposerAttachment(attachment);
-              const canPreviewVideoAttachment = Boolean(attachment.objectUrl) && isVideoAttachment;
-              const canPreviewPdfAttachment = Boolean(attachment.objectUrl) && isPdfAttachment;
-              const fileDisplayDescriptor = resolveFileDisplayDescriptor(
-                attachment.localPath ?? attachment.filename,
-              );
-              const uploadStatusLabel =
-                attachment.uploadStatus === "uploading"
-                  ? intl.formatMessage(
-                      { id: "chat.attachments.upload.uploading" },
-                      { progress: String(attachment.uploadProgress) },
-                    )
-                  : attachment.uploadStatus === "failed"
-                    ? intl.formatMessage(
-                        { id: "chat.attachments.upload.failed" },
-                        { message: attachment.uploadError ?? "unknown" },
-                      )
-                    : intl.formatMessage({
-                        id: `chat.attachments.upload.${attachment.uploadStatus}`,
-                      });
-              const showUploadStatus =
-                !attachment.localZeroCopy &&
-                (attachment.uploadStatus !== "ready" || attachment.showComplete);
-              return (
-                <Attachment
-                  key={attachment.id}
-                  variant={isMediaAttachment ? "grid" : "inline"}
-                  data-composer-attachment-kind={
-                    isVideoAttachment
-                      ? "video"
-                      : isMediaAttachment
-                        ? "image"
-                        : isPdfAttachment
-                          ? "pdf"
-                          : "file"
-                  }
-                  data-testid={testId(TID_V4_ATTACHMENT, attachment.id)}
-                  data-upload-status={attachment.uploadStatus}
-                  className={
-                    isMediaAttachment
-                      ? "relative size-12 overflow-hidden rounded-lg bg-surface after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border after:border-border after:content-['']"
-                      : "h-12 w-fit max-w-full min-w-0 gap-2 rounded-lg border border-border bg-surface p-1.5 pr-6 [--attachment-bg:var(--color-surface)] hover:bg-surface-hover"
-                  }
-                  data={{
-                    id: attachment.id,
-                    type: "file",
-                    filename: attachment.filename,
-                    ...(isClipboardTextAttachment
-                      ? {
-                          description: intl.formatMessage(
-                            {
-                              id: "chat.attachments.clipboardText.description",
-                            },
-                            {
-                              lineCount: formatAttachmentLineCount(attachment, locale),
-                            },
-                          ),
-                          displayName: intl.formatMessage({
-                            id: "chat.attachments.clipboardText",
-                          }),
-                          sourceKind: "clipboard-text" as const,
-                        }
-                      : {}),
-                    mediaType,
-                    url: attachment.objectUrl ?? "",
-                  }}
-                  onRemove={() => attachmentsApi.removeAttachment(attachment.id)}
-                  // 附件支持非图片格式，PDF 走独立 PdfViewer，
-                  // 其他文件展示类型图标和文件名，避免 doc 等普通文件被当成图片渲染失败。
-                  // 图片与视频统一按添加顺序进入发送前 gallery，
-                  // 保证同一组媒体可以连续导航。
-                  onOpen={
-                    canPreviewImageAttachment || canPreviewVideoAttachment
-                      ? () => {
-                          const previewIndex = composerMediaPreviewItems.findIndex(
-                            (item) => item.src === attachment.objectUrl,
-                          );
-                          if (previewIndex < 0) return;
-                          setAttachmentPreviewIndex(previewIndex);
-                          setAttachmentPreviewOpen(true);
-                        }
-                      : canPreviewPdfAttachment
-                        ? () => {
-                            setPdfAttachmentPreview({
-                              filename: attachment.filename,
-                              mediaType: "application/pdf",
-                              url: attachment.objectUrl,
-                            });
-                            setPdfAttachmentPreviewOpen(true);
-                          }
-                        : undefined
-                  }
-                  openLabel={
-                    canPreviewVideoAttachment
-                      ? videoAttachmentPreviewTitle
-                      : canPreviewImageAttachment
-                        ? attachmentPreviewTitle
-                        : canPreviewPdfAttachment
-                          ? intl.formatMessage({ id: "chat.attachments.preview.openPdf" })
-                          : undefined
-                  }
-                >
-                  <div
-                    className={cn(
-                      "relative shrink-0",
-                      isMediaAttachment ? "size-full" : "size-9 rounded-md bg-background",
-                    )}
-                  >
-                    <AttachmentPreview
-                      className={cn(
-                        isMediaAttachment ? "size-full rounded-none" : "size-9 rounded-md",
-                      )}
-                      fallbackIcon={
-                        isClipboardTextAttachment ? (
-                          <ClipboardPenLineIcon className="size-3.5 text-muted-foreground" />
-                        ) : (
-                          <FileDisplayIcon
-                            src={fileDisplayDescriptor.fileIconSrc}
-                            size={16}
-                            className="size-4 shrink-0"
-                          />
-                        )
-                      }
-                    />
-                    {showUploadStatus && isMediaAttachment ? (
-                      <span
-                        data-testid={testId(TID_V4_ATTACHMENT_UPLOAD_PROGRESS, attachment.id)}
-                        role={attachment.uploadStatus === "failed" ? "alert" : "status"}
-                        aria-label={uploadStatusLabel}
-                        className="absolute inset-0 grid place-items-center rounded-lg bg-background/85 text-[7px] font-semibold text-foreground"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          className="absolute inset-0 size-full -rotate-90 text-brand"
-                          viewBox="0 0 24 24"
-                        >
-                          <circle
-                            className="stroke-border"
-                            cx="12"
-                            cy="12"
-                            fill="none"
-                            pathLength="100"
-                            r="9"
-                            strokeWidth="2"
-                          />
-                          <circle
-                            className={
-                              attachment.uploadStatus === "failed"
-                                ? "stroke-destructive"
-                                : "stroke-current"
-                            }
-                            cx="12"
-                            cy="12"
-                            fill="none"
-                            pathLength="100"
-                            r="9"
-                            strokeDasharray={`${attachment.uploadProgress} 100`}
-                            strokeLinecap="round"
-                            strokeWidth="2"
-                          />
-                        </svg>
-                        <span className="relative">
-                          {attachment.uploadStatus === "failed"
-                            ? "!"
-                            : `${attachment.uploadProgress}%`}
-                        </span>
-                      </span>
-                    ) : null}
-                  </div>
-                  {!isMediaAttachment ? (
-                    isClipboardTextAttachment ? (
-                      <AttachmentInfo className="max-w-48 text-ui-base text-foreground" />
-                    ) : (
-                      <div className="min-w-0 max-w-40 flex-1">
-                        <span
-                          className="block truncate text-ui-base font-medium text-foreground"
-                          title={attachment.filename}
-                        >
-                          {attachment.filename}
-                        </span>
-                        <span className="block truncate text-ui-sm font-normal text-foreground-subtle">
-                          {getComposerAttachmentTypeLabel(attachment.filename, attachment.mimeType)}
-                        </span>
-                      </div>
-                    )
-                  ) : null}
-                  {showUploadStatus && !isMediaAttachment ? (
-                    <span
-                      data-testid={testId(TID_V4_ATTACHMENT_UPLOAD_PROGRESS, attachment.id)}
-                      role={attachment.uploadStatus === "failed" ? "alert" : "status"}
-                      title={uploadStatusLabel}
-                      className={cn(
-                        "max-w-28 truncate text-ui-sm font-normal text-foreground-subtle",
-                        attachment.uploadStatus === "failed" && "text-destructive",
-                      )}
-                    >
-                      {attachment.uploadStatus === "uploading"
-                        ? `${attachment.uploadProgress}%`
-                        : uploadStatusLabel}
-                    </span>
-                  ) : null}
-                  {attachment.uploadStatus === "failed" ? (
-                    <button
-                      type="button"
-                      data-testid={testId(TID_V4_ATTACHMENT_UPLOAD_RETRY, attachment.id)}
-                      aria-label={intl.formatMessage({
-                        id: "chat.attachments.upload.retry",
-                      })}
-                      title={uploadStatusLabel}
-                      className="grid size-5 shrink-0 place-items-center rounded-md text-destructive hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        attachmentsApi.retryAttachment(attachment.id);
-                      }}
-                    >
-                      <RotateCcwIcon className="size-3" />
-                    </button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    data-composer-attachment-remove={attachment.id}
-                    aria-label={intl.formatMessage({
-                      id: "chat.attachments.remove",
-                    })}
-                    className="absolute right-0.5 top-0.5 z-20 size-3.5 rounded-full bg-primary p-0 text-primary-foreground opacity-0 transition-opacity hover:bg-primary/80 hover:text-primary-foreground group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      attachmentsApi.removeAttachment(attachment.id);
-                    }}
-                  >
-                    <XIcon className="size-2.5" />
-                  </Button>
-                </Attachment>
-              );
-            })}
-          </Attachments>
+            items={composerAttachmentItems}
+            onRemove={handleComposerAttachmentRemove}
+            beforeUpload={() => false}
+            maxCount={0}
+            overflow="wrap"
+            getDropContainer={() => null}
+            className="w-full max-w-full"
+            classNames={{ placeholder: "hidden" }}
+            styles={{ placeholder: { display: "none" } }}
+          />
         ) : null}
         {codeCommentContexts.length > 0 ||
         webElementContexts.length > 0 ||
@@ -1993,28 +1869,23 @@ function ConversationComposerImpl({
       </div>
     );
   }, [
-    attachmentPreviewTitle,
-    attachmentsApi,
     clearCodeCommentContexts,
     clearConversationSelectionReferences,
     clearWebElementContexts,
     clearPptxElementReferences,
     codeCommentContexts,
+    composerAttachmentItems,
     composerAttachments,
-    composerMediaPreviewItems,
-    orderedComposerAttachments,
-    intl,
-    locale,
+    conversationSelectionReferences,
+    handleComposerAttachmentRemove,
+    onOpenCodeViewer,
+    openPptxElementReference,
+    pptxElementReferences,
     removeCodeCommentContext,
     removeConversationSelectionReference,
     removeWebElementContext,
     removePptxElementReference,
-    conversationSelectionReferences,
-    pendingShareContext,
     webElementContexts,
-    pptxElementReferences,
-    onOpenCodeViewer,
-    openPptxElementReference,
   ]);
 
   // 发送/停止控制簇（对齐旧 ChatViewComposer.submitControlNode 结构：
@@ -2065,17 +1936,14 @@ function ConversationComposerImpl({
         </span>
         {showStopControl ? (
           <ControlHintTooltip title={stopTooltipTitle} shortcut="Esc">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-md"
+            <AntdButton
+              type="default"
+              shape="circle"
+              icon={<SquareIcon className="size-3.5 fill-current" />}
               onClick={handleStopClick}
               data-testid={TID_V4_STOP}
               aria-label={stopTooltipTitle}
-            >
-              <SquareIcon className="size-4 fill-current" />
-              <span className="sr-only">{stopTooltipTitle}</span>
-            </Button>
+            />
           </ControlHintTooltip>
         ) : (
           <ControlHintTooltip
@@ -2084,18 +1952,17 @@ function ConversationComposerImpl({
             open={Boolean(modifierTooltip) || sendTooltipOpen}
             onOpenChange={setSendTooltipOpen}
           >
-            <Button
-              type="submit"
-              size="icon-md"
+            <AntdButton
+              type="primary"
+              shape="circle"
+              htmlType="submit"
+              loading={pending}
+              icon={<ArrowUpIcon className="size-4" />}
               disabled={!canSend}
               onClick={handleSendButtonClick}
               data-testid={TID_V4_COMPOSER_SEND}
               aria-label={resolvedSendTooltipTitle}
-              className="cursor-pointer gap-1 rounded-lg bg-brand text-ui-base text-foreground-inverse hover:bg-brand/80"
-            >
-              {pending ? <Spinner className="size-4" /> : <ArrowUpIcon className="size-4" />}
-              <span className="sr-only">{resolvedSendTooltipTitle}</span>
-            </Button>
+            />
           </ControlHintTooltip>
         )}
       </div>
@@ -2313,75 +2180,71 @@ function ConversationComposerImpl({
           if (!open) setPdfAttachmentPreview(null);
         }}
       />
-      <Dialog
+      <Modal
         open={heldQueueConfirmation !== null}
-        onOpenChange={(open) => {
-          if (!open && !pendingRef.current) {
-            if (heldQueueConfirmation?.telemetrySeed.localTtft)
-              getLocalTtftObserver()?.exclude(
-                heldQueueConfirmation.telemetrySeed.localTtft,
-                "cancelled",
-              );
-            setHeldQueueConfirmation(null);
+        // 与原 onOpenChange 守卫一致：发送进行中（pendingRef）时 ESC/遮罩/关闭按钮都不生效。
+        onCancel={() => {
+          if (pendingRef.current) {
+            return;
           }
+          if (heldQueueConfirmation?.telemetrySeed.localTtft)
+            getLocalTtftObserver()?.exclude(
+              heldQueueConfirmation.telemetrySeed.localTtft,
+              "cancelled",
+            );
+          setHeldQueueConfirmation(null);
         }}
-      >
-        <DialogContent
-          data-testid={TID_V4_PAUSED_QUEUE_SEND_DIALOG}
-          showCloseButton={false}
-          className="max-w-xl gap-6 p-6 sm:p-8"
-        >
-          <DialogClose asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-md"
-              disabled={pending}
-              aria-label={intl.formatMessage({ id: "common.close" })}
-              className="absolute top-4 right-4"
-            >
-              <XIcon className="size-5" />
-            </Button>
-          </DialogClose>
-          <DialogHeader className="gap-3 pr-8">
-            <DialogTitle className="text-xl font-semibold sm:text-2xl">
+        title={
+          <div className="flex flex-col gap-3 pr-8">
+            <span className="text-xl font-semibold text-foreground sm:text-2xl">
               {intl.formatMessage({ id: "chat.queue.sendConfirm.title" })}
-            </DialogTitle>
-            <DialogDescription className="text-ui-base sm:text-ui-lg">
+            </span>
+            <span className="text-ui-base text-foreground-subtle sm:text-ui-lg">
               {intl.formatMessage(
                 { id: "chat.queue.sendConfirm.description" },
                 {
                   count: String(heldQueueConfirmation?.queueItemIds.length ?? 0),
                 },
               )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-3 sm:gap-3">
-            <Button
-              type="button"
-              variant="destructive"
-              size="lg"
-              data-testid={TID_V4_COMPOSER_CLEAR_QUEUE_SEND}
-              disabled={pending}
-              className="min-w-32 rounded-full"
-              onClick={handleClearQueueSend}
-            >
-              {intl.formatMessage({ id: "chat.queue.sendConfirm.clear" })}
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              data-testid={TID_V4_COMPOSER_KEEP_QUEUE_SEND}
-              disabled={pending}
-              className="min-w-32 rounded-full"
-              onClick={handleKeepQueueSend}
-            >
-              {pending ? <Spinner className="size-4" /> : null}
-              {intl.formatMessage({ id: "chat.queue.sendConfirm.keep" })}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </span>
+          </div>
+        }
+        closable={{ disabled: pending }}
+        centered
+        width={576}
+        // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+        classNames={{
+          header: "!m-0 !border-0 !bg-transparent !p-0",
+          container: "!rounded-2xl !p-6 sm:!p-8",
+          body: "!p-0",
+        }}
+        bodyProps={{ "data-testid": TID_V4_PAUSED_QUEUE_SEND_DIALOG }}
+      >
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="destructive"
+            size="lg"
+            data-testid={TID_V4_COMPOSER_CLEAR_QUEUE_SEND}
+            disabled={pending}
+            className="min-w-32 rounded-full"
+            onClick={handleClearQueueSend}
+          >
+            {intl.formatMessage({ id: "chat.queue.sendConfirm.clear" })}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            data-testid={TID_V4_COMPOSER_KEEP_QUEUE_SEND}
+            disabled={pending}
+            className="min-w-32 rounded-full"
+            onClick={handleKeepQueueSend}
+          >
+            {pending ? <Spinner className="size-4" /> : null}
+            {intl.formatMessage({ id: "chat.queue.sendConfirm.keep" })}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

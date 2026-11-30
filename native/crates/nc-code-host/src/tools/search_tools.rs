@@ -165,7 +165,8 @@ impl Tool for GrepTool {
                     "type": {"type": "string", "description": "File type hint (e.g. js, py, rust, go)"},
                     "head_limit": {"type": "number", "description": "Limit output entries/lines"},
                     "offset": {"type": "number", "description": "Skip first N entries/lines before head_limit"},
-                    "multiline": {"type": "boolean", "description": "Enable multiline mode (dot matches newline)"}
+                    "multiline": {"type": "boolean", "description": "Enable multiline mode (dot matches newline)"},
+                    "semantic": {"type": "boolean", "description": "Semantic mode: locate code by MEANING instead of regex. Returns symbol-level hits {file, symbol, symbolKind, lineStart, lineEnd, score} ranked by relevance (local MiniLM model; downloads once on first use). In semantic mode `pattern` is the natural-language query."}
                 },
                 "required": ["pattern"],
                 "additionalProperties": false
@@ -182,6 +183,11 @@ impl Tool for GrepTool {
     }
     fn execute(&self, input: &Value, ctx: &ToolContext) -> Result<String, ToolError> {
         let pattern = require_string(input, "pattern")?;
+        // 语义模式（显式 opt-in）：走 kernel 的 search.semantic。不自动回退——
+        // 首次使用会下载本地模型（huggingface.co），静默联网不可接受。
+        if optional_semantic_bool(input, "semantic").unwrap_or(false) {
+            return grep_semantic(pattern, input, ctx);
+        }
         let case_insensitive = optional_semantic_bool(input, "-i").unwrap_or(false);
         let multiline = optional_semantic_bool(input, "multiline").unwrap_or(false);
         let mut regex_pattern = String::new();
@@ -349,6 +355,74 @@ impl Tool for GrepTool {
     }
 }
 
+/// `Grep.semantic = true`：把查询交给 kernel 的 `search.semantic`（本地 MiniLM，
+/// 首次使用会下载模型文件），返回符号级命中。显式 opt-in，绝不静默联网。
+fn grep_semantic(pattern: &str, input: &Value, ctx: &ToolContext) -> Result<String, ToolError> {
+    let Some(engine) = ctx.kernel.as_ref() else {
+        return Err(ToolError::new(
+            ToolErrorCode::ExecutionFailed,
+            "[tool.executionFailed] semantic search requires the nc-tools kernel, which is not configured in this host",
+        ));
+    };
+    let mut args = serde_json::Map::new();
+    args.insert("query".to_string(), Value::String(pattern.to_string()));
+    if let Some(subdir) = optional_string(input, "path") {
+        if subdir != "." {
+            // engine 侧 path 仍走 workspace 路径策略防逃逸。
+            let resolved = super::fs_tools::resolve_workspace_path(ctx, subdir)?;
+            args.insert(
+                "path".to_string(),
+                Value::String(resolved.to_string_lossy().to_string()),
+            );
+        }
+    }
+    if let Some(top_k) = optional_u64(input, "head_limit") {
+        args.insert("maxResults".to_string(), Value::from(top_k));
+    }
+    let call_ctx = nc_code_native_tools::CallContext {
+        session_id: Some(ctx.session_id.clone()),
+        turn_id: Some(ctx.turn_id.clone()),
+        call_id: format!("{}-search.semantic", ctx.turn_id),
+        access: nc_code_native_tools::Access::Full,
+    };
+    let result = match engine.call("search.semantic", &Value::Object(args), &call_ctx) {
+        Ok(v) => v,
+        Err(err) => {
+            return Err(ToolError::new(
+                ToolErrorCode::ExecutionFailed,
+                format!("[tool.executionFailed] semantic search failed: {err}"),
+            ));
+        }
+    };
+    // 归一到 Grep 的输出习惯：列出命中（file:symbol:lineStart-lineEnd score），
+    // 完整结构保留在 JSON 里供需要时细读。
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(top) = result.get("top").and_then(Value::as_array) {
+        for hit in top {
+            let file = hit.get("file").and_then(Value::as_str).unwrap_or("?");
+            let symbol = hit.get("symbol").and_then(Value::as_str).unwrap_or("?");
+            let kind = hit.get("symbolKind").and_then(Value::as_str).unwrap_or("");
+            let start = hit.get("lineStart").and_then(Value::as_u64).unwrap_or(0);
+            let end = hit.get("lineEnd").and_then(Value::as_u64).unwrap_or(0);
+            let score = hit.get("score").and_then(Value::as_f64).unwrap_or(0.0);
+            lines.push(format!(
+                "{file}:{kind}{symbol}:{start}-{end} (score {score:.3})"
+            ));
+        }
+    }
+    let total = result.get("total").and_then(Value::as_u64).unwrap_or(0);
+    let mut out = if lines.is_empty() {
+        "no semantic matches".to_string()
+    } else {
+        lines.join("\n")
+    };
+    if total > lines.len() as u64 {
+        out.push_str(&format!("\n[{total} total matches]"));
+    }
+    let (out, _) = truncate_to_limit(out, 20_000);
+    Ok(out)
+}
+
 fn matches_file_type(file_type: &str, file_name: &str) -> bool {
     let exts: &[&str] = match file_type {
         "js" | "javascript" => &["js", "jsx", "mjs", "cjs"],
@@ -412,6 +486,8 @@ mod tests {
             browser: None,
             computer: None,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
     fn temp_workspace(name: &str) -> PathBuf {

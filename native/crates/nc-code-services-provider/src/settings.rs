@@ -335,6 +335,10 @@ impl ProviderSettingsService {
                 let input = args.required_typed::<ModelIdsInput>(0, "input")?;
                 self.add_remote_models(input).await
             }
+            "syncRemoteModels" => {
+                let input = args.required_typed::<CatalogInput>(0, "input")?;
+                self.sync_remote_models(input).await
+            }
             "deletePersonalModels" => {
                 let input = args.required_typed::<ModelIdsInput>(0, "input")?;
                 self.delete_models(input).await
@@ -694,6 +698,88 @@ impl ProviderSettingsService {
             .await?;
         self.publish(&snapshot).await;
         Ok(build_view(&snapshot))
+    }
+
+    /// Full sync from the endpoint: add/update reported models with rich metadata and remove
+    /// every non-builtin personal model the endpoint no longer reports, in one transaction.
+    async fn sync_remote_models(&self, input: CatalogInput) -> Result<Value, ServiceError> {
+        let entries = self.catalog_entries(&input.provider_id).await?;
+        let reported: HashMap<String, Value> = entries
+            .iter()
+            .filter_map(|entry| {
+                let id = entry.get("modelId").and_then(Value::as_str)?;
+                Some((id.to_string(), entry.clone()))
+            })
+            .collect();
+        if reported.is_empty() {
+            return Err(ServiceError::invalid_params(
+                "endpoint reported no routable models; refusing to prune",
+            ));
+        }
+        let before = self.store.snapshot().await?;
+        let reserved: std::collections::HashSet<String> = before
+            .provider(&input.provider_id)
+            .map(|provider| {
+                provider_effective_config(provider, &before)
+                    .get("builtinModelIds")
+                    .and_then(Value::as_array)
+                    .map(|ids| {
+                        ids.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        let mut added = 0usize;
+        let mut updated = 0usize;
+        let mut removed: Vec<String> = Vec::new();
+        let snapshot = self
+            .store
+            .mutate(|snapshot| {
+                let provider = require_provider_mut(snapshot, &input.provider_id)?;
+                provider.models.retain(|model| {
+                    let keep = reported.contains_key(&model.model_id)
+                        || reserved.contains(&model.model_id);
+                    if !keep {
+                        removed.push(model.model_id.clone());
+                    }
+                    keep
+                });
+                for (model_id, entry) in &reported {
+                    let config = catalog::to_model_config(entry);
+                    match provider
+                        .models
+                        .iter_mut()
+                        .find(|model| &model.model_id == model_id)
+                    {
+                        Some(existing) => {
+                            existing.config = config;
+                            updated += 1;
+                        }
+                        None => {
+                            provider.models.push(ModelRecord {
+                                model_id: model_id.clone(),
+                                config,
+                                enabled: true,
+                                use_recommended: false,
+                            });
+                            added += 1;
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .await?;
+        self.publish(&snapshot).await;
+        Ok(json!({
+            "added": added,
+            "updated": updated,
+            "removed": removed.len(),
+            "removedModelIds": removed,
+            "view": build_view(&snapshot),
+        }))
     }
 
     /// Batch removal (Remove action of Auto fetch panel); other than single deletePersonalModel

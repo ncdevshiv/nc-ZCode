@@ -68,6 +68,8 @@ async fn main() -> std::io::Result<()> {
     if let Some(data_dir) = args.data_dir.clone() {
         paths = paths.with_data_base_dir(data_dir);
     }
+    // nc-tools model-facing surface: the runtime default is now `Full` (模型自主
+    // 拿到全部内核工具); no CLI flag and no env plumbing.
     let backend = nc_code_app::build(paths)
         .map_err(|error| std::io::Error::other(format!("channel registration failed: {error}")))?;
 
@@ -94,12 +96,6 @@ async fn main() -> std::io::Result<()> {
         })?;
     let _ncag_shutdown = ncag.spawn_background();
 
-    let auth_token = args
-        .token
-        .clone()
-        .or_else(|| std::env::var("ZCODE_SERVER_AUTH_TOKEN").ok())
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
     struct AgentTaskActivity(std::sync::Arc<nc_code_services_agent::AgentService>);
     #[async_trait::async_trait]
     impl nc_code_server::TaskActivity for AgentTaskActivity {
@@ -115,9 +111,7 @@ async fn main() -> std::io::Result<()> {
                 std::io::Error::other(format!("server identity unavailable: {error}"))
             })?,
         name: None,
-        auth_token,
         workspaces: vec![WorkspaceInfo::new(workspace.to_string_lossy().to_string())],
-        remote: Some(std::sync::Arc::clone(&backend.client.remotes)),
         ncag: Some(std::sync::Arc::new(ncag)),
         task_activity: Some(std::sync::Arc::new(AgentTaskActivity(
             std::sync::Arc::clone(&backend.agent.service),

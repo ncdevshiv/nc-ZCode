@@ -82,12 +82,23 @@ No file in `G:\nc-ui` is modified, deleted or removed by this feature.
 - `commands` registers the Tauri-shaped names the existing `IPlatformService`
   adapter already calls: window controls, clipboard, `open_*`,
   `platform_info`, `system_locale`, tab/session sync, `desktop_command`,
-  `get_device_id`, `zcode.backend_origin`, `save_file`, and the no-op-free
-  ZCode-specific surface that has a real implementation. `save_file` composes
+  `get_device_id`, `zcode.backend_origin`, `save_file`, `zcode.zcorp_get_state`,
+  `zcode.zcorp_save_state`, and the no-op-free ZCode-specific surface that has
+  a real implementation. `save_file` composes
   NC-UI's `dialog.save_file` (which returns the path the person chose) with a
   host-side write of the supplied bytes, because NC-UI's dialog grants no write
   and its filesystem commands stay inside the application directory. Cancelling
   the dialog resolves `{success: true, canceled: true}`; it is not an error.
+  The two ZCorp names are lowercase-only application commands
+  (`zcode.zcorp_get_state`, `zcode.zcorp_save_state`), matching the NC-UI rule
+  that a registered command must start lowercase and contain only lowercase
+  letters, digits, `.`, `_` or `-` (`docs/ncui-runtime-gaps.md:97`; the earlier
+  `zcode.backendOrigin` launch failed on this rule). They are the NC-UI
+  counterparts of the renderer IPC methods `platform.zcorpGetState` /
+  `platform.zcorpSaveState` (`packages/shared/src/platform.ts:1055-1061`,
+  `packages/shared/src/channels.ts:292-295`) and must have a real implementation
+  that reads/writes `<workspace>/.nc-tools/org` — see
+  `specs/zcorp-org-settings-ipc.md`.
 - Every registered command is backed by NC-UI's capability system. Commands
   without an NC-UI equivalent are **not registered**; the page receives the
   bridge's "unknown action" refusal. No fake success, no empty return value
@@ -108,6 +119,31 @@ No file in `G:\nc-ui` is modified, deleted or removed by this feature.
   feature needs such an event, it is listed in `docs/ncui-runtime-gaps.md` and
   the corresponding UI action fails closed.
 
+- **Unsupported-command contract (NC-UI):** a command that is not implemented or
+  not granted by NC-UI must **REJECT** with a named error
+  `{code: "ncui_unsupported", command, reason}`. It MUST NOT resolve a
+  `{unsupported, reason}` sentinel value. A resolved value is, by contract, a
+  successful result; a sentinel shaped like a result is indistinguishable from
+  success to callers and has already produced false-positive UI (a fabricated
+  "release notes received" event) and crashes (`editors.map`). The rejection is
+  the single source of truth for "unsupported", and it must be the page-side
+  `ncui.invoke` rejection, not swallowed into a resolved object.
+- **Shape validation at page adapters:** for any command whose declared return
+  type is an array, boolean, string or object, the page adapter must validate
+  the resolved shape (`Array.isArray` / `typeof` / a discriminant field) before
+  handing it to UI state. A resolved value that does not conform to the declared
+  type is a **fault**, not a usable value: it must fail closed (log via
+  `packages/ui/src/logger.ts`, keep the previous/empty state, surface a named
+  error), never be cast with `as` into a different shape. This closes the class
+  of bug where a truthy non-array sentinel reaches `editors.map` and crashes the
+  header.
+- **Fire-and-forget invocations:** every `void ncui.invoke(...)` / non-awaited
+  invoke site must attach an explicit no-op `.catch(...)` (e.g.
+  `.catch(() => {})`). Because unsupported commands now reject, an unhandled
+  invoke is a real promise rejection; a call site that previously relied on a
+  resolved sentinel must be audited so it does not produce an unhandled
+  rejection or a false success.
+
 ## 6. Acceptance scenarios
 
 1. `bun run dev:desktop:ncui` builds the web UI, builds the host only when its
@@ -123,6 +159,44 @@ No file in `G:\nc-ui` is modified, deleted or removed by this feature.
 5. Typecheck, lint, architecture check and the native test tier pass with
    real results; new Rust unit tests cover command-name parity, appdir
    generation and manifest validity.
+
+6. **Given** an NC-UI desktop window with a real `.nc-tools/org` workspace,
+   **When** the ZCorp settings section loads and saves through
+   `zcode.zcorp_get_state` / `zcode.zcorp_save_state`,
+   **Then** it reads and writes the real `<workspace>/.nc-tools/org/org-settings.json`
+   and board, the command names are lowercase-only as required by
+   `docs/ncui-runtime-gaps.md:97`, and no `127.0.0.1:4173` server is needed.
+   A workspace with no org state answers `{available: false}` and shows the
+   honest fallback guidance (see `specs/zcorp-org-settings-ipc.md`).
+7. **Given** any page-invoked command that NC-UI does not implement or grant,
+   **When** `ncui.invoke` is called for it,
+   **Then** the promise rejects with `{code: "ncui_unsupported", command, reason}`
+   and never resolves a `{unsupported, reason}` sentinel. No caller receives a
+   success-shaped value for an unsupported action, and the rejection names the
+   exact command.
+8. **Given** a command whose declared return type is an array, boolean, string
+   or object (for example `get_installed_editors`), **When** a resolved value of
+   the wrong shape reaches its page adapter (crash seed F1: a truthy object where
+   an array was declared),
+   **Then** the adapter's `Array.isArray` / `typeof` / discriminant guard treats
+   it as a fault, fails closed and logs it, and the UI never crashes or renders
+   the fault as data.
+9. **Given** a fire-and-forget `void ncui.invoke(...)` call site for an
+   unsupported command, **When** the invoke rejects with `ncui_unsupported`,
+   **Then** the call site's explicit no-op `.catch(...)` absorbs it: no unhandled
+   promise rejection is reported to `window.onerror` / the diagnostics ring, and
+   no false success is recorded.
+10. **Given** a resolved value for `get_post_update_release_notes` that is truthy
+    but lacks a string `version` discriminant (crash seed F19), **When** the
+    adapter validates it,
+    **Then** no "release notes received" event is fabricated and the release-notes
+    state stays empty/unset; a value without a string version is a fault.
+11. **Given** `openInFileManager` / reveal in an NC-UI window where NC-UI grants
+    no file-manager reveal (crash seed F20), **When** the reveal path is
+    unsupported,
+    **Then** the adapter rejects with `ncui_unsupported` and the caller does not
+    report success or a completed reveal; a `false` reveal result is never
+    mapped to success.
 
 ## 7. Non-goals (tracked, not silently dropped)
 
@@ -144,3 +218,11 @@ WebSocket transport behind `ncui.cdp.send`, `ncui.window.zoom`, and
 `ncui.window.devtools.open/close/state`. Devtools open/close work; the
 Windows inspector state is honestly `unknown`. This runtime is Windows-first;
 full Tauri 2 parity is not claimed.
+
+Editor discovery stays **Out of scope** (no NC-UI equivalent), but its contract
+must be honest: this runtime answers an empty array `[]` (or a named
+`ncui_unsupported` rejection), never a wrong-shape object that a caller casts to
+an array. The crash seed F1 — a resolved `{unsupported, reason}` object reaching
+`openWithEditors.ts` and failing at `editors.map` — is the exact behaviour this
+rule forbids. An empty result means "no editors discovered here", which the UI
+already handles; a fabricated object means a false, crashing success.

@@ -8,7 +8,42 @@ export {
   type ModelSelectionViewInput,
   type ProviderSettingsProviderView,
   type ProviderSettingsView,
+  type RemoteModelCatalogEntry,
+  type RemoteModelCatalogInput,
+  type RemoteModelCatalogResult,
+  type RemoteModelIdsInput,
+  type RemoteModelProbeConnectivity,
+  type RemoteModelProbeError,
+  type RemoteModelProbeInput,
+  type RemoteModelProbeResult,
+  type RemoteModelSyncResult,
 } from "./model-provider/providerFacadeServices.js";
+export {
+  IZvecService,
+  type ZvecCollectionRefInput,
+  type ZvecCollectionSummary,
+  type ZvecCreateCollectionInput,
+  type ZvecDocumentInput,
+  type ZvecEmbeddingStatus,
+  type ZvecIdsInput,
+  type ZvecSearchHit,
+  type ZvecSearchInput,
+  type ZvecStatus,
+  type ZvecUpsertInput,
+} from "./zvec/zvec.js";
+export {
+  ISourceServerManagementService,
+  type SourceServerAddProfileInput,
+  type SourceServerProfileTargetInput,
+} from "./source-server/sourceServer.js";
+export {
+  ISourceServerWorkspaceService,
+  type SourceServerResolveWorkspaceInput,
+  type SourceServerResolveWorkspaceResult,
+  type SourceServerMigrationReport,
+  type SourceServerMigrationReportRow,
+  type SourceServerMigrationPathAction,
+} from "./source-server-workspace/sourceServerWorkspace.js";
 export {
   createAccountRequestAuthService,
   type IAccountRequestAuthService,

@@ -146,8 +146,15 @@ async fn cron_tools_drive_the_real_automation_service_through_model_tool_calls()
     .unwrap();
     let provider = ProviderConfig::load(&config_path).expect("provider config");
 
-    let (server, mut outbox) =
-        HostServer::new(workspace.clone(), data_dir, Some(provider), true, vec![]).unwrap();
+    let (server, mut outbox) = HostServer::new(
+        workspace.clone(),
+        data_dir,
+        Some(provider),
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .unwrap();
     let repo = AutomationRepo::new(base.join("tasks.sqlite"));
     let service = Arc::new(AutomationService::new(Arc::new(repo)));
     server.set_automation_port(Arc::new(

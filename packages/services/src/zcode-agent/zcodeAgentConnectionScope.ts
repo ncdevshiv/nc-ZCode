@@ -1,7 +1,12 @@
 /* eslint-disable max-lines -- 三类 V4 topic 的同构 connection ownership 生命周期集中在单一 facade。 */
 // V4 connection-scoped service facade：每个 RPC attachment 独立持有 subscription
 // ownership；base service 仍只转发 CLI 事实，不在 host/main/relay 复制业务状态。
-import { Emitter, Event as RpcEvent, type Event, type IDisposable } from "@zcode/rpc";
+import {
+  Emitter,
+  Event as RpcEvent,
+  type Event,
+  type IDisposable,
+} from "@zcode/rpc";
 import {
   V4_WIRE_PROTOCOL_VERSION,
   clientHelloSchema,
@@ -22,7 +27,9 @@ import type {
   ZCodeAgentWorkspaceTarget,
 } from "./zcodeAgent.js";
 
-export type ZCodeAgentV4ClientMode = "desktop-continuous" | "web-remote-replayable";
+export type ZCodeAgentV4ClientMode =
+  | "desktop-continuous"
+  | "web-remote-replayable";
 
 export interface ZCodeAgentV4ConnectionContext {
   connectionId: string;
@@ -50,8 +57,14 @@ export function readTrustedZCodeAgentV4UnsubscribeRoute(
   value: unknown,
 ): TrustedZCodeAgentV4UnsubscribeRoute | null {
   if (typeof value !== "object" || value === null) return null;
-  const route = (value as TrustedUnsubscribeRouteCarrier)[TRUSTED_UNSUBSCRIBE_ROUTE_FIELD];
-  if (!route || typeof route.topic !== "string" || typeof route.connectionId !== "string") {
+  const route = (value as TrustedUnsubscribeRouteCarrier)[
+    TRUSTED_UNSUBSCRIBE_ROUTE_FIELD
+  ];
+  if (
+    !route ||
+    typeof route.topic !== "string" ||
+    typeof route.connectionId !== "string"
+  ) {
     return null;
   }
   return route;
@@ -113,10 +126,14 @@ function workspaceKey(target: ZCodeAgentWorkspaceTarget): string {
   return target.workspaceIdentity?.trim() || target.workspacePath;
 }
 
-function workspaceTarget(target: ZCodeAgentWorkspaceTarget): ZCodeAgentWorkspaceTarget {
+function workspaceTarget(
+  target: ZCodeAgentWorkspaceTarget,
+): ZCodeAgentWorkspaceTarget {
   return {
     workspacePath: target.workspacePath,
-    ...(target.workspaceIdentity ? { workspaceIdentity: target.workspaceIdentity } : {}),
+    ...(target.workspaceIdentity
+      ? { workspaceIdentity: target.workspaceIdentity }
+      : {}),
   };
 }
 
@@ -187,7 +204,9 @@ function frameBytes(frame: RoutedTopicFrame): number {
   return new TextEncoder().encode(JSON.stringify(frame)).byteLength;
 }
 
-function deliveryProfileFor(clientMode: ZCodeAgentV4ClientMode): HelloMessage["deliveryProfile"] {
+function deliveryProfileFor(
+  clientMode: ZCodeAgentV4ClientMode,
+): HelloMessage["deliveryProfile"] {
   return clientMode === "desktop-continuous" ? "continuous" : "replayable";
 }
 
@@ -245,12 +264,17 @@ export function createZCodeAgentConnectionScope(
   /** attachment 曾触及的 workspace route 留到 port dispose，保证无 subscription 也能 trusted closed。 */
   const attachmentFlowRoutes = new Map<string, ConnectionFlowRoute>();
 
-  const forwardedConnection = (params: unknown): ZCodeAgentV4ConnectionContext => {
+  const forwardedConnection = (
+    params: unknown,
+  ): ZCodeAgentV4ConnectionContext => {
     const downstream = readTrustedZCodeAgentV4Connection(params);
     if (role === "trusted-host-relay" && downstream) {
       assertConnectionId(downstream.connectionId);
       return {
-        connectionId: namespaceRelayConnectionId(context.connectionId, downstream.connectionId),
+        connectionId: namespaceRelayConnectionId(
+          context.connectionId,
+          downstream.connectionId,
+        ),
         clientMode: downstream.clientMode,
       };
     }
@@ -265,7 +289,8 @@ export function createZCodeAgentConnectionScope(
   };
   const assertReady = () => {
     assertOpen();
-    if (!handshakeComplete) throw new Error("fault.connection.handshakeRequired");
+    if (!handshakeComplete)
+      throw new Error("fault.connection.handshakeRequired");
   };
   const routeKey = (
     kind: SubscriptionKind,
@@ -273,14 +298,24 @@ export function createZCodeAgentConnectionScope(
     topic: string,
     subscriptionId: string,
     connectionId: string,
-  ) => `${kind}\0${workspaceKey(target)}\0${topic}\0${subscriptionId}\0${connectionId}`;
-  const ownershipKey = (kind: SubscriptionKind, target: ZCodeAgentWorkspaceTarget, topic: string) =>
-    `${kind}\0${workspaceKey(target)}\0${topic}`;
-  const routedEventKey = (kind: SubscriptionKind, target: ZCodeAgentWorkspaceTarget) =>
-    `${kind}\0${workspaceKey(target)}`;
-  const flowRouteKey = (target: ZCodeAgentWorkspaceTarget, connectionId: string) =>
-    `${workspaceKey(target)}\0${connectionId}`;
-  const flowRouteForEntry = (entry: OwnedSubscription): ConnectionFlowRoute => ({
+  ) =>
+    `${kind}\0${workspaceKey(target)}\0${topic}\0${subscriptionId}\0${connectionId}`;
+  const ownershipKey = (
+    kind: SubscriptionKind,
+    target: ZCodeAgentWorkspaceTarget,
+    topic: string,
+  ) => `${kind}\0${workspaceKey(target)}\0${topic}`;
+  const routedEventKey = (
+    kind: SubscriptionKind,
+    target: ZCodeAgentWorkspaceTarget,
+  ) => `${kind}\0${workspaceKey(target)}`;
+  const flowRouteKey = (
+    target: ZCodeAgentWorkspaceTarget,
+    connectionId: string,
+  ) => `${workspaceKey(target)}\0${connectionId}`;
+  const flowRouteForEntry = (
+    entry: OwnedSubscription,
+  ): ConnectionFlowRoute => ({
     key: flowRouteKey(entry.target, entry.connectionId),
     target: entry.target,
     connection: {
@@ -312,7 +347,9 @@ export function createZCodeAgentConnectionScope(
     );
     forwardedFlowStateByRoute.set(route.key, state);
   };
-  const applyTransportFlowState = async (state: V4ConnectionFlowState): Promise<void> => {
+  const applyTransportFlowState = async (
+    state: V4ConnectionFlowState,
+  ): Promise<void> => {
     if (flowClosed && state !== "closed") return;
     currentTransportFlowState = state;
     if (state === "closed") flowClosed = true;
@@ -320,19 +357,26 @@ export function createZCodeAgentConnectionScope(
       await forwardFlowRoute(route, state);
     }
   };
-  const enqueueTransportFlowState = (state: V4ConnectionFlowState): Promise<void> => {
-    if (disposed || (flowClosed && state !== "closed")) return Promise.resolve();
+  const enqueueTransportFlowState = (
+    state: V4ConnectionFlowState,
+  ): Promise<void> => {
+    if (disposed || (flowClosed && state !== "closed"))
+      return Promise.resolve();
     const update = flowUpdateChain.then(() => applyTransportFlowState(state));
     // 快速 SAT→DRN 与 close 必须保持提交顺序；单次 RPC 失败不能打断后续
     // close 清理，但调用方仍会收到该次 update 的 rejection。
     flowUpdateChain = update.catch(() => {});
     return update;
   };
-  const syncCurrentFlowForEntry = async (entry: OwnedSubscription): Promise<void> => {
+  const syncCurrentFlowForEntry = async (
+    entry: OwnedSubscription,
+  ): Promise<void> => {
     if (currentTransportFlowState !== "saturated") return;
     await forwardFlowRoute(flowRouteForEntry(entry), "saturated");
   };
-  const closeUnusedFlowRoute = async (entry: OwnedSubscription): Promise<void> => {
+  const closeUnusedFlowRoute = async (
+    entry: OwnedSubscription,
+  ): Promise<void> => {
     const route = flowRouteForEntry(entry);
     if (currentFlowRoutes().has(route.key)) return;
     if (forwardedFlowStateByRoute.has(route.key)) {
@@ -341,7 +385,13 @@ export function createZCodeAgentConnectionScope(
     }
   };
   const remember = (subscriptionId: string, entry: OwnedSubscription): void => {
-    const key = routeKey(entry.kind, entry.target, entry.topic, subscriptionId, entry.connectionId);
+    const key = routeKey(
+      entry.kind,
+      entry.target,
+      entry.topic,
+      subscriptionId,
+      entry.connectionId,
+    );
     const previous = routeKeyByOwnership.get(entry.ownershipKey);
     if (previous) owned.delete(previous);
     routeKeyByOwnership.set(entry.ownershipKey, key);
@@ -390,7 +440,10 @@ export function createZCodeAgentConnectionScope(
     assertConnectionId(downstream.connectionId);
     return {
       topic: downstream.topic,
-      connectionId: namespaceRelayConnectionId(context.connectionId, downstream.connectionId),
+      connectionId: namespaceRelayConnectionId(
+        context.connectionId,
+        downstream.connectionId,
+      ),
     };
   };
   const beginPendingOwnership = (
@@ -405,7 +458,8 @@ export function createZCodeAgentConnectionScope(
       frames: [],
       stagedBytes: 0,
       overflowReason: null,
-      runtimeGeneration: runtimeGenerationByWorkspaceKey.get(workspaceKey(target)) ?? 0,
+      runtimeGeneration:
+        runtimeGenerationByWorkspaceKey.get(workspaceKey(target)) ?? 0,
       invalidatedByRuntimeRestart: false,
     };
     const key = ownershipKey(kind, target, topic);
@@ -426,7 +480,10 @@ export function createZCodeAgentConnectionScope(
     pending.stagedBytes = 0;
     pending.overflowReason = null;
   };
-  const stageFrame = (pending: PendingOwnership, frame: RoutedTopicFrame): void => {
+  const stageFrame = (
+    pending: PendingOwnership,
+    frame: RoutedTopicFrame,
+  ): void => {
     if (pending.overflowReason || pending.invalidatedByRuntimeRestart) return;
     const bytes = frameBytes(frame);
     if (
@@ -453,7 +510,9 @@ export function createZCodeAgentConnectionScope(
       emitter.fire(frame);
       return;
     }
-    const group = pendingByOwnership.get(ownershipKey(kind, target, frame.topic));
+    const group = pendingByOwnership.get(
+      ownershipKey(kind, target, frame.topic),
+    );
     if (!group) return;
     for (const pending of group) stageFrame(pending, frame);
   };
@@ -468,7 +527,9 @@ export function createZCodeAgentConnectionScope(
       const emitter = new Emitter<RoutedTopicFrame>();
       route = {
         emitter,
-        upstream: source((frame) => routeIncomingFrame(kind, target, frame, emitter)),
+        upstream: source((frame) =>
+          routeIncomingFrame(kind, target, frame, emitter),
+        ),
       };
       routedFrameEvents.set(key, route);
     }
@@ -522,7 +583,10 @@ export function createZCodeAgentConnectionScope(
       await unsubscribeBase(entry, runtimePolicy);
     }
   };
-  const resyncBase = (entry: OwnedSubscription, params: ZCodeAgentConversationResyncParams) => {
+  const resyncBase = (
+    entry: OwnedSubscription,
+    params: ZCodeAgentConversationResyncParams,
+  ) => {
     const forwarded = withTrustedUnsubscribeRoute(params, {
       topic: entry.topic,
       connectionId: entry.connectionId,
@@ -536,7 +600,10 @@ export function createZCodeAgentConnectionScope(
         return base.resyncWorkspaceConfigV4(forwarded);
     }
   };
-  const resyncOwned = (kind: SubscriptionKind, params: ZCodeAgentConversationResyncParams) => {
+  const resyncOwned = (
+    kind: SubscriptionKind,
+    params: ZCodeAgentConversationResyncParams,
+  ) => {
     assertReady();
     const entry = findBySubscription(
       kind,
@@ -587,13 +654,18 @@ export function createZCodeAgentConnectionScope(
       await unsubscribeBase(complete).catch(() => {});
       throw error;
     }
-    const route = routedFrameEvents.get(routedEventKey(entry.kind, entry.target));
+    const route = routedFrameEvents.get(
+      routedEventKey(entry.kind, entry.target),
+    );
     if (!route) return;
     // CLI notification 可能先于 RPC subscribe response 抵达 host。旧实现
     // 直到 await 返回才登记 owner，早帧会被永久丢弃；同 topic 双端 pending 时也不能
     // 猜 owner。ACK 后只释放 ACK subscriptionId 对应帧，保留原到达顺序。
     for (const frame of pending.frames) {
-      if (frame.subscriptionId === subscriptionId && ownsFrame(entry.kind, entry.target, frame)) {
+      if (
+        frame.subscriptionId === subscriptionId &&
+        ownsFrame(entry.kind, entry.target, frame)
+      ) {
         route.emitter.fire(frame);
       }
     }
@@ -601,7 +673,10 @@ export function createZCodeAgentConnectionScope(
     pending.stagedBytes = 0;
   };
 
-  const invalidateWorkspaceRuntime = (invalidatedWorkspaceKey: string, generation: number) => {
+  const invalidateWorkspaceRuntime = (
+    invalidatedWorkspaceKey: string,
+    generation: number,
+  ) => {
     runtimeGenerationByWorkspaceKey.set(invalidatedWorkspaceKey, generation);
     // runtime 内 subscription 已全部消失；本地 owner 直接 forget，不向新 runtime 清理。
     for (const entry of owned.values()) {
@@ -614,7 +689,9 @@ export function createZCodeAgentConnectionScope(
     }
     const invalidatedPending = [...pendingByOwnership.values()]
       .flatMap((group) => [...group])
-      .filter((pending) => workspaceKey(pending.target) === invalidatedWorkspaceKey);
+      .filter(
+        (pending) => workspaceKey(pending.target) === invalidatedWorkspaceKey,
+      );
     for (const pending of invalidatedPending) {
       pending.invalidatedByRuntimeRestart = true;
       // 从 routing group 摘除，避免旧 ACK 永不到达时继续为新 runtime 每帧积压；
@@ -636,12 +713,16 @@ export function createZCodeAgentConnectionScope(
     }
     // attachment facade 若只监听 restart，runtime 退出但未重启时就会保留旧 owner，
     // 后续 UI cleanup 会重建 unsubscribe 参数并误走启动型 client；因此 unavailable 直接失效本地 owner。
-    invalidateWorkspaceRuntime(event.workspaceKey, event.runtimeIdentity.generation);
+    invalidateWorkspaceRuntime(
+      event.workspaceKey,
+      event.runtimeIdentity.generation,
+    );
   });
   const runtimeRestartDisposable = hasRuntimeLifecycle
     ? undefined
     : base.onAgentRuntimeRestarted?.(({ workspaceKey: restarted }) => {
-        const nextGeneration = (runtimeGenerationByWorkspaceKey.get(restarted) ?? 0) + 1;
+        const nextGeneration =
+          (runtimeGenerationByWorkspaceKey.get(restarted) ?? 0) + 1;
         invalidateWorkspaceRuntime(restarted, nextGeneration);
       });
 
@@ -670,14 +751,18 @@ export function createZCodeAgentConnectionScope(
       if (!downstream) throw new Error("fault.connection.flowControlUntrusted");
       const forwarded = forwardedConnection(params);
       const ownsRoute =
-        attachmentFlowRoutes.has(flowRouteKey(params, forwarded.connectionId)) ||
+        attachmentFlowRoutes.has(
+          flowRouteKey(params, forwarded.connectionId),
+        ) ||
         [...owned.values()].some(
           (entry) =>
             workspaceKey(entry.target) === workspaceKey(params) &&
             entry.connectionId === forwarded.connectionId,
         );
       if (!ownsRoute) throw new Error("fault.subscription.notOwned");
-      await base.setConnectionFlowStateV4(withTrustedConnection(params, forwarded));
+      await base.setConnectionFlowStateV4(
+        withTrustedConnection(params, forwarded),
+      );
     },
     async sendConversationCommandV4(params) {
       assertOpen();
@@ -704,11 +789,20 @@ export function createZCodeAgentConnectionScope(
           withTrustedConnection(params, forwardedConnection(params)),
         );
       const requestedWorkspaceKey = workspaceKey(params);
-      if (commandQueryWorkspaceKey !== null && commandQueryWorkspaceKey !== requestedWorkspaceKey) {
+      if (
+        commandQueryWorkspaceKey !== null &&
+        commandQueryWorkspaceKey !== requestedWorkspaceKey
+      ) {
         throw new Error("fault.command.queryForeignWorkspace");
       }
       commandQueryWorkspaceKey = requestedWorkspaceKey;
       return base.queryConversationCommandsV4(
+        withTrustedConnection(params, forwardedConnection(params)),
+      );
+    },
+    async queryTelemetrySpans(params) {
+      assertReady();
+      return base.queryTelemetrySpans(
         withTrustedConnection(params, forwardedConnection(params)),
       );
     },
@@ -727,12 +821,16 @@ export function createZCodeAgentConnectionScope(
     async attachmentBeginV4(params) {
       assertReady();
       const forwarded = forwardedConnection(params);
-      const result = await base.attachmentBeginV4(withTrustedConnection(params, forwarded));
+      const result = await base.attachmentBeginV4(
+        withTrustedConnection(params, forwarded),
+      );
       if (result.state === "staging") {
         if (disposed || flowClosed) {
           // begin ACK 可能晚于 port close。若此时再登记 route，closed 已经错过它，
           // CLI 会留下只能等 TTL 的半上传；先用同 trusted identity abort，再拒绝迟到结果。
-          await base.attachmentAbortV4(withTrustedConnection(params, forwarded)).catch(() => {});
+          await base
+            .attachmentAbortV4(withTrustedConnection(params, forwarded))
+            .catch(() => {});
           throw new Error("fault.connection.closed");
         }
         const route: ConnectionFlowRoute = {
@@ -746,7 +844,9 @@ export function createZCodeAgentConnectionScope(
             await forwardFlowRoute(route, "saturated");
           } catch (error) {
             attachmentFlowRoutes.delete(route.key);
-            await base.attachmentAbortV4(withTrustedConnection(params, forwarded)).catch(() => {});
+            await base
+              .attachmentAbortV4(withTrustedConnection(params, forwarded))
+              .catch(() => {});
             throw error;
           }
         }
@@ -755,7 +855,9 @@ export function createZCodeAgentConnectionScope(
     },
     async attachmentReadV4(params) {
       assertReady();
-      return base.attachmentReadV4(withTrustedConnection(params, forwardedConnection(params)));
+      return base.attachmentReadV4(
+        withTrustedConnection(params, forwardedConnection(params)),
+      );
     },
     async conversationAttachmentReadV4(params) {
       assertReady();
@@ -777,7 +879,9 @@ export function createZCodeAgentConnectionScope(
     },
     async attachmentChunkV4(params) {
       assertReady();
-      return base.attachmentChunkV4(withTrustedConnection(params, forwardedConnection(params)));
+      return base.attachmentChunkV4(
+        withTrustedConnection(params, forwardedConnection(params)),
+      );
     },
     async attachmentCommitV4(params) {
       assertReady();
@@ -795,7 +899,9 @@ export function createZCodeAgentConnectionScope(
       const topic = conversationTopic(params.sessionId);
       const pending = beginPendingOwnership("conversation", params, topic);
       try {
-        const result = await base.subscribeConversationV4(withTrustedConnection(params, forwarded));
+        const result = await base.subscribeConversationV4(
+          withTrustedConnection(params, forwarded),
+        );
         await rememberAfterSubscribe(
           result.ack.subscriptionId,
           {
@@ -851,7 +957,8 @@ export function createZCodeAgentConnectionScope(
       // 也不能借共享 workspace emitter 安装生产 telemetry reporter。
       const downstream = readTrustedZCodeAgentV4Connection(params);
       const relayDesktopDownstream =
-        role === "trusted-host-relay" && downstream?.clientMode === "desktop-continuous";
+        role === "trusted-host-relay" &&
+        downstream?.clientMode === "desktop-continuous";
       if (
         context.clientMode !== "desktop-continuous" ||
         (role !== "terminal-client" && !relayDesktopDownstream)
@@ -864,13 +971,19 @@ export function createZCodeAgentConnectionScope(
       // 远程 workspace 还会经过 trusted host relay；这里沿用已有 trusted carrier 传递
       // 下游 clientMode/namespace connectionId，relay 自身没有可信下游时仍保持拒绝。
       return base.onDynamicConversationTelemetryFact(
-        withTrustedConnection(workspaceTarget(params), forwardedConnection(params)),
+        withTrustedConnection(
+          workspaceTarget(params),
+          forwardedConnection(params),
+        ),
       );
     },
     onDynamicCuaPermissionObservation() {
       assertOpen();
       // 权限弹窗是本地桌面副作用；手机 replay attachment 只能消费可恢复对话事实。
-      if (role !== "terminal-client" || context.clientMode !== "desktop-continuous") {
+      if (
+        role !== "terminal-client" ||
+        context.clientMode !== "desktop-continuous"
+      ) {
         return RpcEvent.None;
       }
       return base.onDynamicCuaPermissionObservation();

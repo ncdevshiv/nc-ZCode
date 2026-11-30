@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use crate::profile::{
     resolve_terminal_font_profile, windows_pty_info, FontProfile, TerminalProfileSettings,
 };
-use crate::pty::{PtyTerminal, SpawnRequest};
+use crate::pty::{PtyEmitters, PtyTerminal, SpawnRequest};
 use crate::shell::{
     inherited_environment, resolve_terminal_cwd, resolve_terminal_environment,
     resolve_terminal_shell, Platform,
@@ -32,8 +32,25 @@ use crate::shell::{
 
 const TERM_NAME: &str = "xterm-256color";
 
+/// Caps how many ConPTY/PTY shells may be *starting* at the same time, process-wide.
+///
+/// Why: every `create` opens a pseudoconsole and spawns a shell. On Windows that
+/// startup involves the console host, PSReadLine profile loading and — under load —
+/// Defender scanning the freshly linked binary. When a test tier (or the desktop
+/// session restore) issues dozens of creates at once, the spawns starve each other:
+/// a shell that starts in 0.3 s alone took 100–300 s under full nextest parallelism,
+/// which is what turned 1 s tests into 360 s timeouts (spec §11). Serializing just
+/// the spawn phase (not the terminal's lifetime) keeps the common case — one shell
+/// at a time — at full speed while bounding the worst case.
+///
+/// 4 is enough to keep multi-core spawn pipelines busy (the blocking pool does the
+/// waiting) without letting ConPTY startup stampede; the value is not load-bearing
+/// for correctness, only for latency stability.
+static SPAWN_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
 struct TerminalEntry {
     terminal: PtyTerminal,
+    emitters: PtyEmitters,
 }
 
 pub struct TerminalService {
@@ -44,7 +61,7 @@ pub struct TerminalService {
     platform: Platform,
 }
 
-/// Shared state subset the blocking pool needs for `write`/`resize`.
+/// Shared state subset the blocking pool needs for `write`/`resize`/`dispose`.
 #[derive(Clone)]
 struct BlockingHandle {
     terminals: Arc<Mutex<HashMap<String, TerminalEntry>>>,
@@ -73,6 +90,49 @@ impl BlockingHandle {
             entry.terminal.resize(params.cols, params.rows)
         })?
         .map_err(ServiceError::new)
+    }
+
+    /// `cleanupTerminal` 的同步实现：移除并 kill。缺失的 id 是 no-op（对齐 TS 的
+    /// early return）。
+    fn dispose(&self, id: &str) {
+        let removed = self
+            .terminals
+            .lock()
+            .expect("terminal map")
+            .remove(id)
+            .map(|entry| (entry.terminal, entry.emitters));
+        if let Some((terminal, emitters)) = removed {
+            terminal.kill();
+            // 先丢发射器：所有订阅立刻关闭（UI 立刻知道终端没了）。ConPTY 句柄的
+            // 最终释放（portable-pty drop → ClosePseudoConsole）可能随控制台收尾
+            // 长时间阻塞，挪到独立线程做，绝不卡住调用方或冻结 runtime。
+            drop(emitters);
+            let _ = std::thread::Builder::new()
+                .name("zcode-pty-console-cleanup".to_string())
+                .spawn(move || drop(terminal));
+        }
+    }
+
+    pub(crate) fn dispose_all(&self) {
+        let drained: Vec<(PtyTerminal, PtyEmitters)> = self
+            .terminals
+            .lock()
+            .expect("terminal map")
+            .drain()
+            .map(|(_, entry)| (entry.terminal, entry.emitters))
+            .collect();
+        if drained.is_empty() {
+            return;
+        }
+        for (terminal, _) in &drained {
+            terminal.kill();
+        }
+        // 同 dispose：发射器立即丢弃（订阅立刻关闭），ConPTY 释放延后到独立线程。
+        let terminals: Vec<PtyTerminal> =
+            drained.into_iter().map(|(terminal, _)| terminal).collect();
+        let _ = std::thread::Builder::new()
+            .name("zcode-pty-console-cleanup".to_string())
+            .spawn(move || drop(terminals));
     }
 }
 
@@ -129,8 +189,8 @@ impl TerminalService {
         self.next_id.fetch_add(1, Ordering::Relaxed).to_string()
     }
 
-    /// `Arc` clone for `spawn_blocking` closures (`write`/`resize` move blocking
-    /// ConPTY syscalls off the async runtime).
+    /// `Arc` clone for `spawn_blocking` closures (`write`/`resize`/`dispose` move
+    /// blocking ConPTY syscalls off the async runtime).
     fn clone_for_blocking(&self) -> BlockingHandle {
         BlockingHandle {
             terminals: Arc::clone(&self.terminals),
@@ -160,8 +220,16 @@ impl TerminalService {
         let exited = Arc::new(AtomicBool::new(false));
 
         // Opening a PTY and spawning the shell block, so the whole start-up sequence runs
-        // on the blocking pool; the order matches the TypeScript `create`.
+        // on the blocking pool; the order matches the TypeScript `create`. The spawn gate
+        // (see SPAWN_GATE) keeps concurrent startups from starving each other's console
+        // host; the permit is held only for the spawn, never for the terminal's lifetime.
         let (id, shell, font_profile) = tokio::task::spawn_blocking(move || {
+            // tokio 1.53 has no `Semaphore::blocking_acquire`; block_on the async
+            // acquire from inside the blocking pool — this thread is dedicated to
+            // this spawn, so parking it until a permit frees is exactly the intent.
+            let _gate = tokio::runtime::Handle::current()
+                .block_on(SPAWN_GATE.acquire())
+                .expect("spawn gate never closes");
             let env = inherited_environment();
             let shell = resolve_terminal_shell(&env, platform).map_err(ServiceError::new)?;
             let cwd = resolve_terminal_cwd(params.cwd.as_deref(), &env, platform, &paths)
@@ -174,7 +242,7 @@ impl TerminalService {
             let reap_terminals = Arc::clone(&terminals);
             let reap_reaped = Arc::clone(&reaped);
             let reap_exited = Arc::clone(&exited);
-            let terminal = PtyTerminal::spawn(
+            let (terminal, emitters) = PtyTerminal::spawn(
                 SpawnRequest {
                     id: &id,
                     cols: params.cols,
@@ -201,7 +269,7 @@ impl TerminalService {
 
             let mut open = terminals.lock().expect("terminal map");
             if !exited.load(Ordering::Acquire) {
-                open.insert(id.clone(), TerminalEntry { terminal });
+                open.insert(id.clone(), TerminalEntry { terminal, emitters });
             }
             drop(open);
 
@@ -214,38 +282,18 @@ impl TerminalService {
     }
 
     /// `cleanupTerminal`: kill, dispose the emitters, forget the terminal. Missing ids are
-    /// a no-op, matching the TypeScript early return.
-    fn cleanup(&self, id: &str) {
-        let removed = self
-            .terminals
-            .lock()
-            .expect("terminal map")
-            .remove(id)
-            .map(|entry| entry.terminal);
-        if let Some(terminal) = removed {
-            terminal.kill();
-        }
-    }
-
+    /// a no-op, matching the TypeScript early return. The blocking ConPTY teardown runs on
+    /// the blocking pool (see `Channel::call` "dispose").
     pub(crate) fn dispose_all(&self) {
-        let drained: Vec<PtyTerminal> = self
-            .terminals
-            .lock()
-            .expect("terminal map")
-            .drain()
-            .map(|(_, entry)| entry.terminal)
-            .collect();
-        for terminal in drained {
-            terminal.kill();
-        }
+        self.clone_for_blocking().dispose_all();
     }
 
     fn subscription(&self, id: &str, data: bool) -> Result<EventSubscription, ServiceError> {
         self.with_terminal(id, |entry| {
             if data {
-                EventSubscription::from_broadcast(entry.terminal.subscribe_data())
+                EventSubscription::from_broadcast(entry.emitters.subscribe_data())
             } else {
-                EventSubscription::from_broadcast(entry.terminal.subscribe_exit())
+                EventSubscription::from_broadcast(entry.emitters.subscribe_exit())
             }
         })
     }
@@ -421,7 +469,9 @@ impl Channel for TerminalService {
                 let service = self.clone_for_blocking();
                 tokio::task::spawn_blocking(move || service.write(params))
                     .await
-                    .map_err(|error| ServiceError::new(format!("terminal write task failed: {error}")))?
+                    .map_err(|error| {
+                        ServiceError::new(format!("terminal write task failed: {error}"))
+                    })?
                     .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
@@ -430,17 +480,33 @@ impl Channel for TerminalService {
                 let service = self.clone_for_blocking();
                 tokio::task::spawn_blocking(move || service.resize(params))
                     .await
-                    .map_err(|error| ServiceError::new(format!("terminal resize task failed: {error}")))?
+                    .map_err(|error| {
+                        ServiceError::new(format!("terminal resize task failed: {error}"))
+                    })?
                     .map_err(ChannelFailure::from)?;
                 Ok(WireValue::Undefined)
             }
             "dispose" => {
                 let params = decode_dispose_params(&args.required_json(0, "params")?)?;
-                self.cleanup(&params.id);
+                // kill() 与 write/resize 同类，是可能阻塞数分钟的 ConPTY 清理调用；
+                // 在 current-thread 运行时上内联执行会卡死整个 runtime——pty_e2e
+                // 曾有 4/5 个用例挂在 dispose、连 20s 测试超时都无法触发，就是这条
+                // 路径卡死的表现。与 write/resize 一样放到 blocking pool。
+                let service = self.clone_for_blocking();
+                tokio::task::spawn_blocking(move || service.dispose(&params.id))
+                    .await
+                    .map_err(|error| {
+                        ServiceError::new(format!("terminal dispose task failed: {error}"))
+                    })?;
                 Ok(WireValue::Undefined)
             }
             "disposeAll" => {
-                self.dispose_all();
+                let service = self.clone_for_blocking();
+                tokio::task::spawn_blocking(move || service.dispose_all())
+                    .await
+                    .map_err(|error| {
+                        ServiceError::new(format!("terminal disposeAll task failed: {error}"))
+                    })?;
                 Ok(WireValue::Undefined)
             }
             other => Err(ChannelFailure::method_not_found(other)),

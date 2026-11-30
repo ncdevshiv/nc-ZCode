@@ -136,6 +136,8 @@ export const ServiceChannels = {
   Hooks: "hooks",
   /** Memory 管理服务 */
   Memory: "memory",
+  /** 本地向量库（zvec + 自托管 EmbeddingGemma） */
+  Zvec: "zvec",
   /** 首次启动设置同步服务 */
   SettingsSync: "settings-sync",
   /** 用户反馈工单服务 */
@@ -146,6 +148,14 @@ export const ServiceChannels = {
   OffPeakTask: "off-peak-task",
   /** Onboarding 完成记录服务（本地持久化，后续上传服务器） */
   OnboardingRecord: "onboarding-record",
+  /** 本机设备同步状态（数据同步：按 sourceServerId 记录上次推送时间和结果；host-local，不远端同步） */
+  DeviceSyncState: "device-sync-state",
+  /** SSH 远程源服务器与连接配置档案的本地存储（host-local 持久化；连接/部署/迁移需 SSH 传输层） */
+  SourceServer: "source-server",
+  /** 用户配置同步（子智能体/命令/钩子）推送到远程源服务器（需 SSH 传输层） */
+  UserConfigSync: "user-config-sync",
+  /** 远程工作区身份解析与 legacy→canonical 键迁移（含 retry/abandon） */
+  SourceServerWorkspace: "source-server-workspace",
 } as const;
 
 export type ServiceChannelName = (typeof ServiceChannels)[keyof typeof ServiceChannels];
@@ -279,6 +289,10 @@ export const PlatformChannels = {
   OpenInFileManager: "zcode:open-in-file-manager",
   /** Renderer → Main：使用系统默认应用打开本地文件 */
   OpenExternalFile: "zcode:open-external-file",
+  /** Renderer → Main：读取工作区 ZCorp 组织状态（.nc-tools/org） */
+  ZcorpGetState: "zcode:zcorp-get-state",
+  /** Renderer → Main：保存工作区 ZCorp 组织设置 */
+  ZcorpSaveState: "zcode:zcorp-save-state",
   /** Renderer → Main：打开 ZCode Computer Use 权限引导 */
   OpenCuaPermissionOnboarding: "zcode:open-cua-permission-onboarding",
   /** Renderer → Main：取消当前 renderer 发起的一次权限引导 participant */

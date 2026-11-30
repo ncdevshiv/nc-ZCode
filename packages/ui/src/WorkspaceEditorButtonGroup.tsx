@@ -1,14 +1,8 @@
 import { createOpenInEditorRemoteTarget, type EditorInfo, type RemoteTarget } from "@zcode/shared";
+import { Dropdown } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.js";
 import { ChevronDown } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { persistLastSelectedEditorId, readLastSelectedEditorId } from "@/lib/editorPreference.js";
@@ -153,46 +147,45 @@ export function WorkspaceEditorButtonGroup({
         />
       </Button>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-md"
-            className="rounded-none border-0 text-foreground-subtlest !w-5"
-            disabled={Boolean(disabledReason)}
-            aria-label={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
-            title={disabledReason ?? intl.formatMessage({ id: "appHeader.selectOpenApp" })}
-          >
-            <ChevronDown className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent align="end" className="w-40">
-          <DropdownMenuRadioGroup
-            value={selectedEditor.id}
-            onValueChange={(editorId) => {
-              const editor = availableEditors.find((candidate) => candidate.id === editorId);
-              if (!editor) {
-                return;
-              }
-
-              handleOpenEditor(editor);
-            }}
-          >
-            {availableEditors.map((editor) => (
-              <DropdownMenuRadioItem key={editor.id} value={editor.id}>
+      {/* 原 RadioGroup 单选：antd selectable（非 multiple）点击后自动关闭，语义一致。 */}
+      <Dropdown
+        trigger={["click"]}
+        placement="bottomRight"
+        classNames={{ root: "w-40" }}
+        menu={{
+          selectable: true,
+          selectedKeys: [selectedEditor.id],
+          items: availableEditors.map((editor) => ({
+            key: editor.id,
+            label: (
+              <span className="inline-flex items-center gap-2">
                 <img
                   src={editor.iconDataUrl}
                   alt={editor.name}
                   className={editorMenuIconClassName}
                 />
                 {editor.name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+              </span>
+            ),
+          })),
+          onClick: ({ key }) => {
+            const editor = availableEditors.find((candidate) => candidate.id === key);
+            if (editor) handleOpenEditor(editor);
+          },
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-md"
+          className="rounded-none border-0 text-foreground-subtlest !w-5"
+          disabled={Boolean(disabledReason)}
+          aria-label={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
+          title={disabledReason ?? intl.formatMessage({ id: "appHeader.selectOpenApp" })}
+        >
+          <ChevronDown className="size-3.5" />
+        </Button>
+      </Dropdown>
     </div>
   );
 }

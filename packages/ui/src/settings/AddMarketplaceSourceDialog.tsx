@@ -1,7 +1,7 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { FolderOpen, Loader2, Plus } from "lucide-react";
+import { Modal } from "antd";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog.js";
 import { Input } from "@/components/ui/input.js";
 import { cn } from "@/components/lib/utils.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
@@ -72,79 +72,48 @@ export function AddMarketplaceSourceDialog({
     if (path) setSource(path);
   };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="plugin-store-add-source-dialog"
-        className={cn(
-          "w-[min(420px,calc(100vw-2rem))] max-w-none transition-colors",
-          canPickPath && dragActive ? "border-border-hover bg-surface-hover" : "",
-        )}
-        onDragOver={
-          canPickPath
-            ? (event) => {
-                event.preventDefault();
-                setDragActive(true);
-              }
-            : undefined
-        }
-        onDragLeave={
-          canPickPath
-            ? (event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setDragActive(false);
-                }
-              }
-            : undefined
-        }
-        onDrop={canPickPath ? handleDrop : undefined}
-      >
-        <DialogTitle className="text-ui-lg font-medium text-foreground">
-          {intl.formatMessage({ id: "settings.plugins.marketplaces.add" })}
-        </DialogTitle>
-        {error ? (
-          <div
-            className="max-h-[min(240px,40vh)] min-w-0 overflow-y-auto rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-ui-base whitespace-pre-wrap break-words text-destructive"
-            data-testid="plugin-store-add-source-error"
-            role="alert"
-          >
-            {error}
-          </div>
-        ) : null}
-        <Input
-          type="text"
-          data-testid="plugin-store-add-source-input"
-          size="lg"
-          autoFocus
-          aria-label={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
-          value={source}
-          onChange={(event) => setSource(event.target.value)}
-          onCompositionStart={() => {
-            compositionActiveRef.current = true;
-          }}
-          onCompositionEnd={() => {
-            compositionActiveRef.current = false;
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            if (
-              isImeComposingKeyEvent({
-                compositionActive: compositionActiveRef.current,
-                nativeEvent: event.nativeEvent,
-              })
-            ) {
-              return;
+  // 原实现把拖放监听挂在 DialogContent（整个弹窗盒）上；antd Modal 不透传这些
+  // 事件，这里用 modalRender 包一层 div 承接，覆盖标题栏/正文/按钮的整个弹窗区域。
+  const modalNode = (node: ReactNode) => (
+    <div
+      className={cn(
+        "transition-colors",
+        canPickPath && dragActive ? "rounded-xl border border-border-hover bg-surface-hover" : "",
+      )}
+      onDragOver={
+        canPickPath
+          ? (event) => {
+              event.preventDefault();
+              setDragActive(true);
             }
-            event.preventDefault();
-            void handleAdd();
-          }}
-          placeholder={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
-        />
-        {canPickPath ? (
-          <p className="text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.plugins.marketplaces.dropHint" })}
-          </p>
-        ) : null}
+          : undefined
+      }
+      onDragLeave={
+        canPickPath
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setDragActive(false);
+              }
+            }
+          : undefined
+      }
+      onDrop={canPickPath ? handleDrop : undefined}
+    >
+      {node}
+    </div>
+  );
+
+  return (
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={intl.formatMessage({ id: "settings.plugins.marketplaces.add" })}
+      width={420}
+      destroyOnHidden
+      classNames={{ title: "text-ui-lg font-medium text-foreground" }}
+      bodyProps={{ "data-testid": "plugin-store-add-source-dialog" }}
+      modalRender={modalNode}
+      footer={
         <div className="flex justify-end gap-2">
           {canPickPath ? (
             <Button
@@ -173,7 +142,51 @@ export function AddMarketplaceSourceDialog({
             {intl.formatMessage({ id: "settings.plugins.marketplaces.add" })}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      {error ? (
+        <div
+          className="mb-3 max-h-[min(240px,40vh)] min-w-0 overflow-y-auto rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-ui-base whitespace-pre-wrap break-words text-destructive"
+          data-testid="plugin-store-add-source-error"
+          role="alert"
+        >
+          {error}
+        </div>
+      ) : null}
+      <Input
+        type="text"
+        data-testid="plugin-store-add-source-input"
+        size="lg"
+        autoFocus
+        aria-label={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
+        value={source}
+        onChange={(event) => setSource(event.target.value)}
+        onCompositionStart={() => {
+          compositionActiveRef.current = true;
+        }}
+        onCompositionEnd={() => {
+          compositionActiveRef.current = false;
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          if (
+            isImeComposingKeyEvent({
+              compositionActive: compositionActiveRef.current,
+              nativeEvent: event.nativeEvent,
+            })
+          ) {
+            return;
+          }
+          event.preventDefault();
+          void handleAdd();
+        }}
+        placeholder={intl.formatMessage({ id: "settings.plugins.marketplaces.source" })}
+      />
+      {canPickPath ? (
+        <p className="mt-2 text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.plugins.marketplaces.dropHint" })}
+        </p>
+      ) : null}
+    </Modal>
   );
 }

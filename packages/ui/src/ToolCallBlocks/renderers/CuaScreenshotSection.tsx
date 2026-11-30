@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { ImageIcon } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { CuaScreenshotDetails } from "@/ToolCallBlocks/renderers/cuaScreenshotDetails.js";
 
 export function CuaScreenshotSection({ screenshot }: { screenshot: CuaScreenshotDetails }) {
   const { intl } = useZCodeIntl();
+  const [previewOpen, setPreviewOpen] = useState(false);
   const metadata: Array<[string, string]> = [];
   const titleId = screenshot.zoom
     ? "chat.toolCall.cua.details.zoomPreview"
@@ -35,28 +37,35 @@ export function CuaScreenshotSection({ screenshot }: { screenshot: CuaScreenshot
     <section className="space-y-2 border-t border-border pt-3">
       <h4 className="text-sm text-foreground-subtle">{intl.formatMessage({ id: titleId })}</h4>
       {screenshot.dataUrl ? (
-        <Dialog>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              className="block w-full overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <img
-                src={screenshot.dataUrl}
-                alt={intl.formatMessage({ id: "chat.toolCall.cua.details.openScreenshot" })}
-                className="max-h-96 w-full object-contain"
-              />
-            </button>
-          </DialogTrigger>
-          <DialogContent className="rounded-xl max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] overflow-auto p-3">
-            <DialogTitle className="sr-only">{intl.formatMessage({ id: titleId })}</DialogTitle>
+        <>
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="block w-full overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <img
+              src={screenshot.dataUrl}
+              alt={intl.formatMessage({ id: "chat.toolCall.cua.details.openScreenshot" })}
+              className="max-h-96 w-full object-contain"
+            />
+          </button>
+          <Modal
+            open={previewOpen}
+            onCancel={() => setPreviewOpen(false)}
+            title={intl.formatMessage({ id: titleId })}
+            width="min(96vw, 1600px)"
+            footer={null}
+            destroyOnHidden
+            classNames={{ title: "sr-only" }}
+            styles={{ body: { padding: 12, maxHeight: "calc(100vh - 2rem)", overflow: "auto" } }}
+          >
             <img
               src={screenshot.dataUrl}
               alt=""
               className="max-h-[calc(100vh-4rem)] w-full object-contain"
             />
-          </DialogContent>
-        </Dialog>
+          </Modal>
+        </>
       ) : (
         <div className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-surface px-3 py-6 text-sm text-foreground-subtle">
           <ImageIcon className="size-5 text-foreground-subtlest" />

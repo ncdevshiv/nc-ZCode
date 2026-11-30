@@ -40,13 +40,15 @@
     "native:cache": "bun scripts/native-cache.mjs status",
     "native:cache:budget": "bun scripts/native-cache.mjs budget",
     "native:cache:gc": "bun scripts/native-cache.mjs gc",
+    "native:cache:prune-deps": "bun scripts/native-cache.mjs prune-deps",
     "native:cache:clean": "bun scripts/native-cache.mjs clean",
+    "native:cache:after-build": "bun scripts/native-cache.mjs gc && bun scripts/native-cache.mjs prune-deps --apply",
     "native:coverage": "node native/tools/check-channel-coverage.mjs",
     "native:coverage:self-test": "node native/tools/check-channel-coverage.mjs --self-test",
     "native:smoke": "node scripts/native-backend-smoke.mjs",
     "native:tool-parity": "node native/tools/check-tool-parity.mjs",
-    "verify:pre-push": "bun run lint && bun run architecture:test && bun run architecture:check -- --changed",
-    "verify:pre-push:native": "bun run native:test:fast",
+    "verify:pre-push": "bun run lint && bun run architecture:test && bun run architecture:check -- --changed && bun run native:cache:budget",
+    "verify:pre-push:native": "bun run native:test:fast && bun run native:cache:after-build",
     "build": "bun run --workspaces build",
     "build:zcode": "bun scripts/build-zcode.mjs",
     "clean": "bun scripts/clean.mjs",
@@ -66,7 +68,9 @@
     "architecture:test": "bun test scripts/architecture/language-boundary.test.mjs",
     "architecture:context": "bun scripts/architecture/architecture-check.mjs context",
     "build:desktop": "bun run build:tauri",
-    "build:desktop:ncui": "bun scripts/dev-ncui-desktop.mjs --build-only"
+    "build:desktop:ncui": "bun scripts/dev-ncui-desktop.mjs --build-only",
+    "dev:desktop:gpui": "cargo run --manifest-path native/Cargo.toml -p nc-code-gpui-shell",
+    "build:desktop:gpui": "cargo build --release --manifest-path native/Cargo.toml -p nc-code-gpui-shell"
   },
   "dependencies": {
     "border-beam": "^1.0.1",
@@ -109,10 +113,6 @@
     "node": ">=24.0.0"
   },
   "packageManager": "bun@1.4.3",
-  "patchedDependencies": {
-    "@ai-sdk/openai-compatible@2.0.60": "patches/@ai-sdk__openai-compatible@2.0.60.patch",
-    "@ai-sdk/anthropic@3.0.81": "patches/@ai-sdk__anthropic@3.0.81.patch"
-  },
   "trustedDependencies": [
     "cpu-features",
     "edgedriver",

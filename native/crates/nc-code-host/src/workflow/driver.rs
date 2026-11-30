@@ -688,6 +688,9 @@ fn build_turn_deps(
         provider_config: host.turn_deps.provider_config.clone(),
         host: OnceLock::new(),
         max_tool_rounds: None,
+        kernel: host.turn_deps.kernel.clone(),
+        // 工作流 actor 与宿主会话共享同一激活集。
+        tool_search: host.turn_deps.tool_search.clone(),
     };
     let _ = deps.host.set(Arc::downgrade(host));
     deps

@@ -1,16 +1,11 @@
 import type { EditorInfo } from "@zcode/shared";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { ChevronDownIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import type { MessageFileLinkTarget } from "@/components/ai-elements/message.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useFileContextActions } from "@/hooks/useFileContextActions.js";
 import { useWorkspaceOpenInEditorTarget } from "@/hooks/useWorkspaceOpenInEditorTarget.js";
@@ -216,89 +211,136 @@ export function OpenSplitButton({
     );
   }
 
+  const editorItems: MenuProps["items"] =
+    target.type === "website"
+      ? [
+          {
+            key: "open-external",
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <ExternalLinkIcon className="size-4" />
+                <span>
+                  {intl.formatMessage({
+                    id: "chat.previewCards.openExternal",
+                  })}
+                </span>
+              </span>
+            ),
+          },
+        ]
+      : [
+          ...(selectedEditor
+            ? sortedEditors.map((editor) => ({
+                key: editor.id,
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <img src={editor.iconDataUrl} alt={editor.name} className="size-4 shrink-0" />
+                    <span>{editor.name}</span>
+                  </span>
+                ),
+              }))
+            : [
+                {
+                  key: "no-editors",
+                  disabled: true,
+                  label: intl.formatMessage({
+                    id: loadingEditors ? "common.loading" : "chat.previewCards.noOpenApps",
+                  }),
+                },
+              ]),
+          { type: "divider" as const },
+          {
+            key: "copy-absolute-path",
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <CopyIcon className="size-4" />
+                {intl.formatMessage({ id: "fileActions.copyAbsolutePath" })}
+              </span>
+            ),
+          },
+          {
+            key: "copy-relative-path",
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <CopyIcon className="size-4" />
+                {intl.formatMessage({ id: "fileActions.copyRelativePath" })}
+              </span>
+            ),
+          },
+        ];
+
   return (
-    <DropdownMenu onOpenChange={(open) => open && void loadEditors()}>
-      <div
-        className="flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-input transition-all hover:border-border-hover"
-        onClick={stopEventPropagation}
-        onPointerDown={stopEventPropagation}
+    <div
+      className="flex h-7 shrink-0 items-center overflow-hidden rounded-lg border border-border bg-input transition-all hover:border-border-hover"
+      onClick={stopEventPropagation}
+      onPointerDown={stopEventPropagation}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="default"
+        className="h-7 rounded-none border-0 gap-1 pr-1.5"
+        disabled={!canPreview}
+        onClick={(event) => {
+          stopEventPropagation(event);
+          handlePreview();
+        }}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="default"
-          className="h-7 rounded-none border-0 gap-1 pr-1.5"
-          disabled={!canPreview}
-          onClick={(event) => {
-            stopEventPropagation(event);
-            handlePreview();
-          }}
-        >
-          {intl.formatMessage({ id: "common.open" })}
-        </Button>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-md"
-            className="!w-5 rounded-none border-0 text-foreground-subtlest"
-            aria-label={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
-            title={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
-            onClick={stopEventPropagation}
-          >
-            <ChevronDownIcon className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-      </div>
-      <DropdownMenuContent align="end" side="top" className="w-44" onClick={stopEventPropagation}>
-        {target.type === "website" ? (
-          <DropdownMenuItem onSelect={handleOpenExternal}>
-            <ExternalLinkIcon className="size-4" />
-            <span>
-              {intl.formatMessage({
-                id: "chat.previewCards.openExternal",
-              })}
-            </span>
-          </DropdownMenuItem>
-        ) : (
-          <>
-            {selectedEditor ? (
-              sortedEditors.map((editor) => (
-                <DropdownMenuItem key={editor.id} onSelect={() => handleOpenInEditor(editor)}>
-                  <img src={editor.iconDataUrl} alt={editor.name} className="size-4 shrink-0" />
-                  <span>{editor.name}</span>
-                </DropdownMenuItem>
-              ))
-            ) : (
-              <DropdownMenuItem disabled>
-                {intl.formatMessage({
-                  id: loadingEditors ? "common.loading" : "chat.previewCards.noOpenApps",
-                })}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => void fileActions.copyAbsolutePath({ path: target.path })}
-            >
-              <CopyIcon className="size-4" />
-              {intl.formatMessage({ id: "fileActions.copyAbsolutePath" })}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
+        {intl.formatMessage({ id: "common.open" })}
+      </Button>
+      {/* Dropdown 只包住 chevron 按钮：整组 div 若作为触发器，预览按钮的点击也会展开菜单。 */}
+      <Dropdown
+        trigger={["click"]}
+        // 原 align="end" + side="top" → antd 右上弹出。
+        placement="topRight"
+        classNames={{ root: "w-44" }}
+        onOpenChange={(open) => {
+          if (open) void loadEditors();
+        }}
+        // 菜单内点击同样需要阻断冒泡到卡片（原 DropdownMenuContent onClick）。
+        popupRender={(node) => <div onClick={stopEventPropagation}>{node}</div>}
+        menu={{
+          items: editorItems,
+          onClick: ({ key }) => {
+            const keyString = String(key);
+            if (keyString === "open-external") {
+              handleOpenExternal();
+              return;
+            }
+            if (keyString === "copy-absolute-path") {
+              if (target.type === "file") {
+                void fileActions.copyAbsolutePath({ path: target.path });
+              }
+              return;
+            }
+            if (keyString === "copy-relative-path") {
+              if (target.type === "file") {
                 void fileActions.copyRelativePath({
                   path: target.path,
                   relativePath: target.previewSource?.workspacePath
                     ? getWorkspaceFileRelativePath(target.previewSource.workspacePath, target.path)
                     : target.label,
-                })
+                });
               }
-            >
-              <CopyIcon className="size-4" />
-              {intl.formatMessage({ id: "fileActions.copyRelativePath" })}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              return;
+            }
+            const editor = sortedEditors.find((candidate) => candidate.id === keyString);
+            if (editor) handleOpenInEditor(editor);
+          },
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-md"
+          className="!w-5 rounded-none border-0 text-foreground-subtlest"
+          aria-label={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
+          title={intl.formatMessage({ id: "appHeader.selectOpenApp" })}
+          onClick={stopEventPropagation}
+        >
+          <ChevronDownIcon className="size-3.5" />
+        </Button>
+      </Dropdown>
+    </div>
   );
 }

@@ -474,6 +474,7 @@ mod tests {
             }],
             provider_order: vec!["p1".into()],
             default_model_selection: None,
+            model_fallback_selection: None,
         }
     }
 

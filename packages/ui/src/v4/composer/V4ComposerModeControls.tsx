@@ -9,15 +9,8 @@ import {
   testId,
   type ZCodeConfigOption,
 } from "@zcode/shared";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuCheckboxItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import {
@@ -96,18 +89,79 @@ function V4ComposerModeSwitchImpl({
   });
   if (!selected) return null;
   const Icon = resolveModeOptionIcon(selected.id);
+  const twoLineLabel = (title: string, descriptionId: string | null | undefined) => (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span>{title}</span>
+      {descriptionId ? (
+        <span className="text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: descriptionId })}
+        </span>
+      ) : null}
+    </span>
+  );
+  const modeMenuItems: MenuProps["items"] = [
+    {
+      key: "plan",
+      icon: <LightbulbIcon className="mt-0.5 size-4.5 shrink-0" />,
+      label: twoLineLabel(planLabel, planDescriptionId),
+      "data-testid": testId(TID_CHAT_MODE_SELECT_ITEM, "plan"),
+    },
+    { type: "divider" },
+    ...permissions.map((mode) => {
+      const ModeIcon = resolveModeOptionIcon(mode.id);
+      const descriptionId = getModeOptionDescriptionMessageId(displayProvider, {
+        value: mode.id,
+      });
+      return {
+        key: mode.id,
+        icon: <ModeIcon className="mt-0.5 size-4.5 shrink-0" />,
+        label: twoLineLabel(label(mode), descriptionId),
+        "data-testid": testId(TID_CHAT_MODE_SELECT_ITEM, mode.id),
+      };
+    }),
+  ];
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <DropdownMenu
+      <Dropdown
+        trigger={["click"]}
+        // 原 side="top" + align="start" → antd 左上弹出。
+        placement="topLeft"
         open={activeConfigPicker === "mode"}
-        onOpenChange={(open) => onConfigPickerOpenChange("mode", open)}
+        onOpenChange={(open) => {
+          onConfigPickerOpenChange("mode", open);
+          // 原 onCloseAutoFocus preventDefault + 手动聚焦输入框：antd 关闭后同样改聚焦到 composer。
+          if (!open && !isCoarseTouchDevice()) {
+            requestAnimationFrame(() => {
+              document
+                .querySelector<HTMLElement>(`[data-testid="${TID_V4_COMPOSER_INPUT}"]`)
+                ?.focus();
+            });
+          }
+        }}
+        classNames={{ root: "w-64" }}
+        // 原 CheckboxItem/RadioItem 均未 preventDefault：选中即关。antd 单选 selectable 同样点击即关，
+        // plan 勾选态与当前 mode 一起进入 selectedKeys 受控表达。
+        menu={{
+          selectable: true,
+          selectedKeys: [selected.id, ...(draftConfig?.planEnabled ? ["plan"] : [])],
+          items: modeMenuItems,
+          onClick: ({ key }) => {
+            const keyString = String(key);
+            if (keyString === "plan") {
+              onSwitchMode(draftConfig?.planEnabled ? "plan-off" : "plan");
+            } else {
+              onSwitchMode(keyString);
+            }
+          },
+        }}
       >
-        <ControlHintTooltip
-          title={intl.formatMessage({ id: "chat.toolbar.mode.label" })}
-          shortcut={modeShortcutLabel}
-          open={activeConfigPicker === "mode" ? false : undefined}
-        >
-          <DropdownMenuTrigger asChild>
+        {/* ControlHintTooltip 不转发 ref/触发器属性，用 inline-flex span 承接 Dropdown 触发器。 */}
+        <span className="inline-flex">
+          <ControlHintTooltip
+            title={intl.formatMessage({ id: "chat.toolbar.mode.label" })}
+            shortcut={modeShortcutLabel}
+            open={activeConfigPicker === "mode" ? false : undefined}
+          >
             <Button
               variant="ghost"
               size="sm"
@@ -126,65 +180,9 @@ function V4ComposerModeSwitchImpl({
               </span>
               <ChevronDownIcon className="hidden size-3.5 @xl/composer:block group-data-[composer-compact=true]/mode:hidden" />
             </Button>
-          </DropdownMenuTrigger>
-        </ControlHintTooltip>
-        <DropdownMenuContent
-          side="top"
-          sideOffset={4}
-          className="w-64"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (!isCoarseTouchDevice())
-              document
-                .querySelector<HTMLElement>(`[data-testid="${TID_V4_COMPOSER_INPUT}"]`)
-                ?.focus();
-          }}
-        >
-          <DropdownMenuCheckboxItem
-            checked={draftConfig?.planEnabled ?? false}
-            onCheckedChange={(checked) => onSwitchMode(checked ? "plan" : "plan-off")}
-            data-testid={testId(TID_CHAT_MODE_SELECT_ITEM, "plan")}
-            className="min-h-13 items-start gap-3 py-2"
-          >
-            <LightbulbIcon className="mt-0.5 size-4.5 shrink-0" />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span>{planLabel}</span>
-              {planDescriptionId && (
-                <span className="text-ui-sm text-foreground-subtle">
-                  {intl.formatMessage({ id: planDescriptionId })}
-                </span>
-              )}
-            </span>
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuRadioGroup value={selected.id} onValueChange={onSwitchMode}>
-            {permissions.map((mode) => {
-              const ModeIcon = resolveModeOptionIcon(mode.id);
-              const descriptionId = getModeOptionDescriptionMessageId(displayProvider, {
-                value: mode.id,
-              });
-              return (
-                <DropdownMenuRadioItem
-                  key={mode.id}
-                  value={mode.id}
-                  data-testid={testId(TID_CHAT_MODE_SELECT_ITEM, mode.id)}
-                  className="min-h-13 items-start gap-3 py-2"
-                >
-                  <ModeIcon className="mt-0.5 size-4.5 shrink-0" />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span>{label(mode)}</span>
-                    {descriptionId && (
-                      <span className="text-ui-sm text-foreground-subtle">
-                        {intl.formatMessage({ id: descriptionId })}
-                      </span>
-                    )}
-                  </span>
-                </DropdownMenuRadioItem>
-              );
-            })}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </ControlHintTooltip>
+        </span>
+      </Dropdown>
       {draftConfig?.planEnabled && (
         <span data-testid="v4-composer-plan-marker" className="flex items-center gap-1">
           <span

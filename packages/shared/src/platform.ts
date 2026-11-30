@@ -200,7 +200,11 @@ export type BrowserGuestAttachRejectReason =
 /** Renderer 上报 guest 后 main 返回的绑定结果；拒绝不能再被伪装成无返回的 ready timeout。 */
 export type BrowserGuestAttachResult =
   | { ok: true; guestGeneration: number }
-  | { ok: false; reason: BrowserGuestAttachRejectReason; recoveryRequested: boolean };
+  | {
+      ok: false;
+      reason: BrowserGuestAttachRejectReason;
+      recoveryRequested: boolean;
+    };
 
 /** 已安装的编辑器/终端信息 */
 export interface EditorInfo {
@@ -223,6 +227,31 @@ export type ApplicationIconLocator =
 
 export interface ApplicationIconRequest {
   locators: ApplicationIconLocator[];
+}
+
+export interface ZcorpBoardClaim {
+  taskId: string;
+  owner: string;
+  department: string;
+  status: string;
+  progress: number;
+  claimedPaths: string[];
+  [key: string]: unknown;
+}
+
+export interface ZcorpStateResult {
+  available: boolean;
+  error?: string;
+  workspacePath?: string;
+  settings?: unknown;
+  board?: {
+    claims: ZcorpBoardClaim[];
+    agreements: Array<Record<string, unknown>>;
+    escalations: Array<Record<string, unknown>>;
+    knocks: Array<Record<string, unknown>>;
+  };
+  departments?: Array<Record<string, unknown>>;
+  employees?: Array<Record<string, unknown>>;
 }
 
 export type OpenInEditorRemoteTarget =
@@ -450,7 +479,7 @@ export interface ConnectRemoteRequest {
   requestId?: string;
   workspacePath?: string;
   workspaceIdentity?: string;
-  connectTrigger?: import("./remoteUsageTelemetry.js").RemoteWorkspaceConnectTrigger;
+  connectTrigger?: "new" | "reconnect" | "restore";
 }
 
 export interface CancelPendingRemoteConnectionRequest {
@@ -519,6 +548,30 @@ export type CuaOsSupport =
  * 比如 native dialog、窗口生命周期控制等。
  * 业务服务（文件、终端、凭据等）走 IServiceAccessor 的 RPC 通道。
  */
+
+/** Gortex 代码智能引擎状态（specs/gortex-integration.md） */
+export interface GortexRepoStatus {
+  name: string;
+  nodes?: number;
+  edges?: number;
+}
+
+export interface GortexStatus {
+  /** installed | missing | installing | unsupported */
+  state: string;
+  version?: string;
+  binaryPath?: string;
+  daemonRunning: boolean;
+  daemonState?: string;
+  repos: GortexRepoStatus[];
+  error?: string;
+}
+
+export interface GortexActionResult {
+  ok: boolean;
+  detail: string;
+}
+
 export interface IPlatformService {
   /** 当前平台的文件选择框是否能返回 agent 可访问的本地绝对路径 */
   canSelectFilePath?: boolean;
@@ -583,7 +636,7 @@ export interface IPlatformService {
     context?: {
       workspacePath: string;
       workspaceIdentity?: string;
-      connectTrigger?: import("./remoteUsageTelemetry.js").RemoteWorkspaceConnectTrigger;
+      connectTrigger?: "new" | "reconnect" | "restore";
     },
   ): Promise<{ success: boolean; error?: string; sessionId?: string }>;
 
@@ -957,6 +1010,21 @@ export interface IPlatformService {
     path: string,
     options?: OpenInEditorOptions,
   ): Promise<{ success: boolean; error?: string }>;
+
+  /** ZCorp：读取工作区组织状态（.nc-tools/org）。桌面端走主进程 IPC；Web 端可不实现。 */
+  zcorpGetState?(workspacePath: string): Promise<ZcorpStateResult>;
+  /** ZCorp：保存组织设置到工作区（带 .bak 备份）。桌面端走主进程 IPC；Web 端可不实现。 */
+  zcorpSaveState?(workspacePath: string, settings: unknown): Promise<ZcorpStateResult>;
+
+  /** Gortex：读取本机安装/守护进程/索引状态。桌面端实现；Web/远程端不实现（仪表盘显示 unsupported）。 */
+  gortexGetStatus?(): Promise<GortexStatus>;
+  /** Gortex：缺失时安装（幂等），完成后做机器级初始化并启动守护进程。 */
+  gortexInstall?(): Promise<GortexActionResult>;
+  /** Gortex：守护进程生命周期控制。 */
+  gortexDaemon?(action: "start" | "stop" | "restart"): Promise<GortexActionResult>;
+  /** Gortex：追踪/取消追踪仓库路径。 */
+  gortexTrack?(path: string): Promise<GortexActionResult>;
+  gortexUntrack?(path: string): Promise<GortexActionResult>;
 
   /** 执行桌面窗口级命令（标题栏菜单、缩放、窗口控制等）。
    *  返回值直通 main 进程 handler 的 return（大多数命令无返回值；

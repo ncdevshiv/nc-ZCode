@@ -47,13 +47,11 @@
 // ── 裁定四：write 类工具的权限面 ──────────────────────────────────────
 //
 // zcode 的 Bash/Write/Edit 走 ToolMetadata 声明（needsApproval/full-access 闸门）。
-// nc-tools 工具在 host 侧以 readOnly=true 注册（保守放行），因为 nc-tools 自己做
+// nc-tools 工具按 policy_tables 的 mutating 分类诚实注册（未知工具按 mutating fail-closed），因为 nc-tools 自己做
 // 变更管控：写入必须走校验过的 patch（occurrence count 守卫）或 stage/preview/
-// commit 的可审阅变更集（SDK 原则 3）。**不把 zcode 的 full-access 闸门套在
-// nc-tools 上**：那会拦下 patch.stage 这类只写变更集不落盘的安全操作，也拦不住
-// fs.write 这种 SDK 认为安全的直写。权限边界的最终归属：host 侧的
-// `--full-access` 只管 zcode 原生工具；nc-tools 家族遵守 SDK 自己的 guard。
-// 这是有意的边界（见 nc_tools.rs contract() 注释），不是遗漏。
+// commit 的可审阅变更集（SDK 原则 3）。nc-tools 与 zcode 原生工具走同一个
+// authorize_contract 闸门（readOnly 诚实申报，mutating 照常审批/full-access 豁免）；
+// SDK 内部的 patch 守卫是第二道防线，不替代闸门。
 
 use std::collections::BTreeMap;
 

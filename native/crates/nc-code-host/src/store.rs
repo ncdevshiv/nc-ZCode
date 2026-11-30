@@ -83,6 +83,11 @@ pub struct SessionMeta {
     /// 会话目标（TS 的 `SessionGoal` 持久行）。serde default 保证旧 meta.json 仍可加载。
     #[serde(default)]
     pub goal: Option<crate::goal::GoalRecord>,
+    /// 「本会话始终允许」授权位。修复：授权此前只存内存 AtomicBool，宿主重启 /
+    /// 冷恢复后丢失，用户每次重开都要重新点 Always allow；授权语义是会话级，
+    /// 会话生命周期跨进程重启，因此随 meta 持久化。旧 meta 无此键 → false。
+    #[serde(default, alias = "full_access_granted")]
+    pub full_access_granted: bool,
 }
 
 fn default_followup_mode() -> String {
@@ -727,12 +732,43 @@ mod tests {
             thought: "high".to_string(),
             plan_previous_mode: "build".to_string(),
             goal: None,
+            full_access_granted: false,
         }
     }
 
     /// 磁盘键名是跨语言契约：agent 层的冷会话事实读取逐字查 `sessionId`/`createdAt`/
     /// `updatedAt`/`workspaceIdentity`/`collaborationMode`/`taskType`。用 Rust 字段名落盘
     /// 会让每个冷会话在任务列表里消失（重启与 closeSession 之后都读不到）。
+    #[test]
+    fn full_access_grant_roundtrips_through_meta() {
+        // specs/permission-mode-gate.md 场景 6：授权位随 meta 持久化，冷恢复后不丢失；
+        // 旧 meta（无此键）加载为 false。
+        let store = temp_store("grant");
+        let mut meta = meta();
+        meta.full_access_granted = true;
+        store.create_session(&meta).expect("create");
+        let loaded = store.load_meta("s1").expect("load");
+        assert!(loaded.full_access_granted);
+
+        let dir = store.session_dir("s1");
+        let raw = std::fs::read_to_string(dir.join("meta.json")).expect("raw meta");
+        // 键名是跨语言契约（camelCase），用解析后的键查找而不是字符串匹配——
+        // 落盘是 pretty JSON，冒号后的空白不是契约的一部分。
+        let parsed: serde_json::Value = serde_json::from_str(&raw).expect("parse meta");
+        assert_eq!(
+            parsed.get("fullAccessGranted").and_then(serde_json::Value::as_bool),
+            Some(true),
+            "camelCase disk key: {raw}"
+        );
+
+        let mut legacy_obj = parsed.as_object().expect("object").clone();
+        legacy_obj.remove("fullAccessGranted");
+        let legacy = serde_json::to_string_pretty(&legacy_obj).expect("serialize legacy");
+        std::fs::write(dir.join("meta.json"), legacy).expect("write legacy");
+        let loaded = store.load_meta("s1").expect("load legacy");
+        assert!(!loaded.full_access_granted, "absent key defaults false");
+    }
+
     #[test]
     fn meta_serializes_the_names_the_channel_reads() {
         let store = temp_store("keys");

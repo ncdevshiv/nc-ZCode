@@ -190,6 +190,7 @@ impl Harness {
             Some(provider),
             true,
             vec![],
+            crate::nc_tools::NcToolset::Curated,
         )
         .expect("host");
         let session = host

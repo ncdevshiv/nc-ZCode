@@ -75,10 +75,30 @@ pub(crate) static SWITCH_MODEL_CONFIG: ConfigCommand = ConfigCommand {
 };
 
 /// `switchCollaborationMode`：build / edit / plan / yolo（auto 不在可切换面）。
+/// 协作模式校验（specs/permission-mode-gate.md 规则 3）：协议闭集 =
+/// build/edit/plan/yolo；未知值（schema 漂移的 autoEdit、损坏 payload 等）
+/// fail-closed 收敛到 build 并留警告，而不是把闸门无法识别的字符串持久化。
+pub(crate) fn validated_collaboration_mode(requested: &str) -> &str {
+    match requested {
+        "build" | "edit" | "plan" | "yolo" => requested,
+        other => {
+            eprintln!(
+                "[zcode-host] switchCollaborationMode rejected unknown mode {other:?}; clamping to build"
+            );
+            "build"
+        }
+    }
+}
+
 pub(crate) static SWITCH_COLLABORATION_MODE: ConfigCommand = ConfigCommand {
     name: "switchCollaborationMode",
     mutate: |session, payload| {
-        session.set_collaboration_mode(payload_str(payload, "mode", "build"));
+        // 修复：模式值此前不做任何校验直接落库——schema 漂移（autoEdit 等）
+        // 或损坏的 payload 会把闸门无法识别的字符串写进 meta，行为静默退化为
+        // build 且无从排查。协议闭集 = build/edit/plan/yolo，未知值 fail-closed
+        // 收敛到 build 并留警告，而不是把垃圾值持久化。
+        let requested = payload_str(payload, "mode", "build");
+        session.set_collaboration_mode(validated_collaboration_mode(requested));
     },
     project: Session::project_config_update,
     persist_meta: true,
@@ -136,6 +156,16 @@ mod tests {
 
     /// 注册表必须自洽：命令名唯一，且每条声明的命令都能被 `spec_for` 路由到。
     /// 漏登记 = 命令落到 fail-closed 分支，客户端只会看到 unsupported。
+    #[test]
+    fn collaboration_mode_validation_accepts_closed_set_and_clamps_garbage() {
+        for mode in ["build", "edit", "plan", "yolo"] {
+            assert_eq!(validated_collaboration_mode(mode), mode);
+        }
+        for garbage in ["auto", "autoEdit", "YOLO", "", "yolo "] {
+            assert_eq!(validated_collaboration_mode(garbage), "build", "{garbage}");
+        }
+    }
+
     #[test]
     fn registry_routes_every_declared_config_command() {
         for name in [

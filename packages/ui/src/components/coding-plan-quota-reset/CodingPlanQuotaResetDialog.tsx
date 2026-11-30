@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CodingPlanResetType } from "@zcode/shared";
 import { CheckIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { getContextQuotaMeterGridClass } from "@/chat-input-toolbar/contextQuotaMeterGrid.js";
 import { burstCodingPlanQuotaResetConfetti } from "@/lib/codingPlanQuotaResetConfetti.js";
@@ -269,15 +269,16 @@ export function CodingPlanQuotaResetDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="w-[min(480px,calc(100vw-2rem))] max-w-none gap-5"
-      >
-        <DialogTitle className="min-w-0 truncate pr-8 text-ui-lg font-medium text-foreground">
-          {intl.formatMessage({ id: "codingPlan.quotaReset.dialog.title" })}
-        </DialogTitle>
-
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={intl.formatMessage({ id: "codingPlan.quotaReset.dialog.title" })}
+      width={480}
+      footer={null}
+      destroyOnHidden
+      classNames={{ title: "min-w-0 truncate pr-8 text-ui-lg font-medium text-foreground" }}
+    >
+      <div className="flex flex-col gap-5">
         <section aria-label={intl.formatMessage({ id: "codingPlan.quotaReset.dialog.remaining" })}>
           <div
             className={`grid gap-2 ${getContextQuotaMeterGridClass(config.usageItems.length)} max-sm:grid-cols-1`}
@@ -423,7 +424,7 @@ export function CodingPlanQuotaResetDialog({
             </div>
           </section>
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   );
 }

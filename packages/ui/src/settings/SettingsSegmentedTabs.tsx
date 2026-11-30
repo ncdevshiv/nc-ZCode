@@ -1,4 +1,4 @@
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
+import { Segmented } from "antd";
 
 interface SettingsSegmentedTabItem<TValue extends string> {
   label: string;
@@ -16,22 +16,10 @@ export function SettingsSegmentedTabs<TValue extends string>({
   onValueChange: (value: TValue) => void;
 }) {
   return (
-    <Tabs
+    <Segmented
+      options={items.map((item) => ({ label: item.label, value: item.value }))}
       value={value}
-      onValueChange={(nextValue) => onValueChange(nextValue as TValue)}
-      className="gap-0"
-    >
-      <TabsList className="flex h-8 rounded-full bg-surface p-0.5 group-data-horizontal/tabs:h-8">
-        {items.map((item) => (
-          <TabsTrigger
-            key={item.value}
-            value={item.value}
-            className="h-7 flex-none rounded-full border-transparent bg-transparent px-2.5 text-ui-base font-medium text-foreground-subtle data-active:border-transparent data-active:bg-background data-active:text-foreground data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-background"
-          >
-            {item.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+      onChange={(nextValue) => onValueChange(nextValue as TValue)}
+    />
   );
 }

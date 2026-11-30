@@ -22,12 +22,11 @@ use nc_code_channels::{ChannelRegistry, DuplicateChannel};
 use nc_code_service_core::AppPaths;
 
 pub use profile::{resolve_terminal_font_profile, FontProfile, TerminalProfileSettings};
-pub use shell::{
-    inherited_environment,
-    resolve_terminal_cwd, resolve_terminal_environment, resolve_terminal_shell, Environment,
-    Platform,
-};
 pub use pty::{PtyTerminal, SpawnRequest};
+pub use shell::{
+    inherited_environment, resolve_terminal_cwd, resolve_terminal_environment,
+    resolve_terminal_shell, Environment, Platform,
+};
 pub use terminal::TerminalService;
 
 /// The channels this crate owns; `nc-code-app` registers them in the composition root.

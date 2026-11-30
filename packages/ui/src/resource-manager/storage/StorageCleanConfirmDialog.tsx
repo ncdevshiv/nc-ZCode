@@ -1,20 +1,10 @@
-import { Loader2 } from "lucide-react";
+import { Modal } from "antd";
 import {
   type StorageCategoryId,
   TID_RESOURCE_MANAGER_STORAGE_CONFIRM_ACCEPT,
   TID_RESOURCE_MANAGER_STORAGE_CONFIRM_CANCEL,
   TID_RESOURCE_MANAGER_STORAGE_CONFIRM_DIALOG,
 } from "@zcode/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { formatBytes } from "@/resource-manager/resourceUsageView.js";
 import { storageCategoryTitleId } from "./storageCategoryPresentation.js";
@@ -37,52 +27,44 @@ export function StorageCleanConfirmDialog({
 }) {
   const { intl } = useZCodeIntl();
   return (
-    <AlertDialog
+    <Modal
       open={target !== null}
-      onOpenChange={(open) => (!open && !pending ? onCancel() : undefined)}
+      onCancel={() => {
+        if (!pending) onCancel();
+      }}
+      title={
+        target
+          ? intl.formatMessage(
+              { id: "resourceManager.storage.confirmTitle" },
+              {
+                category: intl.formatMessage({ id: storageCategoryTitleId(target.categoryId) }),
+              },
+            )
+          : null
+      }
+      width={448}
+      closable={false}
+      okText={intl.formatMessage({ id: "resourceManager.storage.clean" })}
+      cancelText={intl.formatMessage({ id: "common.cancel" })}
+      onOk={onConfirm}
+      confirmLoading={pending}
+      okButtonProps={{
+        danger: true,
+        disabled: pending,
+        "data-testid": TID_RESOURCE_MANAGER_STORAGE_CONFIRM_ACCEPT,
+      }}
+      cancelButtonProps={{
+        disabled: pending,
+        "data-testid": TID_RESOURCE_MANAGER_STORAGE_CONFIRM_CANCEL,
+      }}
+      bodyProps={{ "data-testid": TID_RESOURCE_MANAGER_STORAGE_CONFIRM_DIALOG }}
     >
-      <AlertDialogContent data-testid={TID_RESOURCE_MANAGER_STORAGE_CONFIRM_DIALOG}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {target
-              ? intl.formatMessage(
-                  { id: "resourceManager.storage.confirmTitle" },
-                  {
-                    category: intl.formatMessage({ id: storageCategoryTitleId(target.categoryId) }),
-                  },
-                )
-              : null}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {target
-              ? `${intl.formatMessage({ id: `resourceManager.storage.confirmDescription.${target.categoryId}` })} ${intl.formatMessage(
-                  { id: "resourceManager.storage.confirmSize" },
-                  { size: formatBytes(target.bytes) },
-                )}`
-              : null}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            data-testid={TID_RESOURCE_MANAGER_STORAGE_CONFIRM_CANCEL}
-            disabled={pending}
-          >
-            {intl.formatMessage({ id: "common.cancel" })}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            data-testid={TID_RESOURCE_MANAGER_STORAGE_CONFIRM_ACCEPT}
-            disabled={pending}
-            onClick={(event) => {
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {intl.formatMessage({ id: "resourceManager.storage.clean" })}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {target
+        ? `${intl.formatMessage({ id: `resourceManager.storage.confirmDescription.${target.categoryId}` })} ${intl.formatMessage(
+            { id: "resourceManager.storage.confirmSize" },
+            { size: formatBytes(target.bytes) },
+          )}`
+        : null}
+    </Modal>
   );
 }

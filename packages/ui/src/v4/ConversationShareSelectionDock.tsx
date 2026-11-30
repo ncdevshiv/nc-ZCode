@@ -6,7 +6,7 @@ import type {
 } from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover.js";
+import { Popover } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   formatConversationShareAllowedArtifacts,
@@ -131,12 +131,10 @@ function ConversationShareSelectionDockImpl({
                 aria-label={intl.formatMessage({ id: bulkActionMessageId })}
                 checked={selectAllState}
                 disabled={pending || checking || totalCount === 0}
-                checkIconStrokeWidth={1.33}
                 onCheckedChange={(checked) => {
                   if (checked === true) onSelectAll();
                   else if (checked === false) onDeselectAll();
                 }}
-                className="size-3.5 rounded-sm [&_[data-slot=checkbox-checked-icon]]:size-2.5 [&_[data-slot=checkbox-indeterminate-icon]]:size-2.5"
               />
             </div>
             {/* 固定宽度会拆开英文标签；按内容宽度保持单行，让操作组整体换行。 */}
@@ -155,85 +153,93 @@ function ConversationShareSelectionDockImpl({
           </p>
           <span className="flex size-5 shrink-0 items-center justify-center">
             {statusCount > 0 || checking ? (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    data-testid="conversation-share-selection-preflight-status"
-                    aria-label={statusLabel}
-                    title={statusLabel}
-                    aria-busy={checking}
-                    className="flex size-5 items-center justify-center rounded-md text-foreground-subtle outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused"
+              <Popover
+                trigger="click"
+                placement="topLeft"
+                arrow={false}
+                destroyOnHidden
+                classNames={{
+                  container:
+                    "!w-96 !max-w-[calc(100vw-1.5rem)] !rounded-xl !border !border-border !bg-popover !p-3 !text-popover-foreground",
+                }}
+                content={
+                  <div
+                    data-testid="conversation-share-selection-preflight-popover"
+                    className="flex flex-col gap-2"
                   >
-                    {checking ? (
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                    ) : blockingIssues.length > 0 ? (
-                      <AlertCircle className="size-4 text-destructive" aria-hidden="true" />
-                    ) : skippableWarnings.length > 0 ? (
-                      <AlertTriangle className="size-4 text-warning" aria-hidden="true" />
-                    ) : (
-                      <Info className="size-4" aria-hidden="true" />
-                    )}
-                    <span className="sr-only">{statusLabel}</span>
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  align="start"
-                  collisionPadding={12}
-                  data-testid="conversation-share-selection-preflight-popover"
-                  className="w-96 max-w-[calc(100vw-1.5rem)] gap-2 p-3"
+                    <div className="text-ui-sm font-medium">{statusLabel}</div>
+                    {!checking ? (
+                      <ul className="grid max-h-56 gap-2 overflow-y-auto text-ui-sm">
+                        {[...blockingIssues, ...skippableWarnings, ...deferredIssues]
+                          .slice(0, 5)
+                          .map((issue, index) => (
+                            <li
+                              key={`${issue.code}-${issue.rowId ?? "global"}-${index}`}
+                              className="grid gap-1"
+                            >
+                              <span>
+                                {intl.formatMessage(
+                                  {
+                                    id: blockingIssues.includes(issue)
+                                      ? resolveConversationShareIssueMessageId(issue)
+                                      : resolveConversationShareWarningMessageId(issue),
+                                  },
+                                  formatIssueValues(issue),
+                                )}
+                              </span>
+                              {blockingIssues.includes(issue) &&
+                              issue.productTurnId !== undefined &&
+                              onDeselectTurn ? (
+                                <button
+                                  type="button"
+                                  className="w-fit text-ui-xs font-medium text-foreground underline underline-offset-2"
+                                  onClick={() => onDeselectTurn(issue.productTurnId!)}
+                                >
+                                  {intl.formatMessage({
+                                    id: "conversationShare.issue.deselectTurn",
+                                  })}
+                                </button>
+                              ) : null}
+                              {blockingIssues.includes(issue) &&
+                              issue.scope === "transport" &&
+                              onRetryPreflight ? (
+                                <button
+                                  type="button"
+                                  data-testid="conversation-share-preflight-retry"
+                                  className="w-fit text-ui-xs font-medium text-foreground underline underline-offset-2"
+                                  onClick={onRetryPreflight}
+                                >
+                                  {intl.formatMessage({
+                                    id: "conversationShare.issue.retryPreflight",
+                                  })}
+                                </button>
+                              ) : null}
+                            </li>
+                          ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  data-testid="conversation-share-selection-preflight-status"
+                  aria-label={statusLabel}
+                  title={statusLabel}
+                  aria-busy={checking}
+                  className="flex size-5 items-center justify-center rounded-md text-foreground-subtle outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused"
                 >
-                  <PopoverTitle className="text-ui-sm font-medium">{statusLabel}</PopoverTitle>
-                  {!checking ? (
-                    <ul className="grid max-h-56 gap-2 overflow-y-auto text-ui-sm">
-                      {[...blockingIssues, ...skippableWarnings, ...deferredIssues]
-                        .slice(0, 5)
-                        .map((issue, index) => (
-                          <li
-                            key={`${issue.code}-${issue.rowId ?? "global"}-${index}`}
-                            className="grid gap-1"
-                          >
-                            <span>
-                              {intl.formatMessage(
-                                {
-                                  id: blockingIssues.includes(issue)
-                                    ? resolveConversationShareIssueMessageId(issue)
-                                    : resolveConversationShareWarningMessageId(issue),
-                                },
-                                formatIssueValues(issue),
-                              )}
-                            </span>
-                            {blockingIssues.includes(issue) &&
-                            issue.productTurnId !== undefined &&
-                            onDeselectTurn ? (
-                              <button
-                                type="button"
-                                className="w-fit text-ui-xs font-medium text-foreground underline underline-offset-2"
-                                onClick={() => onDeselectTurn(issue.productTurnId!)}
-                              >
-                                {intl.formatMessage({ id: "conversationShare.issue.deselectTurn" })}
-                              </button>
-                            ) : null}
-                            {blockingIssues.includes(issue) &&
-                            issue.scope === "transport" &&
-                            onRetryPreflight ? (
-                              <button
-                                type="button"
-                                data-testid="conversation-share-preflight-retry"
-                                className="w-fit text-ui-xs font-medium text-foreground underline underline-offset-2"
-                                onClick={onRetryPreflight}
-                              >
-                                {intl.formatMessage({
-                                  id: "conversationShare.issue.retryPreflight",
-                                })}
-                              </button>
-                            ) : null}
-                          </li>
-                        ))}
-                    </ul>
-                  ) : null}
-                </PopoverContent>
+                  {checking ? (
+                    <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                  ) : blockingIssues.length > 0 ? (
+                    <AlertCircle className="size-4 text-destructive" aria-hidden="true" />
+                  ) : skippableWarnings.length > 0 ? (
+                    <AlertTriangle className="size-4 text-warning" aria-hidden="true" />
+                  ) : (
+                    <Info className="size-4" aria-hidden="true" />
+                  )}
+                  <span className="sr-only">{statusLabel}</span>
+                </button>
               </Popover>
             ) : null}
           </span>

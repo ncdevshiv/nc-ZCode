@@ -112,21 +112,3 @@ export {
   NetworkTelemetryChannelServer,
   NetworkTelemetryChannelClient,
 } from "./network-telemetry-middleware.js";
-
-// Layer 6: Remote
-export {
-  RemoteConnectionType,
-  WebSocketRemoteConnection,
-  ManagedRemoteConnection,
-  type RemoteConnection,
-  type ResolvedAuthority,
-  type IRemoteAuthorityResolver,
-  RemoteAuthorityResolverService,
-  type ISocketFactory,
-  RemoteSocketFactoryService,
-  type IURITransformer,
-  type SimpleURI,
-  createURITransformer,
-  RemoteAgentConnection,
-  type RemoteConnectionState,
-} from "./remote.js";

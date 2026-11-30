@@ -8,6 +8,7 @@ pub mod automation_dispatch;
 pub mod automation_tool_port;
 pub mod claude_import;
 pub mod runtime;
+pub use runtime::AgentRuntime;
 pub mod saved_workflows;
 pub mod service;
 pub mod session;
@@ -43,7 +44,7 @@ impl AgentServices {
         store: Arc<ProviderStore>,
         browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
     ) -> Self {
-        Self::new_with_ports(paths, store, browser_port, None)
+        Self::new_with_ports(paths, store, browser_port, None, None)
     }
 
     pub fn new_with_ports(
@@ -51,9 +52,10 @@ impl AgentServices {
         store: Arc<ProviderStore>,
         browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
         computer_port: Option<Arc<dyn nc_code_host::tools::computer::ComputerControlPort>>,
+        zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
     ) -> Self {
         let service =
-            AgentService::new_with_ports(paths.clone(), store, browser_port, computer_port);
+            AgentService::new_with_ports(paths.clone(), store, browser_port, computer_port, zvec);
         let sessions = SessionService::new(Arc::clone(&service));
         let tasks = TaskService::new(paths, Arc::clone(&service));
         Self {

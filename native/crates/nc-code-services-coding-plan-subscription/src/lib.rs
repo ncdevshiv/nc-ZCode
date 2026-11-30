@@ -3,9 +3,16 @@
 //!
 //! Purchase/subscription mutations fail with `CodingPlanPurchaseRemoved`; read methods
 //! return explicit disabled/empty defaults. No network calls, no fake success.
+//!
+//! `getDynamicWorkflowClientConfig` is the one live producer: it folds the local env override
+//! (and, once a remote-config endpoint lands, the server key) into the offered mode, then applies
+//! the user's persisted `dynamicWorkflowMode` setting so the renderer receives the effective
+//! config (`mode` / `enabled` / `offeredMode`). See `dynamic_workflow.rs`.
 
 /// Handoff skeleton (pure data/types): serde persistence structs, port trait, Send/Sync markers.
 pub mod handoff;
+/// Dynamic workflow gray-release offer + user-choice folding (mirror of shared TS).
+pub mod dynamic_workflow;
 
 use std::sync::Arc;
 
@@ -15,19 +22,27 @@ use nc_code_rpc::WireValue;
 use nc_code_service_core::ServiceArgs;
 use serde_json::json;
 
+use crate::dynamic_workflow::{apply_user_mode, resolve_offer, ZCODE_DYNAMIC_WORKFLOW_MODE_ENV};
+
 const PURCHASE_REMOVED: &str = "CodingPlanPurchaseRemoved";
 
-pub struct CodingPlanSubscriptionService;
+/// Coding plan subscription channel. `setting` is the host settings reader used to apply the
+/// user's dynamic-workflow choice; `None` (tests / headless) means "follow the offer".
+#[derive(Default)]
+pub struct CodingPlanSubscriptionService {
+    setting: Option<Arc<nc_code_services_config::setting::SettingService>>,
+}
 
 impl CodingPlanSubscriptionService {
     pub fn new() -> Arc<Self> {
-        Arc::new(Self)
+        Arc::new(Self { setting: None })
     }
-}
 
-impl Default for CodingPlanSubscriptionService {
-    fn default() -> Self {
-        Self
+    /// Real host wiring: read the user's `dynamicWorkflowMode` from settings on each read.
+    pub fn with_setting(setting: Arc<nc_code_services_config::setting::SettingService>) -> Arc<Self> {
+        Arc::new(Self {
+            setting: Some(setting),
+        })
     }
 }
 
@@ -54,7 +69,21 @@ impl Channel for CodingPlanSubscriptionService {
                 "enabled": false,
                 "modelSelectionView": { "providers": [], "groups": [] }
             }),
-            "getDynamicWorkflowClientConfig" => json!({ "mode": "onDemand" }),
+            "getDynamicWorkflowClientConfig" => {
+                let env_mode = std::env::var(ZCODE_DYNAMIC_WORKFLOW_MODE_ENV).ok();
+                let offer = resolve_offer(env_mode.as_deref(), None);
+                // Fault-tolerant: a settings read failure means "follow the offer", never a hard error.
+                let user_mode = match &self.setting {
+                    Some(setting) => setting.get().await.ok().and_then(|settings| {
+                        settings
+                            .get("dynamicWorkflowMode")
+                            .and_then(|mode| mode.as_str())
+                            .map(str::to_string)
+                    }),
+                    None => None,
+                };
+                apply_user_mode(&offer, user_mode.as_deref())
+            }
             "getModelContextBudgetStrategy" => json!({ "strategy": "preflight-v1" }),
             "checkPendingOrders" => json!({ "orders": [] }),
             "queryStripeCards" | "getEnterprisePendingOrders" => json!([]),
@@ -116,7 +145,12 @@ mod tests {
                 .await
                 .expect("dynamic"),
         );
-        assert_eq!(dynamic["mode"], json!("onDemand"));
+        // No setting reader wired in `new()`: the offer defaults fail-closed to disabled
+        // and the effective mode equals the offered mode (no user choice applied).
+        assert_eq!(dynamic["mode"], json!("disabled"));
+        assert_eq!(dynamic["enabled"], json!(false));
+        assert_eq!(dynamic["source"], json!("default"));
+        assert_eq!(dynamic["offeredMode"], json!("disabled"));
         let strategy = json_value(
             call("getModelContextBudgetStrategy")
                 .await

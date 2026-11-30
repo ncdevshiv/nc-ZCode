@@ -6,16 +6,9 @@
 /* eslint-disable max-lines -- 空态工作区菜单集中维护本地、远程与会话 workspace 的筛选和切换交互，局部样式扩展需保持同一套语义。 */
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
+import { Dropdown, Input } from "antd";
+import type { MenuProps } from "antd";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group.js";
 import {
   ChevronDownIcon,
   Cloud,
@@ -27,7 +20,6 @@ import {
   X,
 } from "lucide-react";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { useRemoteConnectionEntryVisibility } from "@/hooks/useRemoteConnectionEntryVisibility.js";
 import { cn } from "@/components/lib/utils.js";
 import { getPathLeaf } from "@/lib/path.js";
 import {
@@ -35,7 +27,6 @@ import {
   hasRemoteWorkspaceIdentity,
 } from "@/lib/remoteWorkspaceHistory.js";
 import { logger } from "@/logger.js";
-import { SSHDialog } from "@/SSHDialog.js";
 import {
   TID_COMPOSER_PROJECT_DETACH,
   TID_COMPOSER_REMOTE_CONNECTION,
@@ -214,9 +205,8 @@ export function ChatEmptyWorkspacePreviewMenu({
   triggerIndicator?: ReactNode;
 }) {
   const { intl } = useZCodeIntl();
-  const [sshDialogOpen, setSshDialogOpen] = useState(false);
   const [workspaceSearchQuery, setWorkspaceSearchQuery] = useState("");
-  const showRemoteConnectionEntry = useRemoteConnectionEntryVisibility();
+  const showRemoteConnectionEntry = true;
   // Web 普通模式没有完整远程 workspace 会话链路，不能只依赖全局 feature visibility。
   // 这里叠加壳层能力开关，确保本地 Web 模式的空态菜单不会露出必然失败的远程连接入口。
   const canUseRemoteWorkspace = allowRemoteWorkspace && showRemoteConnectionEntry;
@@ -232,13 +222,6 @@ export function ChatEmptyWorkspacePreviewMenu({
     allowConversationWorkspaceSelection &&
     allowConversationWorkspaceDetach &&
     !isConversationWorkspace;
-  const localWorkspacePathForRemoteConnection =
-    isConversationWorkspace ||
-    currentWorkspaceTab?.remoteSessionId ||
-    currentWorkspaceTab?.remoteTarget ||
-    currentWorkspaceTab?.workspaceIdentity
-      ? undefined
-      : workspacePath;
   const homeWorkspacePath = inferWorkspaceHomePath(workspacePath);
   const homeWorkspaceLabel = intl.formatMessage({ id: "chat.empty.home" });
   const isCurrentRemoteWorkspace = hasRemoteWorkspaceIdentity(currentWorkspaceTab ?? {});
@@ -262,203 +245,213 @@ export function ChatEmptyWorkspacePreviewMenu({
       ? House
       : Folder;
 
+  const workspaceMenuItems: MenuProps["items"] = [
+    ...visibleWorkspaceTabs.map((workspaceTab) => {
+      const workspaceTitle = getWorkspaceListTitle(workspaceTab.workspacePath, homeWorkspaceLabel);
+      const isRemoteWorkspace = hasRemoteWorkspaceIdentity(workspaceTab);
+      const WorkspaceIcon = isRemoteWorkspace
+        ? Cloud
+        : inferWorkspaceHomePath(workspaceTab.workspacePath) === workspaceTab.workspacePath
+          ? House
+          : Folder;
+      return {
+        key: resolveWorkspaceKey(workspaceTab),
+        label: (
+          <span className="flex min-w-0 items-center gap-2">
+            <WorkspaceIcon className="size-4 text-foreground-subtle" />
+            <span className="min-w-0 flex-1 truncate">{workspaceTitle}</span>
+          </span>
+        ),
+      };
+    }),
+    ...(visibleWorkspaceTabs.length === 0
+      ? [
+          {
+            key: "__empty__",
+            disabled: true,
+            label: (
+              <span className="px-2 py-2 text-ui-base text-foreground-subtlest">
+                {intl.formatMessage({ id: "chat.empty.workspaceSearchEmpty" })}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    { type: "divider" as const },
+    ...(allowOpenWorkspace
+      ? [
+          {
+            key: "open-folder",
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <FolderPlus className="size-4 text-foreground-subtle" />
+                <span>{intl.formatMessage({ id: "workspace.openFolder" })}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(allowConversationWorkspaceSelection
+      ? [
+          {
+            key: "work-outside-project",
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <MessageCircle className="size-4 text-foreground-subtle" />
+                <span>{intl.formatMessage({ id: "chat.empty.workOutsideProject" })}</span>
+              </span>
+            ),
+            "data-testid": TID_COMPOSER_WORK_OUTSIDE_PROJECT,
+          },
+        ]
+      : []),
+  ];
+  // 原 CheckboxItem 未 preventDefault：Radix 选中即关菜单。antd 单选 selectable 同样点击即关，
+  // 勾选态用 selectedKeys 受控表达（当前 workspace 或「不在项目中」二者互斥）。
+  const workspaceMenuSelectedKeys = isConversationWorkspace
+    ? ["work-outside-project"]
+    : visibleWorkspaceTabs
+        .filter((workspaceTab) =>
+          isWorkspaceMenuTabSelected(workspaceTab, {
+            workspacePath,
+            workspaceIdentity,
+          }),
+        )
+        .map((workspaceTab) => resolveWorkspaceKey(workspaceTab));
+
   return (
-    <DropdownMenu>
-      <div
-        className={cn(
-          "group/workspace-chip relative flex min-w-0 items-center rounded-full hover:bg-surface-hover focus-within:bg-surface-hover",
-          containerClassName,
+    <div
+      className={cn(
+        "group/workspace-chip relative flex min-w-0 items-center rounded-full hover:bg-surface-hover focus-within:bg-surface-hover",
+        containerClassName,
+      )}
+    >
+      {canDetachProject ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="pointer-events-none absolute left-1.5 z-10 rounded-full text-foreground-subtle opacity-0 transition-opacity group-hover/workspace-chip:pointer-events-auto group-hover/workspace-chip:opacity-100 group-focus-within/workspace-chip:pointer-events-auto group-focus-within/workspace-chip:opacity-100"
+          aria-label={intl.formatMessage({ id: "chat.empty.detachProject" })}
+          data-testid={TID_COMPOSER_PROJECT_DETACH}
+          onClick={(event) => {
+            event.stopPropagation();
+            void runUserActionAsync({
+              input: {
+                featureId: "workspace.project_binding",
+                action: "detach",
+                trigger: "button",
+              },
+              operation: () => Promise.resolve(onSelectConversationWorkspace()),
+              completed: { resultSource: "optimistic_projection" },
+              failureStage: "project_detach",
+            });
+          }}
+        >
+          <X className="size-3.5" />
+        </Button>
+      ) : null}
+      {/* Dropdown 只包住 chip 按钮：脱离 X 若在触发器内，点击也会展开菜单。 */}
+      <Dropdown
+        trigger={["click"]}
+        // 原 align="start" + side="top" → antd 左上弹出。
+        placement="topLeft"
+        classNames={{ root: "w-72" }}
+        // 搜索框留在菜单外层（antd items 只承载菜单项），结构与原自定义 content 一致。
+        popupRender={(node) => (
+          <>
+            <div
+              data-slot="command-input-wrapper"
+              className="border-b border-border p-1"
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Input
+                variant="borderless"
+                size="small"
+                data-slot="command-input"
+                value={workspaceSearchQuery}
+                placeholder={intl.formatMessage({
+                  id: "chat.empty.workspaceSearchPlaceholder",
+                })}
+                onChange={(event) => setWorkspaceSearchQuery(event.target.value)}
+                suffix={<SearchIcon className="size-4 shrink-0 text-foreground-subtlest" />}
+                className="!h-8 w-full text-ui-base/relaxed text-foreground placeholder:text-foreground-subtlest"
+              />
+            </div>
+            {node}
+          </>
         )}
-      >
-        {canDetachProject ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="pointer-events-none absolute left-1.5 z-10 rounded-full text-foreground-subtle opacity-0 transition-opacity group-hover/workspace-chip:pointer-events-auto group-hover/workspace-chip:opacity-100 group-focus-within/workspace-chip:pointer-events-auto group-focus-within/workspace-chip:opacity-100"
-            aria-label={intl.formatMessage({ id: "chat.empty.detachProject" })}
-            data-testid={TID_COMPOSER_PROJECT_DETACH}
-            onClick={(event) => {
-              event.stopPropagation();
+        menu={{
+          selectable: true,
+          selectedKeys: workspaceMenuSelectedKeys,
+          items: workspaceMenuItems,
+          onClick: ({ key }) => {
+            const keyString = String(key);
+            if (keyString === "open-folder") {
+              onOpenFolder();
+              return;
+            }
+            if (keyString === "work-outside-project") {
               void runUserActionAsync({
                 input: {
                   featureId: "workspace.project_binding",
-                  action: "detach",
-                  trigger: "button",
+                  action: "work_outside_project",
+                  trigger: "menu",
                 },
                 operation: () => Promise.resolve(onSelectConversationWorkspace()),
                 completed: { resultSource: "optimistic_projection" },
                 failureStage: "project_detach",
               });
-            }}
-          >
-            <X className="size-3.5" />
-          </Button>
-        ) : null}
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="default"
-            className={cn(
-              "min-w-0 rounded-full bg-transparent text-ui-base/relaxed hover:bg-transparent",
-              "max-w-[15rem] pl-3 pr-2",
-              triggerClassName,
-            )}
-            aria-label={intl.formatMessage({ id: "chat.empty.workspaceMenu" })}
-            data-testid={TID_COMPOSER_WORKSPACE_TRIGGER}
-          >
-            <CurrentWorkspaceIcon
-              className={cn(
-                "size-4 text-foreground-subtle transition-opacity",
-                // 关闭按钮和项目图标占用同一位置。只有允许脱离项目时才隐藏底层图标，
-                // 否则 X 会直接叠在图标上；定时任务禁用该能力时则让项目图标保持可见。
-                canDetachProject &&
-                  "group-hover/workspace-chip:opacity-0 group-focus-within/workspace-chip:opacity-0",
-              )}
-            />
-            <span className="block max-w-full truncate">{currentWorkspaceTitle}</span>
-            {triggerIndicator ?? <ChevronDownIcon className="size-3.5 text-foreground-subtle" />}
-          </Button>
-        </DropdownMenuTrigger>
-      </div>
-      <DropdownMenuContent align="start" side="top" className="w-72 p-0">
-        <div
-          data-slot="command-input-wrapper"
-          className="p-1 border-b border-border"
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <InputGroup className="h-8 border-0 !bg-transparent hover:border-input-border-hover ">
-            <input
-              data-slot="command-input"
-              value={workspaceSearchQuery}
-              placeholder={intl.formatMessage({
-                id: "chat.empty.workspaceSearchPlaceholder",
-              })}
-              onChange={(event) => setWorkspaceSearchQuery(event.target.value)}
-              className="w-full text-ui-base/relaxed text-foreground outline-hidden placeholder:text-foreground-subtlest disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <InputGroupAddon>
-              <SearchIcon className="size-4 shrink-0 text-foreground-subtlest" />
-            </InputGroupAddon>
-          </InputGroup>
-        </div>
-        <div className="p-1">
-          {visibleWorkspaceTabs.map((workspaceTab, index) => {
-            const workspaceTitle = getWorkspaceListTitle(
-              workspaceTab.workspacePath,
-              homeWorkspaceLabel,
+              return;
+            }
+            const workspaceTab = visibleWorkspaceTabs.find(
+              (tab) => resolveWorkspaceKey(tab) === keyString,
             );
+            if (!workspaceTab) {
+              return;
+            }
             const isRemoteWorkspace = hasRemoteWorkspaceIdentity(workspaceTab);
-            const WorkspaceIcon = isRemoteWorkspace
-              ? Cloud
-              : inferWorkspaceHomePath(workspaceTab.workspacePath) === workspaceTab.workspacePath
-                ? House
-                : Folder;
-
-            return (
-              <DropdownMenuCheckboxItem
-                key={`${workspaceTab.workspaceIdentity ?? workspaceTab.remoteSessionId ?? "local"}:${workspaceTab.workspacePath}:${index}`}
-                checked={isWorkspaceMenuTabSelected(workspaceTab, {
-                  workspacePath,
-                  workspaceIdentity,
-                })}
-                onSelect={() => {
-                  runUserAction({
-                    input: {
-                      featureId: isConversationWorkspace
-                        ? "workspace.project_binding"
-                        : "workspace.local.lifecycle",
-                      action: isConversationWorkspace ? "attach" : "switch",
-                      trigger: "menu",
-                      workspaceKind: isRemoteWorkspace ? "remote" : "local",
-                    },
-                    operation: () => onSelectWorkspace(workspaceTab),
-                    completed: { resultSource: "local_commit" },
-                    failureStage: "workspace_switch",
-                  });
-                }}
-              >
-                <WorkspaceIcon className="size-4 text-foreground-subtle" />
-                <span className="min-w-0 flex-1 truncate">{workspaceTitle}</span>
-              </DropdownMenuCheckboxItem>
-            );
-          })}
-          {visibleWorkspaceTabs.length === 0 ? (
-            <div className="px-2 py-2 text-ui-base text-foreground-subtlest">
-              {intl.formatMessage({ id: "chat.empty.workspaceSearchEmpty" })}
-            </div>
-          ) : null}
-
-          <DropdownMenuSeparator />
-          {allowOpenWorkspace ? (
-            <DropdownMenuItem onSelect={onOpenFolder}>
-              <FolderPlus className="size-4 text-foreground-subtle" />
-              <span>{intl.formatMessage({ id: "workspace.openFolder" })}</span>
-            </DropdownMenuItem>
-          ) : null}
-          {canUseRemoteWorkspace ? (
-            <DropdownMenuItem
-              data-testid={TID_COMPOSER_REMOTE_CONNECTION}
-              onSelect={() => {
-                // 打开远程弹窗时必须让 DropdownMenu 执行默认关闭流程。
-                // 阻止默认 select 会让父菜单与 modal 同时保持打开，浮层层级调整后父菜单会覆盖弹窗。
-                logger.info(
-                  `[ChatEmptyWorkspacePreviewMenu] open remote dialog from workspace menu workspace=${workspacePath}`,
-                );
-                runUserAction({
-                  input: {
-                    featureId: "workspace.remote.lifecycle",
-                    action: "open_dialog",
-                    trigger: "menu",
-                    workspaceKind: "remote",
-                  },
-                  operation: () => setSshDialogOpen(true),
-                  completed: { resultSource: "local_commit" },
-                  failureStage: "dialog_open",
-                });
-              }}
-            >
-              <Cloud className="size-4 text-foreground-subtle" />
-              <span>{intl.formatMessage({ id: "remote.trigger" })}</span>
-            </DropdownMenuItem>
-          ) : null}
-          {allowConversationWorkspaceSelection ? (
-            <DropdownMenuCheckboxItem
-              data-testid={TID_COMPOSER_WORK_OUTSIDE_PROJECT}
-              checked={isConversationWorkspace}
-              onSelect={() =>
-                void runUserActionAsync({
-                  input: {
-                    featureId: "workspace.project_binding",
-                    action: "work_outside_project",
-                    trigger: "menu",
-                  },
-                  operation: () => Promise.resolve(onSelectConversationWorkspace()),
-                  completed: { resultSource: "optimistic_projection" },
-                  failureStage: "project_detach",
-                })
-              }
-            >
-              <MessageCircle className="size-4 text-foreground-subtle" />
-              <span>{intl.formatMessage({ id: "chat.empty.workOutsideProject" })}</span>
-            </DropdownMenuCheckboxItem>
-          ) : null}
-        </div>
-      </DropdownMenuContent>
-      {canUseRemoteWorkspace ? (
-        <SSHDialog
-          onConnect={onConnectRemote}
-          onSelectProject={onSelectRemoteProject}
-          onCancelSession={onCancelRemoteProject}
-          localWorkspacePath={localWorkspacePathForRemoteConnection}
-          isWindowsDesktop={isWindowsDesktop}
-          remoteWorkspaceSessions={remoteWorkspaceSessions}
-          open={sshDialogOpen}
-          onOpenChange={setSshDialogOpen}
-          hideTriggerWhenClosed
-        />
-      ) : null}
-    </DropdownMenu>
+            runUserAction({
+              input: {
+                featureId: isConversationWorkspace
+                  ? "workspace.project_binding"
+                  : "workspace.local.lifecycle",
+                action: isConversationWorkspace ? "attach" : "switch",
+                trigger: "menu",
+                workspaceKind: isRemoteWorkspace ? "remote" : "local",
+              },
+              operation: () => onSelectWorkspace(workspaceTab),
+              completed: { resultSource: "local_commit" },
+              failureStage: "workspace_switch",
+            });
+          },
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="default"
+          className={cn(
+            "min-w-0 rounded-full bg-transparent text-ui-base/relaxed hover:bg-transparent",
+            "max-w-[15rem] pl-3 pr-2",
+            triggerClassName,
+          )}
+          aria-label={intl.formatMessage({ id: "chat.empty.workspaceMenu" })}
+          data-testid={TID_COMPOSER_WORKSPACE_TRIGGER}
+        >
+          <CurrentWorkspaceIcon
+            className={cn(
+              "size-4 text-foreground-subtle transition-opacity",
+              // 关闭按钮和项目图标占用同一位置。只有允许脱离项目时才隐藏底层图标，
+              // 否则 X 会直接叠在图标上；定时任务禁用该能力时则让项目图标保持可见。
+              canDetachProject &&
+                "group-hover/workspace-chip:opacity-0 group-focus-within/workspace-chip:opacity-0",
+            )}
+          />
+          <span className="block max-w-full truncate">{currentWorkspaceTitle}</span>
+          {triggerIndicator ?? <ChevronDownIcon className="size-3.5 text-foreground-subtle" />}
+        </Button>
+      </Dropdown>
+    </div>
   );
 }

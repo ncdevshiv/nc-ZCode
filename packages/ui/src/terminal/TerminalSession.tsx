@@ -9,12 +9,7 @@ import type { IServiceAccessor } from "@zcode/services";
 import type { IDisposable } from "@zcode/rpc";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import {
   createPendingTerminalInputFallback,
   consumeTerminalInputFallbackHandledData,
@@ -1102,23 +1097,34 @@ export function TerminalSession({
   };
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <div
-          ref={containerRef}
-          className="terminal-xterm-shell h-full min-h-0 w-full overflow-hidden"
-        />
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={handleCopy}>
-          <Copy className="mr-2 h-4 w-4" />
-          {intl.formatMessage({ id: "terminal.contextMenu.copy" })}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={handlePaste}>
-          <ClipboardPaste className="mr-2 h-4 w-4" />
-          {intl.formatMessage({ id: "terminal.contextMenu.paste" })}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <Dropdown
+      trigger={["contextMenu"]}
+      menu={{
+        items: [
+          {
+            key: "copy",
+            icon: <Copy className="size-4" />,
+            label: intl.formatMessage({ id: "terminal.contextMenu.copy" }),
+          },
+          {
+            key: "paste",
+            icon: <ClipboardPaste className="size-4" />,
+            label: intl.formatMessage({ id: "terminal.contextMenu.paste" }),
+          },
+        ],
+        onClick: ({ key }) => {
+          if (key === "copy") {
+            handleCopy();
+          } else {
+            handlePaste();
+          }
+        },
+      }}
+    >
+      <div
+        ref={containerRef}
+        className="terminal-xterm-shell h-full min-h-0 w-full overflow-hidden"
+      />
+    </Dropdown>
   );
 }

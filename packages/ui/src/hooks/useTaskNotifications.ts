@@ -211,7 +211,14 @@ export function usePendingInteractionTaskNotifications({
       return;
     }
 
-    const currentRequestIds = snapshot.pendingInteractions.map(
+    // 根因修复：snapshot.pendingInteractions 在 v4 投影里由 delta/Object.assign 写入，
+    // 断档/迟到帧期间可能为 undefined 或非数组，直接 .map 会抛 "reading 'map'"（即线上
+    // "e.map is not a function"），被 ScopedErrorBoundary 兜成 "This section ran into a
+    // problem"。这里先收窄成数组，异常数据只跳过本次通知，不再让整块 UI 崩溃。
+    const pendingInteractions = Array.isArray(snapshot.pendingInteractions)
+      ? snapshot.pendingInteractions
+      : [];
+    const currentRequestIds = pendingInteractions.map(
       (interaction) => interaction.interactionId,
     );
     const currentSeen = seenRef.current;

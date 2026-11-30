@@ -4,13 +4,7 @@ import { resolveTheme } from "@/useTheme.js";
 import { Card, CardContent } from "@/components/ui/card.js";
 import { Input } from "@/components/ui/input.js";
 import { Switch } from "@/components/ui/switch.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import {
   getThemeOptionLabel,
   SettingsRow,
@@ -21,6 +15,7 @@ import { getCodePreviewTheme } from "@/lib/codePreviewPreferences.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { CodePreviewSettings } from "@/store/index.js";
 import { THEME_MODES } from "@/settings/settingsPageConfig.js";
+import { ThemeStudioSection } from "@/settings/themeStudio/ThemeStudioSection.js";
 import { MAX_UI_FONT_SIZE_PX, MIN_UI_FONT_SIZE_PX } from "@/lib/uiFontSize.js";
 
 function FontSizeInput({
@@ -117,23 +112,23 @@ export function AppearanceSectionContent({
                 id: "settings.themeModeDescription",
               })}
               control={
-                <Select value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-                  <SelectTrigger size="lg" className="w-[260px] min-w-0 justify-between">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {THEME_MODES.map(({ mode, icon: Icon }) => (
-                      <SelectItem key={mode} value={mode}>
-                        <div className="flex items-center gap-2">
-                          <Icon className="size-4" />
-                          {intl.formatMessage({
-                            id: `settings.themeMode.${mode}`,
-                          })}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Select
+                  size="middle"
+                  className="w-[260px] min-w-0"
+                  value={theme}
+                  onChange={(value) => setTheme(value as Theme)}
+                  options={THEME_MODES.map(({ mode, icon: Icon }) => ({
+                    value: mode,
+                    label: (
+                      <div className="flex items-center gap-2">
+                        <Icon className="size-4" />
+                        {intl.formatMessage({
+                          id: `settings.themeMode.${mode}`,
+                        })}
+                      </div>
+                    ),
+                  }))}
+                />
               }
             />
             <SettingsRow
@@ -154,6 +149,7 @@ export function AppearanceSectionContent({
             />
           </CardContent>
         </Card>
+        <ThemeStudioSection />
       </div>
 
       <div className="space-y-6">

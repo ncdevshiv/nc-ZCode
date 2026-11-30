@@ -31,12 +31,8 @@ import { ModelTrajectoryPane } from "@/ModelTrajectoryPane.js";
 import { DeveloperToolsPane } from "@/DeveloperToolsPane.js";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable.js";
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs.js";
 import { SidePaneTabOverview } from "@/app-shell/SidePaneTabOverview.js";
@@ -678,87 +674,89 @@ export function AnimatedSidePanePanel({
     };
   }, [visibleActiveTabId, visibleTabs]);
 
+  const addTabMenuItems: MenuProps["items"] = [
+    ...(canOpenSelectionSideConversation
+      ? [
+          {
+            key: "selection-side-conversation",
+            icon: <MessageSquareTextIcon className="size-4" />,
+            label: intl.formatMessage({ id: "sidePane.selectionChat" }),
+            "data-side-pane-add-item": "selection-side-conversation",
+          },
+        ]
+      : []),
+    ...(!isOfficeMode && !hasReviewTab
+      ? [
+          {
+            key: "review",
+            icon: <FileDiffIcon className="size-4" />,
+            label: intl.formatMessage({ id: "sidePane.review" }),
+          },
+        ]
+      : []),
+    // 画板入口未启用
+    ...(!isOfficeMode
+      ? [
+          {
+            key: "terminal",
+            icon: <SquareTerminalIcon className="size-4" />,
+            label: intl.formatMessage({ id: "terminal.title" }),
+            "data-side-pane-add-item": "terminal",
+          },
+        ]
+      : []),
+    ...(supportsEmbeddedBrowser
+      ? [
+          {
+            key: "browser",
+            icon: <GlobeIcon className="size-4" />,
+            label: intl.formatMessage({ id: "browser.title" }),
+            "data-side-pane-add-item": "browser",
+          },
+        ]
+      : []),
+    ...(developerToolsEnabled
+      ? [
+          {
+            key: "developer-tools",
+            icon: <BugIcon className="size-4" />,
+            label: intl.formatMessage({ id: "developerTools.title" }),
+            "data-side-pane-add-item": "developer-tools",
+          },
+        ]
+      : []),
+  ];
   const addTabMenu = (
-    <DropdownMenu open={isAddMenuOpen} onOpenChange={setIsAddMenuOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-md"
-          className="shrink-0"
-          data-side-pane-add-trigger
-          data-side-pane-add-tab-trigger=""
-          aria-label={intl.formatMessage({
-            id: "sidePane.addTab",
-          })}
-        >
-          <PlusIcon className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        {canOpenSelectionSideConversation ? (
-          <DropdownMenuItem
-            data-side-pane-add-item="selection-side-conversation"
-            onSelect={onOpenSelectionSideConversation}
-          >
-            <MessageSquareTextIcon className="size-4" />
-            <span>{intl.formatMessage({ id: "sidePane.selectionChat" })}</span>
-          </DropdownMenuItem>
-        ) : null}
-        {!isOfficeMode && !hasReviewTab ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              onOpenReviewTab();
-            }}
-          >
-            <FileDiffIcon className="size-4" />
-            <span>{intl.formatMessage({ id: "sidePane.review" })}</span>
-          </DropdownMenuItem>
-        ) : null}
-        {/* 画板入口未启用 */}
-        {/* <DropdownMenuItem
-          onSelect={() => {
-            onOpenWhiteboard();
-          }}
-        >
-          <PaletteIcon className="size-4" />
-          <span>{intl.formatMessage({ id: "whiteboard.title" })}</span>
-        </DropdownMenuItem> */}
-        {!isOfficeMode ? (
-          <DropdownMenuItem
-            data-side-pane-add-item="terminal"
-            onSelect={() => {
-              onOpenTerminalTab();
-            }}
-          >
-            <SquareTerminalIcon className="size-4" />
-            <span>{intl.formatMessage({ id: "terminal.title" })}</span>
-          </DropdownMenuItem>
-        ) : null}
-        {supportsEmbeddedBrowser ? (
-          <DropdownMenuItem
-            data-side-pane-add-item="browser"
-            onSelect={() => {
-              onOpenBrowserTab();
-            }}
-          >
-            <GlobeIcon className="size-4" />
-            <span>{intl.formatMessage({ id: "browser.title" })}</span>
-          </DropdownMenuItem>
-        ) : null}
-        {developerToolsEnabled ? (
-          <DropdownMenuItem
-            data-side-pane-add-item="developer-tools"
-            onSelect={() => {
-              onOpenDeveloperTools();
-            }}
-          >
-            <BugIcon className="size-4" />
-            <span>{intl.formatMessage({ id: "developerTools.title" })}</span>
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={isAddMenuOpen}
+      onOpenChange={setIsAddMenuOpen}
+      menu={{
+        items: addTabMenuItems,
+        onClick: ({ key }) => {
+          if (key === "selection-side-conversation") onOpenSelectionSideConversation();
+          else if (key === "review") onOpenReviewTab();
+          else if (key === "terminal") onOpenTerminalTab();
+          else if (key === "browser") onOpenBrowserTab();
+          else if (key === "developer-tools") onOpenDeveloperTools();
+        },
+      }}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-md"
+        className="shrink-0"
+        data-side-pane-add-trigger
+        data-side-pane-add-tab-trigger=""
+        aria-label={intl.formatMessage({
+          id: "sidePane.addTab",
+        })}
+      >
+        <PlusIcon className="size-4" />
+      </Button>
+    </Dropdown>
   );
   const openTabLauncherItemById: Record<OpenTabLauncherItemId, OpenTabLauncherItem> = {
     "selection-side-conversation": {

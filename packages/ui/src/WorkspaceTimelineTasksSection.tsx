@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { ZCodeTaskMeta } from "@zcode/shared";
 import { toast } from "@/components/ui/toast.js";
-import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { useGlobalTaskList } from "@/hooks/useGlobalTaskList.js";
 import { useLocalWorkspaceScopes } from "@/hooks/useLocalWorkspaceScopes.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -601,6 +601,180 @@ export function WorkspaceTimelineTasksSection({
     );
   }
 
+  const contextMenuContent =
+    contextMenuItem && contextMenuWorkspaceServices && contextMenuItemKey ? (
+      <TaskListItemContextMenuContent
+        workspacePath={contextMenuItem.workspacePath}
+        remoteSessionId={contextMenuWorkspaceServices.remoteSessionId}
+        task={contextMenuItem}
+        isPinned={false}
+        intl={intl}
+        onTogglePinTask={(_taskId, pinned) => {
+          // timeline 现在本地和远端分属两套缓存，pin 时需要同时维护成员关系。
+          // 否则远端任务会进入 pinned 后仍残留在 timeline 缓存里。
+          if (contextMenuItem.workspaceIdentity && pinned) {
+            useRemoteTimelineTaskStore
+              .getState()
+              .removeTask(
+                contextMenuItem.workspacePath,
+                contextMenuItem.taskId,
+                contextMenuItem.workspaceIdentity,
+              );
+            useRemotePinnedTaskStore.getState().upsertTask(contextMenuItem);
+          }
+          applyTaskQueryCacheMutation({
+            previousTask: contextMenuItem,
+            nextTask: contextMenuItem,
+            previousState: { pinned: false, archived: false },
+            nextState: { pinned, archived: false },
+          });
+          void contextMenuWorkspaceServices.services.zcodeTaskService
+            .setTaskPinned({
+              taskId: contextMenuItem.taskId,
+              workspacePath: contextMenuItem.workspacePath,
+              ...(contextMenuItem.workspaceIdentity
+                ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
+                : {}),
+              pinned,
+            })
+            .then((meta) => {
+              removeOptimisticTaskListItem(
+                contextMenuItem.workspacePath,
+                contextMenuItem.taskId,
+                contextMenuItem.workspaceIdentity,
+              );
+              if (contextMenuItem.workspaceIdentity && pinned) {
+                useRemotePinnedTaskStore.getState().upsertTask(meta);
+                useRemoteTimelineTaskStore
+                  .getState()
+                  .removeTask(
+                    contextMenuItem.workspacePath,
+                    contextMenuItem.taskId,
+                    contextMenuItem.workspaceIdentity,
+                  );
+              }
+              applyTaskQueryCacheMutation({
+                previousTask: contextMenuItem,
+                nextTask: meta,
+                previousState: { pinned, archived: false },
+                nextState: { pinned, archived: false },
+              });
+            })
+            .catch(() => {
+              if (contextMenuItem.workspaceIdentity && pinned) {
+                useRemotePinnedTaskStore
+                  .getState()
+                  .removeTask(
+                    contextMenuItem.workspacePath,
+                    contextMenuItem.taskId,
+                    contextMenuItem.workspaceIdentity,
+                  );
+                useRemoteTimelineTaskStore.getState().upsertTask(contextMenuItem, taskSortBy);
+              }
+              applyTaskQueryCacheMutation({
+                previousTask: contextMenuItem,
+                nextTask: contextMenuItem,
+                previousState: {
+                  pinned: false,
+                  archived: false,
+                },
+                nextState: { pinned: false, archived: false },
+              });
+              toast(
+                intl.formatMessage({
+                  id: "taskList.pinFailed",
+                }),
+              );
+            });
+        }}
+        onStartRenameTask={(_taskId, currentTitle) => {
+          setPendingArchiveItemKey(null);
+          setRenamingItemKey(contextMenuItemKey);
+          setRenameDraft(currentTitle ?? "");
+        }}
+        onArchiveTask={() => {
+          setPendingArchiveItemKey(null);
+          handleCancelRenameTask();
+          void contextMenuWorkspaceServices.services.zcodeTaskService
+            .archiveTask({
+              taskId: contextMenuItem.taskId,
+              workspacePath: contextMenuItem.workspacePath,
+              ...(contextMenuItem.workspaceIdentity
+                ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
+                : {}),
+            })
+            .then((meta) => {
+              removeTaskState(
+                contextMenuItem.workspacePath,
+                contextMenuItem.taskId,
+                contextMenuItem.workspaceIdentity,
+              );
+              if (contextMenuItem.workspaceIdentity) {
+                useRemoteTimelineTaskStore
+                  .getState()
+                  .removeTask(
+                    contextMenuItem.workspacePath,
+                    contextMenuItem.taskId,
+                    contextMenuItem.workspaceIdentity,
+                  );
+                useRemotePinnedTaskStore
+                  .getState()
+                  .removeTask(
+                    contextMenuItem.workspacePath,
+                    contextMenuItem.taskId,
+                    contextMenuItem.workspaceIdentity,
+                  );
+              }
+              applyTaskQueryCacheMutation({
+                previousTask: contextMenuItem,
+                nextTask: meta,
+                previousState: {
+                  pinned: false,
+                  archived: false,
+                },
+                nextState: { pinned: false, archived: true },
+              });
+            });
+        }}
+        onMarkTaskAsUnread={() => {
+          void contextMenuWorkspaceServices.services.zcodeTaskService
+            .setTaskUnread({
+              taskId: contextMenuItem.taskId,
+              workspacePath: contextMenuItem.workspacePath,
+              ...(contextMenuItem.workspaceIdentity
+                ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
+                : {}),
+              unread: true,
+            })
+            .then((meta) => {
+              setTaskUnreadIndicator(
+                contextMenuItem.workspacePath,
+                contextMenuItem.taskId,
+                true,
+                contextMenuItem.workspaceIdentity,
+              );
+              upsertOptimisticTaskListItem(
+                contextMenuItem.workspacePath,
+                meta,
+                contextMenuItem.workspaceIdentity,
+              );
+              if (contextMenuItem.workspaceIdentity) {
+                useRemoteTimelineTaskStore.getState().upsertTask(meta, taskSortBy);
+              }
+              applyTaskQueryCacheMutation({
+                previousTask: contextMenuItem,
+                nextTask: meta,
+                previousState: {
+                  pinned: false,
+                  archived: false,
+                },
+                nextState: { pinned: false, archived: false },
+              });
+            });
+        }}
+      />
+    ) : null;
+
   return (
     <div className="flex min-h-0 flex-col">
       {renamingItemKey !== null ? (
@@ -663,243 +837,73 @@ export function WorkspaceTimelineTasksSection({
           }}
         />
       ) : null}
-      <ContextMenu
+      <Dropdown
+        trigger={["contextMenu"]}
+        open={contextMenuItemKey !== null}
         onOpenChange={(open) => {
           if (!open) {
             setContextMenuItemKey(null);
           }
         }}
+        popupRender={() => contextMenuContent}
+        destroyOnHidden
       >
-        <ContextMenuTrigger asChild>
-          <ul className="space-y-1">
-            {timelineGroups.map((group) => {
-              const labelMessage = group.label ? getTaskTimelineGroupMessage(group.label) : null;
-              return (
-                <li key={group.key} className="space-y-0.5">
-                  {labelMessage ? (
-                    <div className="px-3 pt-2 pb-1 text-ui-base font-medium text-foreground-subtle">
-                      {intl.formatMessage({ id: labelMessage.id }, labelMessage.values)}
-                    </div>
-                  ) : null}
-                  <ul className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const itemKey = buildTimelineItemKey(
-                        item.workspacePath,
-                        item.taskId,
-                        item.workspaceIdentity,
-                      );
-                      const workspaceServices = workspaceServiceLookup.get(
-                        buildTaskWorkspaceKey(item.workspacePath, item.workspaceIdentity),
-                      );
-                      if (!workspaceServices) {
-                        return null;
-                      }
-                      const handlers = getTimelineTaskItemHandlers(itemKey);
-                      return (
-                        <MemoTaskItem
-                          key={itemKey}
-                          workspacePath={item.workspacePath}
-                          remoteSessionId={workspaceServices.remoteSessionId}
-                          task={item}
-                          isPinned={false}
-                          variant={taskRowVariant}
-                          isActive={
-                            // timeline 是跨 workspace 视图，active 判断必须使用 workspaceKey，避免同路径远端串高亮。
-                            buildTaskWorkspaceKey(item.workspacePath, item.workspaceIdentity) ===
-                              activeWorkspaceKey && item.taskId === activeTaskId
-                          }
-                          onSelectTask={handlers.onSelectTask}
-                          onArchiveTaskInline={handlers.onArchiveTaskInline}
-                          onCancelArchiveConfirm={handleCancelArchiveConfirm}
-                          isArchiveConfirming={pendingArchiveItemKey === itemKey}
-                          onTogglePinTask={handlers.onTogglePinTask}
-                          onStartRenameTask={handlers.onStartRenameTask}
-                          onArchiveTask={handlers.onArchiveTask}
-                          onMarkTaskAsUnread={handlers.onMarkTaskAsUnread}
-                          onOpenTaskContextMenu={handlers.onOpenTaskContextMenu}
-                          intl={intl}
-                        />
-                      );
-                    })}
-                  </ul>
-                </li>
-              );
-            })}
-          </ul>
-        </ContextMenuTrigger>
-        {contextMenuItem && contextMenuWorkspaceServices && contextMenuItemKey ? (
-          <TaskListItemContextMenuContent
-            workspacePath={contextMenuItem.workspacePath}
-            remoteSessionId={contextMenuWorkspaceServices.remoteSessionId}
-            task={contextMenuItem}
-            isPinned={false}
-            intl={intl}
-            onTogglePinTask={(_taskId, pinned) => {
-              // timeline 现在本地和远端分属两套缓存，pin 时需要同时维护成员关系。
-              // 否则远端任务会进入 pinned 后仍残留在 timeline 缓存里。
-              if (contextMenuItem.workspaceIdentity && pinned) {
-                useRemoteTimelineTaskStore
-                  .getState()
-                  .removeTask(
-                    contextMenuItem.workspacePath,
-                    contextMenuItem.taskId,
-                    contextMenuItem.workspaceIdentity,
-                  );
-                useRemotePinnedTaskStore.getState().upsertTask(contextMenuItem);
-              }
-              applyTaskQueryCacheMutation({
-                previousTask: contextMenuItem,
-                nextTask: contextMenuItem,
-                previousState: { pinned: false, archived: false },
-                nextState: { pinned, archived: false },
-              });
-              void contextMenuWorkspaceServices.services.zcodeTaskService
-                .setTaskPinned({
-                  taskId: contextMenuItem.taskId,
-                  workspacePath: contextMenuItem.workspacePath,
-                  ...(contextMenuItem.workspaceIdentity
-                    ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
-                    : {}),
-                  pinned,
-                })
-                .then((meta) => {
-                  removeOptimisticTaskListItem(
-                    contextMenuItem.workspacePath,
-                    contextMenuItem.taskId,
-                    contextMenuItem.workspaceIdentity,
-                  );
-                  if (contextMenuItem.workspaceIdentity && pinned) {
-                    useRemotePinnedTaskStore.getState().upsertTask(meta);
-                    useRemoteTimelineTaskStore
-                      .getState()
-                      .removeTask(
-                        contextMenuItem.workspacePath,
-                        contextMenuItem.taskId,
-                        contextMenuItem.workspaceIdentity,
-                      );
-                  }
-                  applyTaskQueryCacheMutation({
-                    previousTask: contextMenuItem,
-                    nextTask: meta,
-                    previousState: { pinned, archived: false },
-                    nextState: { pinned, archived: false },
-                  });
-                })
-                .catch(() => {
-                  if (contextMenuItem.workspaceIdentity && pinned) {
-                    useRemotePinnedTaskStore
-                      .getState()
-                      .removeTask(
-                        contextMenuItem.workspacePath,
-                        contextMenuItem.taskId,
-                        contextMenuItem.workspaceIdentity,
-                      );
-                    useRemoteTimelineTaskStore.getState().upsertTask(contextMenuItem, taskSortBy);
-                  }
-                  applyTaskQueryCacheMutation({
-                    previousTask: contextMenuItem,
-                    nextTask: contextMenuItem,
-                    previousState: {
-                      pinned: false,
-                      archived: false,
-                    },
-                    nextState: { pinned: false, archived: false },
-                  });
-                  toast(
-                    intl.formatMessage({
-                      id: "taskList.pinFailed",
-                    }),
-                  );
-                });
-            }}
-            onStartRenameTask={(_taskId, currentTitle) => {
-              setPendingArchiveItemKey(null);
-              setRenamingItemKey(contextMenuItemKey);
-              setRenameDraft(currentTitle ?? "");
-            }}
-            onArchiveTask={() => {
-              setPendingArchiveItemKey(null);
-              handleCancelRenameTask();
-              void contextMenuWorkspaceServices.services.zcodeTaskService
-                .archiveTask({
-                  taskId: contextMenuItem.taskId,
-                  workspacePath: contextMenuItem.workspacePath,
-                  ...(contextMenuItem.workspaceIdentity
-                    ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
-                    : {}),
-                })
-                .then((meta) => {
-                  removeTaskState(
-                    contextMenuItem.workspacePath,
-                    contextMenuItem.taskId,
-                    contextMenuItem.workspaceIdentity,
-                  );
-                  if (contextMenuItem.workspaceIdentity) {
-                    useRemoteTimelineTaskStore
-                      .getState()
-                      .removeTask(
-                        contextMenuItem.workspacePath,
-                        contextMenuItem.taskId,
-                        contextMenuItem.workspaceIdentity,
-                      );
-                    useRemotePinnedTaskStore
-                      .getState()
-                      .removeTask(
-                        contextMenuItem.workspacePath,
-                        contextMenuItem.taskId,
-                        contextMenuItem.workspaceIdentity,
-                      );
-                  }
-                  applyTaskQueryCacheMutation({
-                    previousTask: contextMenuItem,
-                    nextTask: meta,
-                    previousState: {
-                      pinned: false,
-                      archived: false,
-                    },
-                    nextState: { pinned: false, archived: true },
-                  });
-                });
-            }}
-            onMarkTaskAsUnread={() => {
-              void contextMenuWorkspaceServices.services.zcodeTaskService
-                .setTaskUnread({
-                  taskId: contextMenuItem.taskId,
-                  workspacePath: contextMenuItem.workspacePath,
-                  ...(contextMenuItem.workspaceIdentity
-                    ? { workspaceIdentity: contextMenuItem.workspaceIdentity }
-                    : {}),
-                  unread: true,
-                })
-                .then((meta) => {
-                  setTaskUnreadIndicator(
-                    contextMenuItem.workspacePath,
-                    contextMenuItem.taskId,
-                    true,
-                    contextMenuItem.workspaceIdentity,
-                  );
-                  upsertOptimisticTaskListItem(
-                    contextMenuItem.workspacePath,
-                    meta,
-                    contextMenuItem.workspaceIdentity,
-                  );
-                  if (contextMenuItem.workspaceIdentity) {
-                    useRemoteTimelineTaskStore.getState().upsertTask(meta, taskSortBy);
-                  }
-                  applyTaskQueryCacheMutation({
-                    previousTask: contextMenuItem,
-                    nextTask: meta,
-                    previousState: {
-                      pinned: false,
-                      archived: false,
-                    },
-                    nextState: { pinned: false, archived: false },
-                  });
-                });
-            }}
-          />
-        ) : null}
-      </ContextMenu>
+        <ul className="space-y-1">
+          {timelineGroups.map((group) => {
+            const labelMessage = group.label ? getTaskTimelineGroupMessage(group.label) : null;
+            return (
+              <li key={group.key} className="space-y-0.5">
+                {labelMessage ? (
+                  <div className="px-3 pt-2 pb-1 text-ui-base font-medium text-foreground-subtle">
+                    {intl.formatMessage({ id: labelMessage.id }, labelMessage.values)}
+                  </div>
+                ) : null}
+                <ul className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const itemKey = buildTimelineItemKey(
+                      item.workspacePath,
+                      item.taskId,
+                      item.workspaceIdentity,
+                    );
+                    const workspaceServices = workspaceServiceLookup.get(
+                      buildTaskWorkspaceKey(item.workspacePath, item.workspaceIdentity),
+                    );
+                    if (!workspaceServices) {
+                      return null;
+                    }
+                    const handlers = getTimelineTaskItemHandlers(itemKey);
+                    return (
+                      <MemoTaskItem
+                        key={itemKey}
+                        workspacePath={item.workspacePath}
+                        remoteSessionId={workspaceServices.remoteSessionId}
+                        task={item}
+                        isPinned={false}
+                        variant={taskRowVariant}
+                        isActive={
+                          // timeline 是跨 workspace 视图，active 判断必须使用 workspaceKey，避免同路径远端串高亮。
+                          buildTaskWorkspaceKey(item.workspacePath, item.workspaceIdentity) ===
+                            activeWorkspaceKey && item.taskId === activeTaskId
+                        }
+                        onSelectTask={handlers.onSelectTask}
+                        onArchiveTaskInline={handlers.onArchiveTaskInline}
+                        onCancelArchiveConfirm={handleCancelArchiveConfirm}
+                        isArchiveConfirming={pendingArchiveItemKey === itemKey}
+                        onTogglePinTask={handlers.onTogglePinTask}
+                        onStartRenameTask={handlers.onStartRenameTask}
+                        onArchiveTask={handlers.onArchiveTask}
+                        onMarkTaskAsUnread={handlers.onMarkTaskAsUnread}
+                        onOpenTaskContextMenu={handlers.onOpenTaskContextMenu}
+                        intl={intl}
+                      />
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      </Dropdown>
       {syncingRemoteWorkspaces ? <TaskListRemoteSyncHint /> : null}
       {canLoadMore ? (
         <div className="cursor-pointer pl-8.5 pb-4">

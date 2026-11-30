@@ -1,3 +1,5 @@
+// antd 迁移说明：保留 Radix。DnD 重排、keep-alive TabsContent 与 asChild
+// 触发器是 antd Tabs 不支持的复合形态。
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Tabs as TabsPrimitive } from "radix-ui";

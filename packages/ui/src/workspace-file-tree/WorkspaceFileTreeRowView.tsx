@@ -4,16 +4,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { AlertCircle, ChevronRight, LoaderCircle } from "lucide-react";
 import { TID_WORKSPACE_FILE_TREE_ROW, testId } from "@zcode/shared";
 import { cn } from "@/components/lib/utils.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { toast } from "@/components/ui/toast.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useFileContextActions } from "@/hooks/useFileContextActions.js";
@@ -349,50 +340,66 @@ export function WorkspaceFileTreeRowView({
       className={cn(layout === "absolute" ? "absolute left-0 top-0 w-full px-1" : "w-full")}
       style={rowStyle}
     >
-      <ContextMenu>
-        <ContextMenuTrigger asChild>{rowElement}</ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          <ContextMenuItem disabled={!canOpenPrimary} onSelect={handleOpenPrimary}>
-            {/* 修复：第一项之前复用了默认外部应用文案，Finder/Explorer 置顶后会显示成“在 Finder 中打开”。
-                这里改为复用行主动作：文件打开预览，目录走当前行的展开/收起逻辑。 */}
-            {contextMenuLabels.open}
-          </ContextMenuItem>
-          <ContextMenuSub>
-            <ContextMenuSubTrigger disabled={isDeletedFile || installedEditors.length === 0}>
-              {contextMenuLabels.openWith}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44">
-              {installedEditors.map((editor) => (
-                <ContextMenuItem key={editor.id} onSelect={() => void handleOpenInEditor(editor)}>
-                  {editor.name}
-                </ContextMenuItem>
-              ))}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-          {canOpenInBrowser ? (
-            <ContextMenuItem onSelect={handleOpenInBrowser}>
-              {contextMenuLabels.openInBrowser}
-            </ContextMenuItem>
-          ) : null}
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            disabled={!canRevealInFileManager}
-            onSelect={() => void handleRevealInFileManager()}
-          >
-            {contextMenuLabels.reveal}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void handleCopyAbsolutePath()}>
-            {contextMenuLabels.copyAbsolutePath}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void handleCopyRelativePath()}>
-            {contextMenuLabels.copyRelativePath}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => dispatchWorkspaceFileAddToChat(workspaceFilePayload)}>
-            {contextMenuLabels.addToChat}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+      <Dropdown
+        trigger={["contextMenu"]}
+        classNames={{ root: "w-52" }}
+        menu={{
+          items: [
+            {
+              // 修复：第一项之前复用了默认外部应用文案，Finder/Explorer 置顶后会显示成“在 Finder 中打开”。
+              // 这里改为复用行主动作：文件打开预览，目录走当前行的展开/收起逻辑。
+              key: "open",
+              label: contextMenuLabels.open,
+              disabled: !canOpenPrimary,
+            },
+            {
+              key: "open-with",
+              label: contextMenuLabels.openWith,
+              disabled: isDeletedFile || installedEditors.length === 0,
+              children: installedEditors.map((editor) => ({
+                key: `editor:${editor.id}`,
+                label: editor.name,
+              })),
+            },
+            ...(canOpenInBrowser
+              ? [{ key: "open-in-browser", label: contextMenuLabels.openInBrowser }]
+              : []),
+            { type: "divider" as const },
+            {
+              key: "reveal",
+              label: contextMenuLabels.reveal,
+              disabled: !canRevealInFileManager,
+            },
+            { key: "copy-absolute-path", label: contextMenuLabels.copyAbsolutePath },
+            { key: "copy-relative-path", label: contextMenuLabels.copyRelativePath },
+            { type: "divider" as const },
+            { key: "add-to-chat", label: contextMenuLabels.addToChat },
+          ],
+          onClick: ({ key }) => {
+            const keyString = String(key);
+            if (keyString === "open") {
+              handleOpenPrimary();
+            } else if (keyString === "open-in-browser") {
+              handleOpenInBrowser();
+            } else if (keyString === "reveal") {
+              void handleRevealInFileManager();
+            } else if (keyString === "copy-absolute-path") {
+              void handleCopyAbsolutePath();
+            } else if (keyString === "copy-relative-path") {
+              void handleCopyRelativePath();
+            } else if (keyString === "add-to-chat") {
+              dispatchWorkspaceFileAddToChat(workspaceFilePayload);
+            } else if (keyString.startsWith("editor:")) {
+              const editor = installedEditors.find((item) => `editor:${item.id}` === keyString);
+              if (editor) {
+                void handleOpenInEditor(editor);
+              }
+            }
+          },
+        }}
+      >
+        {rowElement}
+      </Dropdown>
     </div>
   );
 }

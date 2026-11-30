@@ -4,12 +4,7 @@ import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { Tooltip } from "antd";
 import { ToolSummaryRow, type ToolSummaryAction } from "@/ToolCallBlocks/ToolSummaryRow.js";
 import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
 
@@ -242,51 +237,51 @@ function ToolLayoutComponent({
       statusTooltip ? (
         // 失败态不再强制展开内容，错误详情改挂到状态文字 tooltip 上，
         // 这样 edit 卡片保持和成功态一致的展开逻辑，同时仍然能在 hover 时拿到报错原因。
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-help">
-                {statusLabel}
+        <Tooltip
+          placement="topLeft"
+          color="var(--color-tooltip)"
+          styles={{ container: { maxWidth: "24rem" } }}
+          title={
+            <span className="flex max-w-96 items-center gap-2">
+              <span className="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap break-words">
+                {statusTooltip}
               </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" align="start" className="max-w-96">
-              <div className="flex max-w-96 items-center gap-2">
-                <span className="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap break-words">
-                  {statusTooltip}
-                </span>
-                {typeof statusTooltip === "string" && statusTooltip.trim().length > 0 ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-md"
-                    className="shrink-0"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      handleCopyFailureTooltip();
-                    }}
-                    title={intl.formatMessage({
-                      id: isFailureTooltipCopied
-                        ? "chat.toolCall.copyError.copied"
-                        : "chat.toolCall.copyError",
-                    })}
-                    aria-label={intl.formatMessage({
-                      id: isFailureTooltipCopied
-                        ? "chat.toolCall.copyError.copied"
-                        : "chat.toolCall.copyError",
-                    })}
-                  >
-                    {isFailureTooltipCopied ? (
-                      <CheckIcon className="size-3" />
-                    ) : (
-                      <CopyIcon className="size-3" />
-                    )}
-                  </Button>
-                ) : null}
-              </div>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+              {typeof statusTooltip === "string" && statusTooltip.trim().length > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-md"
+                  className="shrink-0"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    handleCopyFailureTooltip();
+                  }}
+                  title={intl.formatMessage({
+                    id: isFailureTooltipCopied
+                      ? "chat.toolCall.copyError.copied"
+                      : "chat.toolCall.copyError",
+                  })}
+                  aria-label={intl.formatMessage({
+                    id: isFailureTooltipCopied
+                      ? "chat.toolCall.copyError.copied"
+                      : "chat.toolCall.copyError",
+                  })}
+                >
+                  {isFailureTooltipCopied ? (
+                    <CheckIcon className="size-3" />
+                  ) : (
+                    <CopyIcon className="size-3" />
+                  )}
+                </Button>
+              ) : null}
+            </span>
+          }
+        >
+          <span className="cursor-help whitespace-nowrap underline decoration-dotted underline-offset-2">
+            {statusLabel}
+          </span>
+        </Tooltip>
       ) : (
         <span className="whitespace-nowrap">{statusLabel}</span>
       )

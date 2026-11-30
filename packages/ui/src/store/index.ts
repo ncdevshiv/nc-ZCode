@@ -5,7 +5,7 @@
  * 广播频道前缀 "state:" 表示状态同步类消息。
  */
 import { create } from "zustand";
-import type { IBroadcastService, BroadcastMessage } from "@zcode/services";
+import type { IBroadcastService } from "@zcode/services";
 import type { OAuthProviderId, UserInfo } from "@zcode/shared";
 import type { CodingPlanResetType } from "@zcode/shared";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
@@ -23,7 +23,10 @@ import {
   type CodingPlanQuotaResetAutoPlayedSlot,
 } from "@/store/codingPlanQuotaResetState.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
-import { readSafeLocalStorage, writeSafeLocalStorage } from "@/lib/browserEnvironment.js";
+import {
+  readSafeLocalStorage,
+  writeSafeLocalStorage,
+} from "@/lib/browserEnvironment.js";
 import {
   applyUiFontSizePx,
   loadUiFontSizePx,
@@ -31,13 +34,24 @@ import {
   UI_FONT_SIZE_STORAGE_KEY,
 } from "@/lib/uiFontSize.js";
 import {
+  attachStoreBroadcast,
+  applyInitialStoreSideEffects,
+  createSystemThemeSync,
+} from "@/store/storeBroadcast.js";
+import {
   isTaskNotificationEnabled,
   isTaskNotificationSoundPreferenceEnabled,
   persistTaskNotificationEnabled,
   persistTaskNotificationSoundEnabled,
 } from "@/lib/taskNotificationPreferences.js";
 import type { Theme } from "../useTheme.js";
-import { applyTheme, normalizeThemePreference, resolveTheme } from "../useTheme.js";
+import {
+  applyTheme,
+  normalizeThemePreference,
+  resolveTheme,
+} from "../useTheme.js";
+import type { CustomThemeSliceState } from "@/store/customThemeSlice.js";
+import { createCustomThemeSlice } from "@/store/customThemeSlice.js";
 
 import {
   INTERFACE_MODE_STORAGE_KEY,
@@ -99,7 +113,7 @@ function loadPerformanceMode(): boolean {
 // State 定义
 // ============================================================================
 
-export interface ZCodeState {
+export interface ZCodeState extends CustomThemeSliceState {
   /** 展示详情偏好，不改变 Agent 权限或执行能力。 */
   interfaceMode: InterfaceMode;
   setInterfaceMode: (mode: InterfaceMode) => void;
@@ -145,8 +159,6 @@ export interface ZCodeState {
   /** OAuth 回调错误（Root 层写入，统一登录入口读取） */
   oauthError: string | null;
   setOAuthError: (error: string | null) => void;
-  oauthPollingActive: boolean;
-  setOAuthPollingActive: (active: boolean) => void;
   oauthSuccessSeq: number;
   lastOAuthSuccessProvider: OAuthProviderId | null;
   markOAuthSuccess: (provider?: OAuthProviderId) => void;
@@ -161,7 +173,10 @@ export interface ZCodeState {
   } | null;
   /** 当前统一登录尝试；购买等后续动作通过 id 只续接自己发起的 OAuth。 */
   loginEntryAttempt: LoginEntryAttempt | null;
-  requestLoginEntry: (providerId?: OAuthProviderId, purpose?: LoginEntryPurpose) => number;
+  requestLoginEntry: (
+    providerId?: OAuthProviderId,
+    purpose?: LoginEntryPurpose,
+  ) => number;
   clearLoginEntryRequest: (requestId?: number) => void;
   markLoginEntryAttemptStatus: (
     requestId: number,
@@ -176,7 +191,10 @@ export interface ZCodeState {
     CodingPlanQuotaResetAutomaticObservations
   >;
   /** 自动完成提示"多窗口只播一次"的已播 used_at 记录；窗口内存态，可被广播合并。 */
-  codingPlanQuotaResetAutoPlayedBySource: Record<string, CodingPlanQuotaResetAutoPlayedSlot>;
+  codingPlanQuotaResetAutoPlayedBySource: Record<
+    string,
+    CodingPlanQuotaResetAutoPlayedSlot
+  >;
   /** 写入服务端 status / 手动 use 对账后的状态；entry 为 null 表示清空该类型。 */
   setCodingPlanQuotaResetUiEntry: (
     sourceKey: string,
@@ -208,17 +226,6 @@ export interface ZCodeState {
 }
 
 // ============================================================================
-// 需要广播的字段 —— 只有这些字段的变更会发送给其他窗口
-// ============================================================================
-
-const BROADCAST_FIELDS = new Set(["theme", "locale", "uiFontSizePx", "interfaceMode"]);
-
-type BroadcastField = "theme" | "locale" | "uiFontSizePx" | "interfaceMode";
-
-/** 广播频道名前缀 */
-const STATE_CHANNEL_PREFIX = "state:";
-
-// ============================================================================
 // Store 创建工厂
 // ============================================================================
 
@@ -233,20 +240,17 @@ export function createZCodeStore(
     initialIsRestoringOAuthSession?: boolean;
   } = {},
 ) {
-  /** 标记：正在应用来自广播的更新，此时不再重复广播（防止循环） */
-  let applyingBroadcast = false;
   let loginEntryRequestSeq = 0;
-  let cleanupSystemThemeListener: (() => void) | null = null;
-  let syncSystemThemeListener = (_theme: Theme) => {};
 
   const useStore = create<ZCodeState>()((set, get) => ({
-    interfaceMode: normalizeInterfaceMode(readSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY)),
+    interfaceMode: normalizeInterfaceMode(
+      readSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY),
+    ),
     setInterfaceMode: (mode) => {
       const interfaceMode = normalizeInterfaceMode(mode);
       if (get().interfaceMode !== interfaceMode) {
         logger.debug("[InterfaceMode] 切换界面模式", {
           interfaceMode,
-          source: applyingBroadcast ? "broadcast" : "local",
         });
       }
       writeSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY, interfaceMode);
@@ -254,15 +258,23 @@ export function createZCodeStore(
     },
     // 默认主题统一收敛到 Zai dark，避免首次启动时 store 与其他主题入口表现不一致。
     // 仍然优先尊重 localStorage 中已保存的用户选择，不覆盖已有偏好。
-    theme: normalizeThemePreference((readSafeLocalStorage("zcode-theme") as Theme) || "zai-dark"),
+    theme: normalizeThemePreference(
+      (readSafeLocalStorage("zcode-theme") as Theme) || "zai-dark",
+    ),
     setTheme: (theme: Theme) => {
       const normalizedTheme = normalizeThemePreference(theme);
       writeSafeLocalStorage("zcode-theme", normalizedTheme);
-      syncSystemThemeListener(normalizedTheme);
+      systemThemeSync.sync(normalizedTheme);
       applyTheme(normalizedTheme);
 
       set({ theme: normalizedTheme });
     },
+
+    // 自定义主题切片：定义持久化在 localStorage，激活 id 跨窗口广播。
+    ...createCustomThemeSlice(
+      (partial) => set(partial),
+      () => get(),
+    ),
 
     locale: readSafeLocalStorage("zcode-locale") || "zh-CN",
     setLocale: (locale: string) => {
@@ -288,14 +300,20 @@ export function createZCodeStore(
     uiFontSizePx: loadUiFontSizePx(),
     setUiFontSizePx: (fontSizePx: number) => {
       const normalizedFontSizePx = normalizeUiFontSizePx(fontSizePx);
-      writeSafeLocalStorage(UI_FONT_SIZE_STORAGE_KEY, String(normalizedFontSizePx));
+      writeSafeLocalStorage(
+        UI_FONT_SIZE_STORAGE_KEY,
+        String(normalizedFontSizePx),
+      );
       applyUiFontSizePx(normalizedFontSizePx);
       set({ uiFontSizePx: normalizedFontSizePx });
     },
 
     performanceMode: loadPerformanceMode(),
     setPerformanceMode: (enabled: boolean) => {
-      writeSafeLocalStorage(PERFORMANCE_MODE_STORAGE_KEY, enabled ? "true" : "false");
+      writeSafeLocalStorage(
+        PERFORMANCE_MODE_STORAGE_KEY,
+        enabled ? "true" : "false",
+      );
       set({ performanceMode: enabled });
     },
 
@@ -317,16 +335,17 @@ export function createZCodeStore(
       set((state) => ({
         user,
         authSessionSeq:
-          state.user === null && user !== null ? state.authSessionSeq + 1 : state.authSessionSeq,
+          state.user === null && user !== null
+            ? state.authSessionSeq + 1
+            : state.authSessionSeq,
       })),
 
     isRestoringOAuthSession: options.initialIsRestoringOAuthSession ?? false,
-    setIsRestoringOAuthSession: (restoring: boolean) => set({ isRestoringOAuthSession: restoring }),
+    setIsRestoringOAuthSession: (restoring: boolean) =>
+      set({ isRestoringOAuthSession: restoring }),
 
     oauthError: null,
     setOAuthError: (error: string | null) => set({ oauthError: error }),
-    oauthPollingActive: false,
-    setOAuthPollingActive: (active: boolean) => set({ oauthPollingActive: active }),
     oauthSuccessSeq: 0,
     lastOAuthSuccessProvider: null,
     markOAuthSuccess: (provider?: OAuthProviderId) =>
@@ -343,7 +362,10 @@ export function createZCodeStore(
       })),
     loginEntryRequest: null,
     loginEntryAttempt: null,
-    requestLoginEntry: (providerId?: OAuthProviderId, purpose?: LoginEntryPurpose) => {
+    requestLoginEntry: (
+      providerId?: OAuthProviderId,
+      purpose?: LoginEntryPurpose,
+    ) => {
       const id = ++loginEntryRequestSeq;
       const attempt: LoginEntryAttempt = {
         id,
@@ -363,7 +385,10 @@ export function createZCodeStore(
     },
     clearLoginEntryRequest: (requestId?: number) =>
       set((state) => {
-        if (requestId !== undefined && state.loginEntryRequest?.id !== requestId) {
+        if (
+          requestId !== undefined &&
+          state.loginEntryRequest?.id !== requestId
+        ) {
           return {};
         }
         return { loginEntryRequest: null };
@@ -393,107 +418,51 @@ export function createZCodeStore(
     newUserOnboardingOpen: false,
     setNewUserOnboardingOpen: (open) => set({ newUserOnboardingOpen: open }),
     onboardingDialogRequested: false,
-    requestOnboardingDialog: (entry) => set({ onboardingDialogRequested: entry ?? true }),
-    clearOnboardingDialogRequest: () => set({ onboardingDialogRequested: false }),
+    requestOnboardingDialog: (entry) =>
+      set({ onboardingDialogRequested: entry ?? true }),
+    clearOnboardingDialogRequest: () =>
+      set({ onboardingDialogRequested: false }),
   }));
 
-  syncSystemThemeListener = (theme: Theme) => {
-    cleanupSystemThemeListener?.();
-    cleanupSystemThemeListener = null;
-
-    if (theme !== "system" || typeof window === "undefined") {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemThemeChange = () => {
-      if (useStore.getState().theme !== "system") {
-        return;
-      }
-
-      // system 模式需要持续订阅系统亮暗变化，不能只在切换到 system 的瞬间应用一次。
-      // 否则用户后续切系统主题时，DOM 上的 dark class 不会同步更新，看起来就像“跟随系统失效”。
-      applyTheme("system");
-    };
-
-    if (typeof mediaQuery.addEventListener === "function") {
-      mediaQuery.addEventListener("change", handleSystemThemeChange);
-      cleanupSystemThemeListener = () => {
-        mediaQuery.removeEventListener("change", handleSystemThemeChange);
-      };
-      return;
-    }
-
-    // 某些 Electron / Chromium 组合仍然只支持旧版 MediaQueryList listener API。
-    // 如果这里只调用 addEventListener，system 模式切系统主题时会完全收不到通知。
-    mediaQuery.addListener(handleSystemThemeChange);
-    cleanupSystemThemeListener = () => {
-      mediaQuery.removeListener(handleSystemThemeChange);
-    };
-  };
-
-  // Zustand v5 的 setState 在 replace=true/false 上使用了不同重载，
-  // 之前直接包一层并透传 replace，会在严格类型下落到互不兼容的签名分支。
-  // 这里改成订阅状态变化后再广播，只比较真正需要跨窗口同步的字段，逻辑更直观，也避免重载冲突。
-  useStore.subscribe((state, prevState) => {
-    if (applyingBroadcast) {
-      return;
-    }
-
-    for (const field of BROADCAST_FIELDS as Set<BroadcastField>) {
-      if (state[field] === prevState[field]) {
-        continue;
-      }
-
-      broadcastService.send({
-        channel: `${STATE_CHANNEL_PREFIX}${field}`,
-        payload: state[field],
-      });
-    }
+  const systemThemeSync = createSystemThemeSync({
+    getTheme: () => useStore.getState().theme,
+    onStoreThemeChange: (listener) =>
+      useStore.subscribe((state, prevState) => {
+        if (state.theme !== prevState.theme) {
+          listener(state);
+        }
+      }),
   });
 
-  // 监听来自其他窗口的广播
-  broadcastService.onMessage((msg: BroadcastMessage) => {
-    // 自动完成"多窗口只播一次"。其他窗口广播已播 used_at 后，本窗口合并
-    // played 记录并收起正在播放的同 used_at 提示；本地回声已在解析阶段被忽略。
+  // 自动完成"多窗口只播一次"。其他窗口广播已播 used_at 后，本窗口合并
+  // played 记录并收起正在播放的同 used_at 提示；本地回声已在解析阶段被忽略。
+  broadcastService.onMessage((msg) => {
     const autoPlayed = parseCodingPlanQuotaResetAutoPlayedBroadcastMessage(msg);
     if (autoPlayed) {
-      useStore.setState((state) => applyCodingPlanQuotaResetAutoPlayedBroadcast(state, autoPlayed));
-      return;
-    }
-
-    if (!msg.channel.startsWith(STATE_CHANNEL_PREFIX)) return;
-
-    const field = msg.channel.slice(STATE_CHANNEL_PREFIX.length) as BroadcastField;
-    if (!BROADCAST_FIELDS.has(field)) return;
-
-    applyingBroadcast = true;
-    try {
-      // 调用对应的 setter，确保副作用（localStorage、DOM）也执行
-      const state = useStore.getState();
-      if (field === "theme" && typeof msg.payload === "string") {
-        state.setTheme(msg.payload as Theme);
-      } else if (field === "locale" && typeof msg.payload === "string") {
-        state.setLocale(msg.payload);
-      } else if (
-        field === "interfaceMode" &&
-        (msg.payload === "office" || msg.payload === "coding")
-      ) {
-        state.setInterfaceMode(normalizeInterfaceMode(msg.payload));
-      } else if (field === "uiFontSizePx" && typeof msg.payload === "number") {
-        state.setUiFontSizePx(msg.payload);
-      }
-    } finally {
-      applyingBroadcast = false;
+      useStore.setState((state) =>
+        applyCodingPlanQuotaResetAutoPlayedBroadcast(state, autoPlayed),
+      );
     }
   });
 
-  syncSystemThemeListener(useStore.getState().theme);
-  applyTheme(useStore.getState().theme);
-  applyUiFontSizePx(useStore.getState().uiFontSizePx);
-  document.documentElement.classList.toggle(
-    "dark",
-    resolveTheme(useStore.getState().theme) === "dark",
+  attachStoreBroadcast({
+    broadcastService,
+    useStore: {
+      subscribe: (listener) =>
+        useStore.subscribe((state, prevState) => {
+          listener(
+            state as unknown as Record<string, unknown>,
+            prevState as unknown as Record<string, unknown>,
+          );
+        }),
+      getState: () => useStore.getState() as never,
+    },
+  });
+
+  systemThemeSync.sync(useStore.getState().theme);
+  applyInitialStoreSideEffects(
+    () => useStore.getState() as never,
+    resolveTheme,
   );
 
   return useStore;

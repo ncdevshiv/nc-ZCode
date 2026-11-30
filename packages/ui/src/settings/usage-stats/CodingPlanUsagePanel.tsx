@@ -15,7 +15,7 @@ import { LocalizedCodingPlanQuotaResetAction } from "@/components/coding-plan-qu
 import { CodingPlanQuotaResetOpportunity } from "@/components/coding-plan-quota-reset/CodingPlanQuotaResetOpportunity.js";
 import { buildCodingPlanQuotaResetDialogConfig } from "@/components/coding-plan-quota-reset/buildCodingPlanQuotaResetDialogConfig.js";
 import { Button } from "@/components/ui/button.js";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
+import { Segmented } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { BUILTIN_MODEL_PROVIDER_IDS } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -44,8 +44,6 @@ import {
 import { UsageStatsErrorNotice } from "@/settings/usage-stats/UsageStatsErrorNotice.js";
 import { UsageHeatmap } from "@/settings/usage-stats/UsageHeatmap.js";
 import {
-  USAGE_STATS_TABS_LIST_CLASS,
-  USAGE_STATS_TABS_TRIGGER_CLASS,
   UsageEmptyState,
   formatCompactNumber,
   formatCompactTokenUsage,
@@ -1067,14 +1065,13 @@ function SegmentedTabs<T extends string>({
 }) {
   const { intl } = useZCodeIntl();
   return (
-    <Tabs value={value} onValueChange={(next) => onChange(next as T)}>
-      <TabsList className={USAGE_STATS_TABS_LIST_CLASS}>
-        {options.map((option) => (
-          <TabsTrigger key={option} value={option} className={USAGE_STATS_TABS_TRIGGER_CLASS}>
-            {intl.formatMessage({ id: `${labelIdPrefix}.${option}` })}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <Segmented
+      options={options.map((option) => ({
+        label: intl.formatMessage({ id: `${labelIdPrefix}.${option}` }),
+        value: option,
+      }))}
+      value={value}
+      onChange={(next) => onChange(next as T)}
+    />
   );
 }

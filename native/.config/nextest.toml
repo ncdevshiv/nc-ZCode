@@ -4,6 +4,11 @@
 #
 # The workspace root is native/, so this file must stay at native/.config/nextest.toml.
 # Tier commands are exposed through package.json (`bun run native:test:fast`, etc.).
+#
+# BLOCKER: never use bare `cargo test` / `cargo test --workspace` to validate
+# this repository — it ignores these groups. See AGENTS.md §"Blocker: never
+# run bare `cargo test` on the native workspace". A timeout must trigger a
+# different command, never an identical retry.
 
 [profile.default]
 fail-fast = true

@@ -1,11 +1,6 @@
 import { TID_AUTOMATION_CREATE_MANUALLY, TID_AUTOMATION_CREATE_MENU } from "@zcode/shared";
+import { Dropdown } from "antd";
 import type { ReactNode } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { AutomationSwitchToggle } from "@/settings/AutomationSwitchToggle.js";
 import { AutomationChevronDownIcon, AutomationInfoIcon } from "@/settings/AutomationIcons.js";
@@ -109,36 +104,43 @@ export function AutomationCreateDropdown({
 }) {
   const { intl } = useZCodeIntl();
   return (
-    <DropdownMenu>
-      <div className="inline-flex h-7 items-center overflow-hidden rounded-lg">
+    <div className="inline-flex h-7 items-center overflow-hidden rounded-lg">
+      <Button
+        type="button"
+        variant="default"
+        size="default"
+        className="rounded-none border-0"
+        data-testid={TID_AUTOMATION_CREATE_MANUALLY}
+        onClick={onManually}
+      >
+        {intl.formatMessage({ id: "automations.createManually" })}
+      </Button>
+      {/* Dropdown 只包住 chevron：整组若作为触发器，主按钮点击也会展开菜单。 */}
+      <Dropdown
+        trigger={["click"]}
+        // 原 align="end" + sideOffset=4 → 右下弹出。
+        placement="bottomRight"
+        menu={{
+          items: [
+            {
+              key: "via-chat",
+              label: intl.formatMessage({ id: "automations.createViaChat" }),
+            },
+          ],
+          onClick: () => onViaChat(),
+        }}
+      >
         <Button
           type="button"
           variant="default"
-          size="default"
-          className="rounded-none border-0"
-          data-testid={TID_AUTOMATION_CREATE_MANUALLY}
-          onClick={onManually}
+          size="icon-md"
+          data-testid={TID_AUTOMATION_CREATE_MENU}
+          aria-label={intl.formatMessage({ id: "automations.create" })}
+          className="!w-6 rounded-none border-0"
         >
-          {intl.formatMessage({ id: "automations.createManually" })}
+          <AutomationChevronDownIcon size={14} />
         </Button>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="default"
-            size="icon-md"
-            data-testid={TID_AUTOMATION_CREATE_MENU}
-            aria-label={intl.formatMessage({ id: "automations.create" })}
-            className="!w-6 rounded-none border-0"
-          >
-            <AutomationChevronDownIcon size={14} />
-          </Button>
-        </DropdownMenuTrigger>
-      </div>
-      <DropdownMenuContent align="end" sideOffset={4} className="w-auto min-w-0">
-        <DropdownMenuItem className="pr-6" onSelect={onViaChat}>
-          {intl.formatMessage({ id: "automations.createViaChat" })}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Dropdown>
+    </div>
   );
 }

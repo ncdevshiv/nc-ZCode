@@ -896,6 +896,9 @@ impl<'a> ComponentCache<'a> {
         Ok(destination)
     }
 
+    // The argument list mirrors the release-manifest pipeline inputs 1:1; a
+    // params struct is a deliberate follow-up refactor, not an oversight.
+    #[allow(clippy::too_many_arguments)]
     pub fn assemble(
         &self,
         target: &str,
@@ -1020,7 +1023,7 @@ fn assert_sha256(sha256: &str) -> Result<(), String> {
 pub enum Preparation {
     UpToDate { version: String },
     PreparedOffline { version: String },
-    Prepared(PreparedUpdate),
+    Prepared(Box<PreparedUpdate>),
 }
 
 #[derive(Debug)]
@@ -1108,7 +1111,7 @@ pub async fn prepare_online_update(layout: &ServerLayout) -> Result<Preparation,
         if let Some(prepared) =
             prepare_component_update(layout, &store, &target, &release, current.as_ref()).await?
         {
-            return Ok(Preparation::Prepared(prepared));
+            return Ok(Preparation::Prepared(Box::new(prepared)));
         }
     }
 
@@ -1158,13 +1161,13 @@ pub async fn prepare_online_update(layout: &ServerLayout) -> Result<Preparation,
             &release.archive_sha256,
         )
         .await?;
-        Ok(Preparation::Prepared(PreparedUpdate {
+        Ok(Preparation::Prepared(Box::new(PreparedUpdate {
             version: release.version.clone(),
             prepared,
             previous_pending,
             current,
             release_dir_existed,
-        }))
+        })))
     }
     .await;
     remove_tree_if_exists(&temporary_dir);

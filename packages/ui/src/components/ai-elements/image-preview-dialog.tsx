@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { Modal } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog.js";
 import { toast } from "@/components/ui/toast.js";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -390,175 +390,195 @@ export function ImagePreviewDialog({
     }
   };
 
+  const previewTitle =
+    activeItem?.alt || intl.formatMessage({ id: "chat.attachments.preview.title" });
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        // Radix modal 会禁用 body 指针事件；预览层需显式恢复命中并退出 Electron 拖拽区。
-        className="pointer-events-auto h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none place-items-center gap-0 overflow-hidden border-0 bg-transparent p-10 shadow-none [app-region:no-drag] sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] platform-linux-desktop:h-[calc(100dvh-4rem)]"
-        data-testid={dialogTestId}
-        showCloseButton={false}
-      >
-        <DialogTitle className="sr-only">
-          {activeItem?.alt || intl.formatMessage({ id: "chat.attachments.preview.title" })}
-        </DialogTitle>
-        <div className="pointer-events-auto absolute right-4 top-4 z-20 flex items-center gap-2 [app-region:no-drag] platform-mac-desktop:top-12 platform-linux-desktop:right-6 platform-linux-desktop:top-4 platform-windows-desktop:right-6 platform-windows-desktop:top-[calc(env(titlebar-area-height,48px)_+_0.5rem)]">
-          {!activeItemIsVideo ? (
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "markdownImage.download" })}
-              className="rounded-full border border-border bg-background text-foreground shadow-md hover:bg-background/80"
-              disabled={!activeItem?.src || isDownloading}
-              onClick={downloadActiveImage}
-              size="icon-md"
-              variant="ghost"
-            >
-              <DownloadIcon />
-            </Button>
-          ) : null}
-          <DialogClose asChild>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "common.close" })}
-              className="rounded-full border border-border bg-background text-foreground shadow-md hover:bg-background/80"
-              size="icon-md"
-              variant="ghost"
-            >
-              <XIcon />
-            </Button>
-          </DialogClose>
-        </div>
-        {hasMultiple ? (
-          <>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "markdownImage.previous" })}
-              className="pointer-events-auto absolute left-4 top-1/2 z-20 -translate-y-1/2 rounded-full border border-border bg-background text-foreground shadow-md [app-region:no-drag] hover:bg-background/80"
-              onClick={() => navigate(-1)}
-              size="icon-md"
-              variant="ghost"
-            >
-              <ArrowLeftIcon />
-            </Button>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "markdownImage.next" })}
-              className="pointer-events-auto absolute right-4 top-1/2 z-20 -translate-y-1/2 rounded-full border border-border bg-background text-foreground shadow-md [app-region:no-drag] hover:bg-background/80"
-              onClick={() => navigate(1)}
-              size="icon-md"
-              variant="ghost"
-            >
-              <ArrowRightIcon />
-            </Button>
-          </>
-        ) : null}
-        {activeItem ? (
-          activeItemIsVideo ? (
-            <div className="flex size-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
-              {activeItem.src ? (
-                videoState === "unsupported" ? (
-                  <p
-                    className="max-w-xl px-6 text-center text-ui-base text-foreground-subtle"
-                    role="alert"
-                  >
-                    {intl.formatMessage({
-                      id: "chat.attachments.preview.videoUnsupported",
-                    })}
-                  </p>
-                ) : (
-                  <>
-                    {videoState === "loading" ? (
-                      <p className="text-ui-base text-foreground-subtle" role="status">
-                        {intl.formatMessage({
-                          id: "chat.attachments.preview.videoLoading",
-                        })}
-                      </p>
-                    ) : null}
-                    {/* 可发送的 video MIME 不保证当前 Chromium 能解码其容器或 codec；
-                解码失败只收口当前 gallery item，不能关闭预览或影响相邻媒体。 */}
-                    <video
-                      controls
-                      playsInline
-                      className={cn(
-                        "max-h-full max-w-full rounded-xl border border-border bg-background shadow-2xl",
-                        videoState === "loading" && "invisible absolute",
-                      )}
-                      onError={() => setVideoState("unsupported")}
-                      onLoadedMetadata={() => setVideoState("ready")}
-                      ref={previewVideoRef}
-                      src={activeItem.src}
-                    />
-                  </>
-                )
-              ) : activeItem.error ? (
-                <p className="px-6 text-center text-ui-base text-destructive" role="alert">
-                  {intl.formatMessage({
-                    id: "chat.attachments.preview.videoUnavailable",
-                  })}
-                </p>
-              ) : activeItem.loading ? (
-                <p className="text-ui-base text-foreground-subtle" role="status">
-                  {intl.formatMessage({
-                    id: "chat.attachments.preview.videoLoading",
-                  })}
-                </p>
-              ) : null}
-            </div>
-          ) : activeItem.src ? (
-            <div
-              className="flex size-full min-h-0 min-w-0 touch-none cursor-grab items-center justify-center overflow-hidden active:cursor-grabbing"
-              onPointerCancel={handlePointerEnd}
-              onPointerDown={handlePointerDown}
-              onLostPointerCapture={handlePointerEnd}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerEnd}
-              ref={previewViewportRef}
-            >
-              <img
-                alt={activeItem.alt}
-                className="max-h-full max-w-full select-none rounded-xl border border-border bg-background object-contain shadow-2xl"
-                data-testid={imageTestId}
-                draggable={false}
-                onLoad={resetPreviewTransform}
-                ref={previewImageRef}
-                src={activeItem.src}
-                style={{
-                  transform: `translate3d(${previewOffset.x}px, ${previewOffset.y}px, 0) scale(${previewScale})`,
-                }}
-              />
-            </div>
-          ) : null
-        ) : null}
+    <Modal
+      open={open}
+      // 遮罩点击与 Esc 统一收口到 onOpenChange(false)，与原 Radix 行为一致。
+      onCancel={() => onOpenChange(false)}
+      // 预览浮层自带关闭/导航/缩放按钮，这里只保留无障碍名称；
+      // sr-only 标题会让 header 参与布局，header 用 !m-0 !p-0 !border-0 收成 0 高度。
+      title={<span className="sr-only">{previewTitle}</span>}
+      footer={null}
+      closable={false}
+      centered
+      width="calc(100vw - 1rem)"
+      // 关闭时卸载媒体节点，与原 Radix portal 行为一致，避免隐藏 video 继续播放。
+      destroyOnHidden
+      classNames={{
+        header: "!m-0 !border-0 !bg-transparent !p-0",
+        container: cn(
+          // 原 DialogContent：近全屏、无边框透明底；绝对定位的工具按钮仍锚定 container。
+          // antd cssinjs 未分层、与 Tailwind 同优先级时后注入胜出，覆盖 antd 默认外观必须用 !。
+          "mx-auto h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none overflow-hidden !rounded-none !border-0 !bg-transparent !p-0 !shadow-none [app-region:no-drag]",
+          "sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] platform-linux-desktop:h-[calc(100dvh-4rem)]",
+        ),
+        // 原 p-10 内边距让媒体预览区相对浮层内缩 2.5rem。
+        body: "h-full !p-10",
+      }}
+      styles={{
+        // 对齐原 DialogOverlay：black/60 + 轻微 backdrop 模糊。
+        mask: { backgroundColor: "rgb(0 0 0 / 0.6)", backdropFilter: "blur(4px)" },
+      }}
+      modalRender={(node) => <div data-testid={dialogTestId}>{node}</div>}
+    >
+      <div className="pointer-events-auto absolute right-4 top-4 z-20 flex items-center gap-2 [app-region:no-drag] platform-mac-desktop:top-12 platform-linux-desktop:right-6 platform-linux-desktop:top-4 platform-windows-desktop:right-6 platform-windows-desktop:top-[calc(env(titlebar-area-height,48px)_+_0.5rem)]">
         {!activeItemIsVideo ? (
-          <div className="pointer-events-auto absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-popover-border bg-popover/95 p-1 shadow-md [app-region:no-drag]">
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "markdownImage.zoomOut" })}
-              className="rounded-full"
-              disabled={previewScale <= 0.5}
-              onClick={() => changePreviewScale(-0.5)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <MinusIcon />
-            </Button>
-            <span className="min-w-12 text-center text-ui-base text-foreground">
-              {Math.round(previewScale * 100)}%
-            </span>
-            <Button
-              type="button"
-              aria-label={intl.formatMessage({ id: "markdownImage.zoomIn" })}
-              className="rounded-full"
-              disabled={previewScale >= 3}
-              onClick={() => changePreviewScale(0.5)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <PlusIcon />
-            </Button>
-          </div>
+          <Button
+            type="button"
+            aria-label={intl.formatMessage({ id: "markdownImage.download" })}
+            className="rounded-full border border-border bg-background text-foreground shadow-md hover:bg-background/80"
+            disabled={!activeItem?.src || isDownloading}
+            onClick={downloadActiveImage}
+            size="icon-md"
+            variant="ghost"
+          >
+            <DownloadIcon />
+          </Button>
         ) : null}
-      </DialogContent>
-    </Dialog>
+        <Button
+          type="button"
+          aria-label={intl.formatMessage({ id: "common.close" })}
+          className="rounded-full border border-border bg-background text-foreground shadow-md hover:bg-background/80"
+          onClick={() => onOpenChange(false)}
+          size="icon-md"
+          variant="ghost"
+        >
+          <XIcon />
+        </Button>
+      </div>
+      {hasMultiple ? (
+        <>
+          <Button
+            type="button"
+            aria-label={intl.formatMessage({ id: "markdownImage.previous" })}
+            className="pointer-events-auto absolute left-4 top-1/2 z-20 -translate-y-1/2 rounded-full border border-border bg-background text-foreground shadow-md [app-region:no-drag] hover:bg-background/80"
+            onClick={() => navigate(-1)}
+            size="icon-md"
+            variant="ghost"
+          >
+            <ArrowLeftIcon />
+          </Button>
+          <Button
+            type="button"
+            aria-label={intl.formatMessage({ id: "markdownImage.next" })}
+            className="pointer-events-auto absolute right-4 top-1/2 z-20 -translate-y-1/2 rounded-full border border-border bg-background text-foreground shadow-md [app-region:no-drag] hover:bg-background/80"
+            onClick={() => navigate(1)}
+            size="icon-md"
+            variant="ghost"
+          >
+            <ArrowRightIcon />
+          </Button>
+        </>
+      ) : null}
+      {activeItem ? (
+        activeItemIsVideo ? (
+          <div className="flex size-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
+            {activeItem.src ? (
+              videoState === "unsupported" ? (
+                <p
+                  className="max-w-xl px-6 text-center text-ui-base text-foreground-subtle"
+                  role="alert"
+                >
+                  {intl.formatMessage({
+                    id: "chat.attachments.preview.videoUnsupported",
+                  })}
+                </p>
+              ) : (
+                <>
+                  {videoState === "loading" ? (
+                    <p className="text-ui-base text-foreground-subtle" role="status">
+                      {intl.formatMessage({
+                        id: "chat.attachments.preview.videoLoading",
+                      })}
+                    </p>
+                  ) : null}
+                  {/* 可发送的 video MIME 不保证当前 Chromium 能解码其容器或 codec；
+                解码失败只收口当前 gallery item，不能关闭预览或影响相邻媒体。 */}
+                  <video
+                    controls
+                    playsInline
+                    className={cn(
+                      "max-h-full max-w-full rounded-xl border border-border bg-background shadow-2xl",
+                      videoState === "loading" && "invisible absolute",
+                    )}
+                    onError={() => setVideoState("unsupported")}
+                    onLoadedMetadata={() => setVideoState("ready")}
+                    ref={previewVideoRef}
+                    src={activeItem.src}
+                  />
+                </>
+              )
+            ) : activeItem.error ? (
+              <p className="px-6 text-center text-ui-base text-destructive" role="alert">
+                {intl.formatMessage({
+                  id: "chat.attachments.preview.videoUnavailable",
+                })}
+              </p>
+            ) : activeItem.loading ? (
+              <p className="text-ui-base text-foreground-subtle" role="status">
+                {intl.formatMessage({
+                  id: "chat.attachments.preview.videoLoading",
+                })}
+              </p>
+            ) : null}
+          </div>
+        ) : activeItem.src ? (
+          <div
+            className="flex size-full min-h-0 min-w-0 touch-none cursor-grab items-center justify-center overflow-hidden active:cursor-grabbing"
+            onPointerCancel={handlePointerEnd}
+            onPointerDown={handlePointerDown}
+            onLostPointerCapture={handlePointerEnd}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            ref={previewViewportRef}
+          >
+            <img
+              alt={activeItem.alt}
+              className="max-h-full max-w-full select-none rounded-xl border border-border bg-background object-contain shadow-2xl"
+              data-testid={imageTestId}
+              draggable={false}
+              onLoad={resetPreviewTransform}
+              ref={previewImageRef}
+              src={activeItem.src}
+              style={{
+                transform: `translate3d(${previewOffset.x}px, ${previewOffset.y}px, 0) scale(${previewScale})`,
+              }}
+            />
+          </div>
+        ) : null
+      ) : null}
+      {!activeItemIsVideo ? (
+        <div className="pointer-events-auto absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-popover-border bg-popover/95 p-1 shadow-md [app-region:no-drag]">
+          <Button
+            type="button"
+            aria-label={intl.formatMessage({ id: "markdownImage.zoomOut" })}
+            className="rounded-full"
+            disabled={previewScale <= 0.5}
+            onClick={() => changePreviewScale(-0.5)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <MinusIcon />
+          </Button>
+          <span className="min-w-12 text-center text-ui-base text-foreground">
+            {Math.round(previewScale * 100)}%
+          </span>
+          <Button
+            type="button"
+            aria-label={intl.formatMessage({ id: "markdownImage.zoomIn" })}
+            className="rounded-full"
+            disabled={previewScale >= 3}
+            onClick={() => changePreviewScale(0.5)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <PlusIcon />
+          </Button>
+        </div>
+      ) : null}
+    </Modal>
   );
 }

@@ -1,13 +1,4 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog.js";
+import { Modal } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 // 卸载是破坏性的彻底清除（缓存 + data 目录 + config 残留），UI 各入口共用同一个确认弹窗，
@@ -27,49 +18,31 @@ export function PluginUninstallConfirmDialog({
 }) {
   const { intl } = useZCodeIntl();
   return (
-    <AlertDialog
+    <Modal
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
+      onCancel={onCancel}
+      title={intl.formatMessage(
+        { id: "settings.plugins.uninstall.confirmTitle" },
+        { name: pluginName },
+      )}
+      width={448}
+      closable={false}
+      okText={intl.formatMessage({ id: "settings.plugins.uninstall.confirm" })}
+      cancelText={intl.formatMessage({ id: "common.cancel" })}
+      // 卸载是异步操作，等结果再由父组件收起；antd Modal 的 onOk 本身不会自动关闭弹窗。
+      onOk={onConfirm}
+      okButtonProps={{
+        danger: true,
+        disabled: pending,
+        "data-testid": "plugin-store-uninstall-confirm",
       }}
+      cancelButtonProps={{
+        disabled: pending,
+        "data-testid": "plugin-store-uninstall-cancel",
+      }}
+      bodyProps={{ "data-testid": "plugin-store-uninstall-dialog" }}
     >
-      <AlertDialogContent data-testid="plugin-store-uninstall-dialog">
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {intl.formatMessage(
-              { id: "settings.plugins.uninstall.confirmTitle" },
-              { name: pluginName },
-            )}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {intl.formatMessage({ id: "settings.plugins.uninstall.confirmDescription" })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            type="button"
-            size="sm"
-            data-testid="plugin-store-uninstall-cancel"
-            disabled={pending}
-          >
-            {intl.formatMessage({ id: "common.cancel" })}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            type="button"
-            data-testid="plugin-store-uninstall-confirm"
-            variant="destructive"
-            size="sm"
-            disabled={pending}
-            onClick={(event) => {
-              // 阻止 Radix 默认在点击 action 后关闭弹窗；卸载是异步操作，等结果再由父组件收起。
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {intl.formatMessage({ id: "settings.plugins.uninstall.confirm" })}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {intl.formatMessage({ id: "settings.plugins.uninstall.confirmDescription" })}
+    </Modal>
   );
 }

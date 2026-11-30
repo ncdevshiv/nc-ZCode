@@ -5,9 +5,18 @@ import { cn } from "@/components/lib/utils.js";
 
 export type MarkdownBlockquoteProps = ComponentProps<"blockquote"> & {
   node?: unknown;
+  // @ant-design/x-markdown 注入的 DOM 节点与流式状态，不透传到原生元素。
+  domNode?: unknown;
+  streamStatus?: unknown;
 };
 
-export function MarkdownBlockquote({ className, node: _node, ...props }: MarkdownBlockquoteProps) {
+export function MarkdownBlockquote({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownBlockquoteProps) {
   return (
     <blockquote
       className={cn(

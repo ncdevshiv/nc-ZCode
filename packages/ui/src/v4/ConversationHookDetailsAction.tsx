@@ -11,8 +11,7 @@ import { TID_V4_HOOK_DETAILS_CONTENT, TID_V4_HOOK_DETAILS_TRIGGER, testId } from
 import type { HookExecutionProjection, HookInvocationRow } from "@zcode/shared/zcode-protocol-v4";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.js";
+import { Popover, Tooltip } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 type HookDetailStatus = "running" | "blocked" | "failed" | "cancelled" | "timedOut";
@@ -130,47 +129,47 @@ export const ConversationHookDetailsAction = memo(function ConversationHookDetai
 
   const label = intl.formatMessage({ id: "chat.hooks.label" });
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip open={open ? false : undefined}>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label}
-              className={cn(className)}
-              data-testid={testId(TID_V4_HOOK_DETAILS_TRIGGER, turnId)}
-            >
-              <AnchorIcon className="size-3.5" />
-              <span className="sr-only">{label}</span>
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{label}</TooltipContent>
-      </Tooltip>
-      <PopoverContent
-        align="start"
-        side="top"
-        sideOffset={6}
-        collisionPadding={16}
-        sticky="always"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        style={{
-          maxHeight: "min(20rem, var(--radix-popover-content-available-height))",
-        }}
-        className="w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden border-popover-border p-0"
-        data-testid={testId(TID_V4_HOOK_DETAILS_CONTENT, turnId)}
-      >
-        <div className="shrink-0 border-b border-border px-3 py-2">
-          <h3 className="text-ui-base font-medium text-foreground">{label}</h3>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="topLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-80 !max-w-[calc(100vw-2rem)] !max-h-[min(20rem,calc(100dvh-2rem))] !overflow-hidden !rounded-xl !border !border-popover-border !bg-popover !p-0 !text-popover-foreground",
+      }}
+      content={
+        <div data-testid={testId(TID_V4_HOOK_DETAILS_CONTENT, turnId)}>
+          <div className="shrink-0 border-b border-border px-3 py-2">
+            <h3 className="text-ui-base font-medium text-foreground">{label}</h3>
+          </div>
+          <ul className="min-h-0 overflow-y-auto py-0.5">
+            {items.map((item) => (
+              <HookDetailItemRow key={item.key} item={item} />
+            ))}
+          </ul>
         </div>
-        <ul className="min-h-0 overflow-y-auto py-0.5">
-          {items.map((item) => (
-            <HookDetailItemRow key={item.key} item={item} />
-          ))}
-        </ul>
-      </PopoverContent>
+      }
+    >
+      {/* antd Tooltip 同样支持受控 open：Popover 展开期间强制收起提示，避免双层浮层叠加。
+          Tooltip 不转发 ref，Popover 触发器用 span 承接锚点。 */}
+      <span className="inline-flex">
+        <Tooltip title={label} placement="bottom" open={open ? false : undefined}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            className={cn(className)}
+            data-testid={testId(TID_V4_HOOK_DETAILS_TRIGGER, turnId)}
+          >
+            <AnchorIcon className="size-3.5" />
+            <span className="sr-only">{label}</span>
+          </Button>
+        </Tooltip>
+      </span>
     </Popover>
   );
 });

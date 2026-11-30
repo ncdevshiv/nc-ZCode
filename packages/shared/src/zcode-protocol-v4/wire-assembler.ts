@@ -201,10 +201,15 @@ export class TopicWireFrameAssembler<F> {
     if (settled) {
       if (wire.logicalFrameOrdinal < settled.logicalFrameOrdinal) return events;
       if (wire.logicalFrameOrdinal === settled.logicalFrameOrdinal) {
-        if (wire.logicalFrameId !== settled.logicalFrameId) {
+        if (wire.logicalFrameId === settled.logicalFrameId) return events; // 完全重放：幂等丢弃
+        // 根因 D：同 ordinal 但 logicalFrameId 不同，可能是显式重放/recovery 携带的新帧。
+        // 只按 ordinal 判 tombstone 会把权威清场吞掉 → 幽灵对话框永久残留。
+        // 仅对 recovery 放行（之后 settle 会用新 logicalFrameId 刷新墓碑）；其它 kind 仍报
+        // ordinal conflict fault，维持 fail-closed 安全姿态。
+        if (parseDeliveryKind(wire.deliveryKind) !== "recovery") {
           events.push(this.fault(wire, "proto.frameAssemblyOrdinalConflict"));
+          return events;
         }
-        return events;
       }
     }
 

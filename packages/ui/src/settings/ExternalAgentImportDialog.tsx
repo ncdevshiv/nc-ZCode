@@ -32,21 +32,8 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Modal, Dropdown, Select } from "antd";
 import { Progress } from "@/components/ui/progress.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
 import type { ISettingsSyncService } from "@zcode/services";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
@@ -584,136 +571,153 @@ function ExternalAgentImportDialog({
       : intl.formatMessage({ id: "settingsSync.action.skip" });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[min(84vh,640px)] max-h-[calc(100vh-2rem)] max-w-2xl overflow-hidden rounded-2xl p-0">
-        <div className="flex h-full min-h-0 min-w-0 flex-col">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
-            <DialogHeader className="shrink-0 sm:-mt-1">
-              <div className="flex flex-col gap-3 pr-8 sm:flex-row sm:items-center sm:justify-between">
-                <DialogTitle className="flex min-w-0 items-center text-ui-lg">
-                  <span className="min-w-0 truncate">
-                    {intl.formatMessage({ id: `settings.${category}.import.title` })}
-                  </span>
-                </DialogTitle>
-                {step === "selection" && !loading && discovery?.agents.length ? (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <SourceScopeSelect
-                      category={category}
-                      activeScope={activeScope}
-                      onActiveScopeChange={importState.setActiveSourceScope}
-                    />
-                    <ControlHintTooltip
-                      title={intl.formatMessage({ id: "settingsSync.action.rescan" })}
-                    >
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={intl.formatMessage({ id: "settingsSync.action.rescan" })}
-                        onClick={() => void importState.loadDiscovery()}
-                        disabled={loading}
-                      >
-                        <RefreshCw className="size-3" aria-hidden="true" />
-                      </Button>
-                    </ControlHintTooltip>
-                  </div>
-                ) : null}
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      // 头部含 scope 切换与重扫按钮的组合标题，整行自绘在 body 内；
+      // title 只承担无障碍名称，header 收成 0 高度避免重复标题。
+      title={
+        <span className="sr-only">
+          {intl.formatMessage({ id: `settings.${category}.import.title` })}
+        </span>
+      }
+      // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+      classNames={{
+        header: "!m-0 !border-0 !bg-transparent !p-0",
+        container:
+          "h-[min(84vh,640px)] max-h-[calc(100vh-2rem)] max-w-2xl !overflow-hidden !rounded-2xl !p-0",
+        body: "h-full !p-0",
+      }}
+      width={672}
+      destroyOnHidden
+    >
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
+          <div className="flex shrink-0 flex-col gap-1 sm:-mt-1">
+            <div className="flex flex-col gap-3 pr-8 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center text-ui-lg font-medium text-foreground">
+                <span className="min-w-0 truncate">
+                  {intl.formatMessage({ id: `settings.${category}.import.title` })}
+                </span>
               </div>
-            </DialogHeader>
-
-            <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card">
-              <div className="h-full overflow-auto p-3">
-                {displayError ? (
-                  <div className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-base text-foreground">
-                    {displayError}
-                  </div>
-                ) : null}
-
-                {loading ? (
-                  <div className="flex h-full min-h-48 items-center justify-center gap-2 rounded-lg bg-surface px-4 py-10 text-ui-base text-foreground-subtle">
-                    <Loader2Icon className="size-4 animate-spin" />
-                    {intl.formatMessage({ id: `settings.${category}.import.scanning` })}
-                  </div>
-                ) : step === "importing" ? (
-                  <div className="space-y-4 rounded-lg bg-surface px-4 py-5">
-                    <div className="flex items-center justify-between gap-3 text-ui-base text-foreground-subtle">
-                      <span>
-                        {intl.formatMessage({ id: `settings.${category}.import.importing` })}
-                      </span>
-                      <span>{importProgress}%</span>
-                    </div>
-                    <Progress value={importProgress} className="h-2 rounded-full bg-background" />
-                  </div>
-                ) : step === "complete" ? (
-                  <div className="space-y-4">
-                    <ImportStatsSummary category={category} result={result} />
-                    <ImportResultList category={category} results={importedResults} />
-                  </div>
-                ) : discovery && discovery.agents.length > 0 ? (
-                  <ImportSelectionList
+              {step === "selection" && !loading && discovery?.agents.length ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <SourceScopeSelect
                     category={category}
-                    discovery={discovery}
-                    workspacePath={workspacePath}
                     activeScope={activeScope}
-                    selectedKeys={selectedKeys}
-                    expandedSourceKeys={expandedSourceKeys}
-                    onToggleSelection={importState.toggleSelection}
-                    onSetResourceSelection={importState.setResourceSelection}
-                    onToggleExpanded={importState.toggleExpanded}
+                    onActiveScopeChange={importState.setActiveSourceScope}
                   />
-                ) : (
-                  <div className="rounded-lg border border-dashed border-border bg-surface px-4 py-10 text-center text-ui-base text-foreground-subtle">
-                    {intl.formatMessage({ id: `settings.${category}.import.empty` })}
-                  </div>
-                )}
-              </div>
+                  <ControlHintTooltip
+                    title={intl.formatMessage({ id: "settingsSync.action.rescan" })}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={intl.formatMessage({ id: "settingsSync.action.rescan" })}
+                      onClick={() => void importState.loadDiscovery()}
+                      disabled={loading}
+                    >
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                    </Button>
+                  </ControlHintTooltip>
+                </div>
+              ) : null}
             </div>
+          </div>
 
-            <div
-              className={cn(
-                "flex shrink-0 flex-wrap items-center gap-3",
-                step === "complete" ? "justify-end" : "justify-between",
-              )}
-            >
-              {step === "complete" ? null : (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <div className="text-ui-base text-foreground-subtle">
-                    {intl.formatMessage(
-                      { id: `settings.${category}.import.summary` },
-                      { count: String(totalImportableCount) },
-                    )}
+          <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card">
+            <div className="h-full overflow-auto p-3">
+              {displayError ? (
+                <div className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-ui-base text-foreground">
+                  {displayError}
+                </div>
+              ) : null}
+
+              {loading ? (
+                <div className="flex h-full min-h-48 items-center justify-center gap-2 rounded-lg bg-surface px-4 py-10 text-ui-base text-foreground-subtle">
+                  <Loader2Icon className="size-4 animate-spin" />
+                  {intl.formatMessage({ id: `settings.${category}.import.scanning` })}
+                </div>
+              ) : step === "importing" ? (
+                <div className="space-y-4 rounded-lg bg-surface px-4 py-5">
+                  <div className="flex items-center justify-between gap-3 text-ui-base text-foreground-subtle">
+                    <span>
+                      {intl.formatMessage({ id: `settings.${category}.import.importing` })}
+                    </span>
+                    <span>{importProgress}%</span>
                   </div>
-                  {step === "selection" && category !== "mcpServers" ? (
-                    <ImportModeSelect
-                      category={category}
-                      importMode={importMode}
-                      onImportModeChange={importState.setImportMode}
-                    />
-                  ) : null}
+                  <Progress value={importProgress} className="h-2 rounded-full bg-background" />
+                </div>
+              ) : step === "complete" ? (
+                <div className="space-y-4">
+                  <ImportStatsSummary category={category} result={result} />
+                  <ImportResultList category={category} results={importedResults} />
+                </div>
+              ) : discovery && discovery.agents.length > 0 ? (
+                <ImportSelectionList
+                  category={category}
+                  discovery={discovery}
+                  workspacePath={workspacePath}
+                  activeScope={activeScope}
+                  selectedKeys={selectedKeys}
+                  expandedSourceKeys={expandedSourceKeys}
+                  onToggleSelection={importState.toggleSelection}
+                  onSetResourceSelection={importState.setResourceSelection}
+                  onToggleExpanded={importState.toggleExpanded}
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border bg-surface px-4 py-10 text-center text-ui-base text-foreground-subtle">
+                  {intl.formatMessage({ id: `settings.${category}.import.empty` })}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
-                {step === "complete" ? (
-                  <Button type="button" size="lg" onClick={() => onOpenChange(false)}>
-                    {closeLabel}
-                  </Button>
-                ) : null}
-                {step === "selection" ? (
-                  <ImportTargetDropdownButton
+            </div>
+          </div>
+
+          <div
+            className={cn(
+              "flex shrink-0 flex-wrap items-center gap-3",
+              step === "complete" ? "justify-end" : "justify-between",
+            )}
+          >
+            {step === "complete" ? null : (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="text-ui-base text-foreground-subtle">
+                  {intl.formatMessage(
+                    { id: `settings.${category}.import.summary` },
+                    { count: String(totalImportableCount) },
+                  )}
+                </div>
+                {step === "selection" && category !== "mcpServers" ? (
+                  <ImportModeSelect
                     category={category}
-                    targetScope={importTargetScope}
-                    disabled={selectedCount === 0 || loading}
-                    workspacePath={workspacePath}
-                    onTargetScopeChange={importState.setImportTargetScope}
-                    onImport={(targetScope) => void startImport(targetScope)}
+                    importMode={importMode}
+                    onImportModeChange={importState.setImportMode}
                   />
                 ) : null}
               </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {step === "complete" ? (
+                <Button type="button" size="lg" onClick={() => onOpenChange(false)}>
+                  {closeLabel}
+                </Button>
+              ) : null}
+              {step === "selection" ? (
+                <ImportTargetDropdownButton
+                  category={category}
+                  targetScope={importTargetScope}
+                  disabled={selectedCount === 0 || loading}
+                  workspacePath={workspacePath}
+                  onTargetScopeChange={importState.setImportTargetScope}
+                  onImport={(targetScope) => void startImport(targetScope)}
+                />
+              ) : null}
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   );
 }
 
@@ -840,27 +844,20 @@ function ImportModeSelect({
   return (
     <div className="flex items-center gap-1 text-ui-base text-foreground-subtle">
       <Select
+        size="small"
+        variant="outlined"
+        className="w-fit shrink-0"
+        aria-label={intl.formatMessage({ id: `settings.${category}.import.modeLabel` })}
         value={importMode}
-        onValueChange={(nextMode) => {
+        onChange={(nextMode) => {
           onImportModeChange(nextMode as SettingsSyncImportMode);
         }}
-      >
-        <SelectTrigger
-          size="sm"
-          variant="ghost"
-          aria-label={intl.formatMessage({ id: `settings.${category}.import.modeLabel` })}
-          className="w-fit shrink-0 justify-end border-border bg-surface text-right font-medium text-foreground hover:bg-surface-hover hover:text-foreground aria-expanded:bg-selected *:data-[slot=select-value]:justify-end"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {IMPORT_MODE_ORDER.map((mode) => (
-            <SelectItem key={mode} value={mode}>
-              {intl.formatMessage({ id: `settings.${category}.import.mode.${mode}` })}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={IMPORT_MODE_ORDER.map((mode) => ({
+          value: mode,
+          label: intl.formatMessage({ id: `settings.${category}.import.mode.${mode}` }),
+        }))}
+        placement="bottomRight"
+      />
       <ControlHintTooltip
         title={intl.formatMessage({ id: `settings.${category}.import.modeLabel` })}
         description={intl.formatMessage({
@@ -918,30 +915,41 @@ function ImportTargetDropdownButton({
       >
         {intl.formatMessage({ id: activeTargetLabelId })}
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            size="lg"
-            className="rounded-l-none border-l-0 px-2"
-            disabled={disabled}
-            aria-label={intl.formatMessage({ id: `settings.${category}.import.targetLabel` })}
-          >
-            <ChevronDown className="size-3.5" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onSelect={() => onTargetScopeChange("global")}>
-            {intl.formatMessage({ id: `settings.${category}.import.target.global` })}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!hasWorkspaceTarget}
-            onSelect={() => onTargetScopeChange("project")}
-          >
-            {intl.formatMessage({ id: `settings.${category}.import.target.project` })}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Dropdown
+        trigger={["click"]}
+        placement="bottomRight"
+        menu={{
+          items: [
+            {
+              key: "global",
+              label: intl.formatMessage({
+                id: `settings.${category}.import.target.global`,
+              }),
+            },
+            {
+              key: "project",
+              label: intl.formatMessage({
+                id: `settings.${category}.import.target.project`,
+              }),
+              disabled: !hasWorkspaceTarget,
+            },
+          ],
+          onClick: ({ key }) => {
+            if (key === "global") onTargetScopeChange("global");
+            else if (key === "project") onTargetScopeChange("project");
+          },
+        }}
+      >
+        <Button
+          type="button"
+          size="lg"
+          className="rounded-l-none border-l-0 px-2"
+          disabled={disabled}
+          aria-label={intl.formatMessage({ id: `settings.${category}.import.targetLabel` })}
+        >
+          <ChevronDown className="size-3.5" aria-hidden="true" />
+        </Button>
+      </Dropdown>
     </div>
   );
 }
@@ -961,28 +969,27 @@ function ImportTargetScopeSelect({
   const hasWorkspaceTarget = Boolean(workspacePath);
   return (
     <Select
+      size="small"
+      variant="outlined"
+      className="w-fit shrink-0"
+      aria-label={intl.formatMessage({ id: `settings.${category}.import.targetLabel` })}
       value={targetScope}
-      onValueChange={(nextScope) => {
+      onChange={(nextScope) => {
         onTargetScopeChange(nextScope as SettingsSyncSourceScope);
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        variant="ghost"
-        aria-label={intl.formatMessage({ id: `settings.${category}.import.targetLabel` })}
-        className="w-fit shrink-0 justify-end border-border bg-surface text-right font-medium text-foreground hover:bg-surface-hover hover:text-foreground aria-expanded:bg-selected *:data-[slot=select-value]:justify-end"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        <SelectItem value="global">
-          {intl.formatMessage({ id: `settings.${category}.import.scope.global` })}
-        </SelectItem>
-        <SelectItem value="project" disabled={!hasWorkspaceTarget}>
-          {intl.formatMessage({ id: `settings.${category}.import.scope.project` })}
-        </SelectItem>
-      </SelectContent>
-    </Select>
+      options={[
+        {
+          value: "global",
+          label: intl.formatMessage({ id: `settings.${category}.import.scope.global` }),
+        },
+        {
+          value: "project",
+          label: intl.formatMessage({ id: `settings.${category}.import.scope.project` }),
+          disabled: !hasWorkspaceTarget,
+        },
+      ]}
+      placement="bottomRight"
+    />
   );
 }
 
@@ -1136,27 +1143,20 @@ function SourceScopeSelect({
   const { intl } = useZCodeIntl();
   return (
     <Select
+      size="small"
+      variant="borderless"
+      className="w-fit shrink-0"
+      aria-label={intl.formatMessage({ id: `settings.${category}.import.scopeLabel` })}
       value={activeScope}
-      onValueChange={(nextScope) => {
+      onChange={(nextScope) => {
         onActiveScopeChange(nextScope as SettingsSyncSourceScope);
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        variant="ghost"
-        aria-label={intl.formatMessage({ id: `settings.${category}.import.scopeLabel` })}
-        className="w-fit shrink-0 justify-end text-right text-foreground-subtle hover:text-foreground *:data-[slot=select-value]:justify-end"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        {SOURCE_ROOT_SCOPE_ORDER.map((scope) => (
-          <SelectItem key={scope} value={scope}>
-            {formatSourceRootScope(scope, intl, category)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      options={SOURCE_ROOT_SCOPE_ORDER.map((scope) => ({
+        value: scope,
+        label: formatSourceRootScope(scope, intl, category),
+      }))}
+      placement="bottomRight"
+    />
   );
 }
 

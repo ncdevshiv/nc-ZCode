@@ -309,6 +309,7 @@ mod tests {
             None,
             true,
             Vec::new(),
+            crate::nc_tools::NcToolset::Curated,
         )
         .expect("host")
         .0

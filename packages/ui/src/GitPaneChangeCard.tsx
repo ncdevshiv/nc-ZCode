@@ -3,13 +3,7 @@ import type { GitDiffResult } from "@zcode/shared";
 import { ChevronDownIcon, CopyIcon, FolderOpenIcon, ListTreeIcon } from "lucide-react";
 import { DiffViewer } from "@/components/ui/diff-viewer.js";
 import { cn } from "@/components/lib/utils.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { getDiffFallbackMessageId, getGitPaneDiffPreviewPlan } from "@/GitPane/helpers.js";
 import { FileDisplayInline } from "@/lib/fileDisplay.js";
 import type { GitPaneFileChange } from "@/hooks/useGitRepository.js";
@@ -83,73 +77,87 @@ export function GitPaneChangeCard({
 
   return (
     <div className="w-full min-w-0">
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            className={cn(
-              "sticky top-0 z-10 flex h-8 w-full items-center gap-3 bg-background px-3 text-left transition-colors hover:bg-surface-hover supports-[backdrop-filter]:backdrop-blur-sm",
-              isExpanded && "bg-surface-hover",
-            )}
-            onClick={() => onOpenChange(change, !isExpanded)}
-          >
-            {/* Review 打开会一次性挂载几十个可视/overscan 行；每行都用 Radix Collapsible
-                会额外创建 provider/presence 和测量链路，CDP CPU profile 里 click 后主线程集中耗在
-                React 提交阶段。这里改成普通按钮 + 仅展开行渲染内容，保留交互同时减少打开成本。 */}
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-                <FileDisplayInline
-                  path={change.workspaceRelativePath}
-                  options={{
-                    showFilePath: true,
-                    className: "inline-flex min-w-0 max-w-full items-center gap-2",
-                    fileNameClassName: "truncate text-ui-base text-foreground",
-                    filePathClassName: "truncate text-ui-base text-foreground-subtlest",
-                  }}
-                />
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center justify-end gap-3 pl-3">
-              <div className="shrink-0 whitespace-nowrap text-ui-base">
-                <span className="text-diff-added">+{change.added}</span>
-                <span className="ml-2 text-diff-removed">-{change.removed}</span>
-              </div>
-              <ChevronDownIcon
-                className={cn(
-                  "size-4 shrink-0 text-foreground-subtle transition-transform",
-                  isExpanded && "rotate-180",
-                )}
+      <Dropdown
+        trigger={["contextMenu"]}
+        classNames={{ root: "w-56" }}
+        menu={{
+          items: [
+            {
+              key: "reveal-in-file-manager",
+              icon: <FolderOpenIcon className="size-4" />,
+              label: contextMenuLabels.revealInFileManager,
+              disabled: !canRevealInFileManager,
+            },
+            {
+              key: "copy-absolute-path",
+              icon: <CopyIcon className="size-4" />,
+              label: contextMenuLabels.copyAbsolutePath,
+            },
+            {
+              key: "copy-relative-path",
+              icon: <CopyIcon className="size-4" />,
+              label: contextMenuLabels.copyRelativePath,
+            },
+            { type: "divider" },
+            {
+              key: "reveal-in-file-tree",
+              icon: <ListTreeIcon className="size-4" />,
+              label: contextMenuLabels.revealInFileTree,
+              disabled: !onRevealInFileTree,
+            },
+          ],
+          onClick: ({ key }) => {
+            if (key === "reveal-in-file-manager") {
+              onRevealInFileManager(change);
+            } else if (key === "copy-absolute-path") {
+              onCopyAbsolutePath(change);
+            } else if (key === "copy-relative-path") {
+              onCopyRelativePath(change);
+            } else {
+              onRevealInFileTree?.(change);
+            }
+          },
+        }}
+      >
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          className={cn(
+            "sticky top-0 z-10 flex h-8 w-full items-center gap-3 bg-background px-3 text-left transition-colors hover:bg-surface-hover supports-[backdrop-filter]:backdrop-blur-sm",
+            isExpanded && "bg-surface-hover",
+          )}
+          onClick={() => onOpenChange(change, !isExpanded)}
+        >
+          {/* Review 打开会一次性挂载几十个可视/overscan 行；每行都用 Radix Collapsible
+              会额外创建 provider/presence 和测量链路，CDP CPU profile 里 click 后主线程集中耗在
+              React 提交阶段。这里改成普通按钮 + 仅展开行渲染内容，保留交互同时减少打开成本。 */}
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+              <FileDisplayInline
+                path={change.workspaceRelativePath}
+                options={{
+                  showFilePath: true,
+                  className: "inline-flex min-w-0 max-w-full items-center gap-2",
+                  fileNameClassName: "truncate text-ui-base text-foreground",
+                  filePathClassName: "truncate text-ui-base text-foreground-subtlest",
+                }}
               />
             </div>
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent className="w-56">
-          <ContextMenuItem
-            disabled={!canRevealInFileManager}
-            onSelect={() => onRevealInFileManager(change)}
-          >
-            <FolderOpenIcon className="size-4" />
-            {contextMenuLabels.revealInFileManager}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => onCopyAbsolutePath(change)}>
-            <CopyIcon className="size-4" />
-            {contextMenuLabels.copyAbsolutePath}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => onCopyRelativePath(change)}>
-            <CopyIcon className="size-4" />
-            {contextMenuLabels.copyRelativePath}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            disabled={!onRevealInFileTree}
-            onSelect={() => onRevealInFileTree?.(change)}
-          >
-            <ListTreeIcon className="size-4" />
-            {contextMenuLabels.revealInFileTree}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-3 pl-3">
+            <div className="shrink-0 whitespace-nowrap text-ui-base">
+              <span className="text-diff-added">+{change.added}</span>
+              <span className="ml-2 text-diff-removed">-{change.removed}</span>
+            </div>
+            <ChevronDownIcon
+              className={cn(
+                "size-4 shrink-0 text-foreground-subtle transition-transform",
+                isExpanded && "rotate-180",
+              )}
+            />
+          </div>
+        </button>
+      </Dropdown>
       {isExpanded ? (
         <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden bg-background">
           {isDiffLoading ? (

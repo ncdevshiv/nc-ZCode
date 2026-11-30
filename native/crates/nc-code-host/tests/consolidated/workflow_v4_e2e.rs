@@ -86,6 +86,7 @@ impl Harness {
             Some(provider),
             true,
             vec![],
+            nc_code_host::nc_tools::NcToolset::Curated,
         )
         .expect("host");
         // In-process direct call: the response goes back to the caller and does not enter the session FIFO (the real transport uses the FIFO, see handle_request).
@@ -158,6 +159,8 @@ fn base_ctx(root: &std::path::Path) -> ToolContext {
         plan_mode: false,
         plan: None,
         background: None,
+        zvec: None,
+        kernel: None,
     }
 }
 async fn create_finished_run(harness: &Harness) -> String {

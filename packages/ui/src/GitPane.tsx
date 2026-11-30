@@ -6,13 +6,7 @@ import { TID_GIT_PANE } from "@zcode/shared";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { FileTextIcon, RefreshCw } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { type GitPaneFileChange, type GitPaneRepositoryState } from "@/hooks/useGitRepository.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useFileContextActions } from "@/hooks/useFileContextActions.js";
@@ -450,18 +444,17 @@ export function GitPane({
   return (
     <section data-testid={TID_GIT_PANE} className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex items-center justify-between gap-3 p-3">
-        <Select value={currentSourceOption.id} onValueChange={handleSelectSource}>
-          <SelectTrigger className="max-w-full" size="lg">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            {gitState.sourceOptions.map((option) => (
-              <SelectItem key={option.id} value={option.id} disabled={option.disabled}>
-                {intl.formatMessage({ id: getSourceMessageId(option.id) })}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Select
+          size="middle"
+          className="max-w-full"
+          value={currentSourceOption.id}
+          onChange={handleSelectSource}
+          options={gitState.sourceOptions.map((option) => ({
+            value: option.id,
+            label: intl.formatMessage({ id: getSourceMessageId(option.id) }),
+            disabled: option.disabled,
+          }))}
+        />
 
         <div className="flex items-center gap-2">
           <Button

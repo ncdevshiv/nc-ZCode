@@ -107,8 +107,6 @@ export * from "./runtimeEnv.js";
 export * from "./dynamic-workflow-feature.js";
 export * from "./markdown-artifact-images.js";
 export * from "./serviceAuthority.js";
-export * from "./server-remote.js";
-
 export interface ICredentialStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
@@ -125,6 +123,7 @@ export * from "./feedback.js";
 export * from "./e2e-test-bridge.js";
 export * from "./remoteAppConfig.js";
 export * from "./helpAppConfig.js";
+export * from "./userInstructions.js";
 export * from "./remoteAssetInstallMode.js";
 export * from "./onboardingRecord.js";
 export * from "./remoteResourcePackages.js";
@@ -227,6 +226,8 @@ export type {
   OpenCuaPermissionOnboardingOptions,
   PrepareCuaHelperPermissionDragResult,
 } from "./cuaAccessibilitySettings.js";
+export type { ZcorpBoardClaim, ZcorpStateResult } from "./platform.js";
+export type { GortexActionResult, GortexRepoStatus, GortexStatus } from "./platform.js";
 export type { ZCodeTaskCreateResult } from "./zcode-task-types.js";
 export * from "./zcode-task-types.js";
 export * from "./automation-types.js";

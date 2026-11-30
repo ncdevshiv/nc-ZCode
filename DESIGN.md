@@ -486,6 +486,8 @@ Depth rules:
 
 Desktop and wide Web workspace content uses independent conversation, bottom terminal, and Side Pane frames. The conversation frame contains WorkspaceHeader and conversation; the optional terminal has its own frame below it, and Side Pane owns its tab bar. Frames use their own background and border, with 4px resizable gaps matching the macOS outer inset. Resize handles keep a transparent 4px hit area and show a 2px tertiary foreground (`foreground-subtlest/50`) line on hover, focus or drag. The indicator extends along the panel edge, inset by the panel radius at both ends, with rounded ends and no mask. Layout frames do not count toward content radius levels. Mobile remote control retains its single-column and drawer presentation.
 
+Shell chrome is migrating toward Ant Design Pro layout conventions (zoned sider, slim header, framed content). The binding rules, adopted vs. kept components, and acceptance invariants live in `specs/app-shell-pro-layout.md`; this section remains the token/radius/overlay source.
+
 ## Responsive Behavior
 
 The product is desktop-first, but UI must remain functional on smaller screens.

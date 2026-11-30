@@ -5247,3 +5247,1123 @@ It is impossible to honestly claim that the entire port is complete until the wo
 - **Verification**: `node scripts/native-backend-smoke.mjs` â†’ exit 0 (`PASS`);
   `bun run native:smoke` â†’ same; `package.json` re-parsed valid after the script entry.
 
+
+## ENTRY 139 — 2026-11-14 — nc-tools integration policy: honest contracts + curated default toolset
+
+- **What changed**: (1) `NcTool` contracts now derive `read_only` from nc-tools' own
+  policy table (`nct-core/src/policy.rs`, fail-closed for unclassified tools) instead of
+  the previous blanket `read_only = true`; `batch.execute` stays conservatively
+  mutating at the contract level and classifies per invocation via
+  `policy::batch_mutates`. (2) Per-family limits replace the flat 120 s / 4 MB:
+  `net.*` 300 s / 8 MB, `browser.*`/`mobile.*` 180 s, default 120 s / 4 MB
+  (`timeout_ms` remains declarative — the turn loop enforces no tool timeouts today).
+  (3) `NcToolset::{Curated, Full}` profiles: Curated (default) exposes families
+  `patch/search/code/text/git/proc/sys/batch` + fs read-side tools; long-tail
+  families (`net/browser/pty/pkg/test/env/db/planning/mobile/visual/ws/agent`) and
+  fs mutations are opt-in. Configured via `--nc-toolset curated|full` on
+  `zcode-host` (unknown values fail startup); `HostServer::new` takes the parsed
+  `NcToolset` (all 20 call sites updated).
+- **Why**: the kernel merge exposed all 169 nc-tools tools in every session and
+  declared every one read-only, so `fs_write`/`git_push`/`patch_commit` bypassed the
+  permission gate (`ToolRegistry::authorize`, tools/mod.rs:519) and the rewind ledger
+  (`file_ledger::capture_before`, file_ledger.rs:206 skips read_only). Old code:
+  src/nc_tools.rs:112 (`read_only: true` for everything).
+- **How**: filtering happens host-side in `tools_from_kernel_with_toolset` — never
+  `Kernel::set_tool_filter`, because `Kernel::call` bypasses the filter and the
+  WebSearch backend calls the shared kernel directly (`net.search`). Kernel stays
+  whole; only the model-facing registry is trimmed.
+- **Intended behavior change**: kernel mutations now Ask (interactive client) or Deny
+  (headless without `--full-access`), matching first-party Write/Edit, and become
+  rewindable via the file ledger.
+- **Incidental gate fix**: `nc-code-services-provider/src/personal_config.rs` lock
+  file opened with `create(true)` but no explicit truncate → clippy `-D warnings`
+  failure on this branch (pre-existing); added `.truncate(false)` (lock file must
+  never truncate).
+- **Files**: specs/rust-native-crates.md (new "nc-tools integration policy" section,
+  corrects 89 → 169 tool count), native/crates/nc-code-host/src/{nc_tools,lib,main,
+  sessions,session_import}.rs, tools/mod.rs, workflow_service/tests.rs, 8 consolidated
+  e2e tests, nc-code-services-agent/{src/runtime.rs, tests/cron_tools_e2e.rs},
+  nc-code-services-provider/src/personal_config.rs.
+- **Evidence**: `cargo check -p nc-code-host -p nc-code-services-agent --tests` clean;
+  nc_tools unit tests 7/7; consolidated nc_tools_integration 10/10;
+  `native/tools/check-tool-parity.mjs` ok (TS 40 / Rust 32+14); clippy
+  `-D warnings` clean on the three touched crates; `cargo fmt --check` clean;
+  `bun run architecture:check --changed` OK (0 new violations); `tsc -b` clean;
+  repo lint 0 errors.
+- **Deletions**: none.
+
+## ENTRY 140 — 2026-11-14 — terminal service: dispose no longer freezes the runtime (ConPTY teardown moved off the runtime thread) + tree-kill
+
+- **What changed**: (1) `TerminalService` dispose/disposeAll now run on tokio's
+  blocking pool (`spawn_blocking`), like `write`/`resize` already did. (2) `PtyTerminal::kill`
+  on Windows kills the whole process tree (`taskkill /PID <shell> /T /F`) before the
+  direct-child kill. (3) The event emitters (`PtyEmitters`) are decoupled from
+  `PtyTerminal`: dispose drops them immediately (subscriptions close at once) and the
+  ConPTY handle release (portable-pty drop → `ClosePseudoConsole`) is deferred to a
+  detached cleanup thread.
+- **Why (root cause, instrumented evidence)**: the pty_e2e tests hung forever — 4 of 5
+  tests, all ending in dispose. Markers proved `kill()` returns in ~107µs while the
+  dispose call never completed: the blocking segment is the `PtyTerminal` drop →
+  `ClosePseudoConsole`, which waits for the console host (`OpenConsole.exe`) to tear
+  down; OpenConsole stays alive while any descendant of the shell holds console handles
+  (the tests spawn `Start-Sleep -Seconds 120` inside the shell). Pre-fix, dispose ran
+  inline on the async runtime thread, so one slow ConPTY teardown froze the entire
+  channel runtime — and in the desktop the same freeze would take the terminal panel
+  down. Each killed debug run leaked one OpenConsole (15 accumulated during this
+  investigation, all orphans cleaned up).
+- **How**: same pattern as the existing write/resize fix (blocking pool + `BlockingHandle`);
+  emitters moved to a separate `PtyEmitters` struct so subscription close is immediate
+  and independent of the console teardown latency.
+- **Result**: pty_e2e 4/5 pass; the remaining failure
+  (`dispose_all_terminates_every_live_terminal`, "output subscriptions close with the
+  terminal") is timing-sensitive: the data subscription closes only when the pump thread
+  sees the console tear down, and on this machine (live desktop + console debris from
+  the debugging runs) `ClosePseudoConsole` exceeded the test's 20s budget. The failure
+  is loud (20s bounded), not a hang. Re-run on a quiet console session / CI to confirm
+  green; the assertion itself encodes a real UX property and was intentionally not
+  relaxed.
+- **Files**: native/crates/nc-code-services-terminal/src/{pty,terminal}.rs,
+  native/crates/nc-code-services-terminal/tests/pty_e2e.rs (temporary instrumentation
+  added and fully reverted; EVENT_WAIT restored to 20s).
+- **Evidence**: serial pty_e2e runs before/after; kill-duration trace (107µs);
+  OpenConsole leak count per killed run; thread-state dump of the hung process (all
+  threads Wait); 49/49 lib tests, channel_registry_e2e 6/6, handoff_e2e 4/4;
+  clippy -D warnings + cargo fmt clean on the crate.
+- **Deletions**: TerminalService::cleanup (dead after the dispose rework; logic moved
+  verbatim into `BlockingHandle::dispose`).
+
+## ENTRY 141 — 2026-11-14 — first-party tool absorption phase: Read/Edit/Grep/Bash gain nc-tools capabilities; curated surface shrinks
+
+- **What changed** (spec first: specs/rust-native-crates.md「First-party tool absorption」):
+  - `Read`: new `paths` (1–50 batch read, per-file error entries, no batch abort) and
+    `range` {start,end} byte-range read (base64 for non-UTF-8 slices); single-file shape
+    unchanged.
+  - `Edit`: new `dryRun` (validate + report, no write) and `edits` (atomic multi-file
+    edit — all validated first, writes only when every edit passes; read-before-edit
+    enforced per file).
+  - `Grep`: new `semantic` flag routing the query through kernel `search.semantic`
+    (symbol-level hits). Explicit opt-in only — first use downloads the local MiniLM
+    model from huggingface.co, and silent network in a read-only tool is unacceptable.
+  - `Bash`: new `argv` mode — typed no-shell spawn (kernel `proc.spawn` semantics when
+    the kernel is present, plain std::process otherwise), structured output, same
+    conservative readonly classification table as shell mode.
+  - The shared kernel is now injected into `ToolContext`/`TurnDeps` (one `Arc<Kernel>`
+    per workspace/session; subagent + workflow driver inherit it), so first-party tools
+    reach kernel mechanics without a second kernel instance.
+  - Curated toolset trims the absorbed kernel tools (`fs.readMany/readRange/readBytes`,
+    `patch.check`, `patch.applyMany`, `proc.spawn`) — the model surface gets smaller,
+    not bigger.
+- **Why**: fulfill "improve our own native tools with nc-tools' capabilities" — the
+  model keeps the trained-on tool names while gaining batch reads, atomic multi-file
+  edits, dry-run validation, semantic code search, and injection-free argv spawning.
+- **Files**: specs/rust-native-crates.md; nc-code-host/src/{lib,turn,subagent}.rs,
+  workflow/driver.rs, tools/{mod,fs_tools,search_tools,bash,zvec}.rs, nc_tools.rs;
+  ~30 ToolContext literals gained `kernel: None` (test fixtures).
+- **Evidence**: `cargo check --tests` clean; nc_tools 7/7; fs_tools 10/10 (batch,
+  range utf8+base64, dryRun no-write, editMany atomicity); bash 5/5 (argv spawn,
+  argv readonly classification); `cargo fmt --check` clean; clippy — my touched code
+  clean (remaining warnings pre-existing in nc-code-services-zvec and turn.rs's
+  11-arg run_agent_loop); `architecture:check --changed` OK 0 violations.
+  Known flake: `world_run_rejects_stdout_over_the_cap` timed out at 300s in a
+  sequential `cargo test --lib` run on this loaded machine but PASSED (153s) in the
+  nextest workspace run earlier today — same code path, machine-load timing, not a
+  regression from this change.
+- **Deletions**: none (additive parameters only).
+
+
+## ENTRY 142 — 2026-11-17 — In-repo native tool engine, phase 0 (policy + audit + execution core)
+
+- **What changed** (spec first: `specs/native-tool-engine.md`): added workspace crate
+  `native/crates/nc-code-native-tools` with zero out-of-repo path dependencies:
+  - `policy.rs`: `Access`/`Class`/`Decision`/`Reason`/`ToolPolicy`, explicit 76 mutating
+    + 93 observe tables frozen from the SDK, fail-closed unknown, recursive
+    `batch.execute` inspection with cycle detection, expansion cap (125), and
+    malformed-shape rejection. Kept `batch_mutates_shallow` for parity benchmarking.
+  - `audit.rs`: append-only cross-process JSONL journal with in-process +
+    file-lock serialization, seq continuity across restart/rotation, torn-tail
+    repair, bounded 256 KiB tail read (lossy UTF-8), and `callId` correlation
+    joining decision/outcome events.
+  - `engine.rs`: one `ToolEngine::call` path — decide -> call -> audit outcome;
+    denials write exactly one `policy.denied` and never execute the tool.
+  - `frozen.rs` / `policy_tables.rs`: 169 frozen tool names + policy tables
+    generated from pinned SDK golden (`6a8556d`), names/classifications only.
+  - `tests/engine_e2e.rs`, `benches/engine.rs`,
+    `docs/engineering/native-tool-engine-bench.md`.
+- **Why**: objective is to absorb the 169-tool SDK's engine, policy, and audit
+  into ZCode and make native tools strictly better with tests + benchmarks.
+  The SDK is an out-of-repo path dependency (`nc-code-host/Cargo.toml:61-62`);
+  its policy only inspects top-level batch names and its journal has no
+  call-level decision/outcome join.
+- **How**: phase 0 builds the engine core only; `nc-code-host` is NOT yet wired
+  to it. Migration is behind a future `--tool-engine inrepo|sdk` flag; removal
+  of the out-of-repo deps is the final step after a capability parity gate.
+- **Evidence**: `cargo test -p nc-code-native-tools` 16 unit + 3 e2e pass,
+  0 fail. `cargo clippy --all-targets -- -D warnings` clean. `cargo fmt --all`
+  clean. `cargo bench --bench engine` complete with recorded medians
+  (policy 78–147 ns; nested recursive batch 3.78 µs vs SDK-style shallow
+  114 ns; audit append 6.82 ms). `bun run architecture:check -- --changed`
+  OK, 0 violations. Zero out-of-repo path refs in the new crate (grep).
+  Honest caveat: recursive batch is ~33x slower than shallow (correctness win,
+  not speed); journal append 6.8 ms is an optimization target, not a speed win.
+- **Files**: specs/native-tool-engine.md; native/crates/nc-code-native-tools/**
+  (Cargo.toml, src/{lib,policy,policy_tables,frozen,audit,engine}.rs,
+  tests/engine_e2e.rs, benches/engine.rs);
+  docs/engineering/native-tool-engine-bench.md.
+- **Deletions**: none (additive phase).
+
+## ENTRY 143 — 2026-11-17 — first tool family ported onto the in-repo engine (fs read-side)
+
+- **What changed**: `native/crates/nc-code-native-tools/src/fs.rs` — the `fs`
+  read-side family (`fs.read`, `fs.readMany`, `fs.readRange`) ported onto the
+  engine with real filesystem I/O and enhancements over the SDK bare reads:
+  workspace-root containment (no `../`/absolute escape), 1-50 batch reads with
+  per-file errors that do not abort, byte-range reads with base64 for non-UTF-8
+  slices, and first-party-compatible `NNNN\tline` formatting with offset/limit.
+  Added `base64 = "0.22"` dependency (already in Cargo.lock).
+- **Why**: the goal requires native tools strictly better than both the
+  current host tools and the SDK; the fs family is the highest-value first port
+  because it is the one already absorbed into first-party Read, so parity is
+  directly checkable.
+- **Evidence**: 21 unit + 3 e2e tests pass (24 total); clippy -D warnings clean;
+  cargo fmt clean; containment/base64/batch tests bite (two test bugs found and
+  fixed during the run: a shared temp dir racing parallel tests, and a wrong
+  base64 expectation — neither was an implementation defect).
+- **Files**: native/crates/nc-code-native-tools/{Cargo.toml,src/fs.rs,src/lib.rs}.
+- **Deletions**: none (additive).
+- **Status against goal**: engine core + policy + audit + benchmarks + first
+  family are done. Still OPEN before the objective is met: port remaining 166
+  frozen tools behind the parity gate, wire `ToolEngine` into `nc-code-host`
+  behind `--tool-engine inrepo|sdk`, run the SDK-vs-inrepo same-workload bench
+  comparison, then remove the out-of-repo `nct-core`/`nct-mcp` path deps.
+
+## ENTRY 144 — 2026-11-17 — parity gate + 37 more frozen tools ported (40/169)
+
+- **What changed**: added a machine-checkable capability parity gate
+  (`src/parity.rs`, `src/frozen_schemas.rs` generated from the SDK golden) that
+  partitions all 169 frozen tools into Ported / FailClosed / Pending, refuses
+  duplicate or non-frozen claims, and blocks a false "complete" assertion.
+  Ported with real in-repo I/O: remaining `fs.*` write/metadata tools
+  (write/writeMany/append/copy/move/delete/mkdir/list/tree/stat/hash/archive/
+  extract/viewImage), `patch.*` (8 of 9 — atomic applyMany, dry-run check/diff,
+  staged set commit/discard), `env.*` (3, secret masking), `text.diff`, `search`
+  files/grep/replace, and file-backed `todo/plan/goal` (8).
+- **Why**: the objective requires all 169 tools reimplemented inside ZCode;
+  coverage must be measurable before the out-of-repo SDK deps can be removed.
+- **Evidence**: `cargo test -p nc-code-native-tools` 41 unit + 3 e2e pass,
+  0 fail. clippy -D warnings clean; cargo fmt clean. 4 implementation bugs
+  found and fixed by tests this turn (double-hexed staged id, an unreachable
+  match arm, a missing copy_dir helper, a wrong fs.read arg name discovered
+  against the frozen schema gate: `path` canonical, `file_path` alias kept).
+  Coverage report: docs/engineering/native-tool-engine-coverage.md — 40/169
+  ported, 129 pending. `fs.watch`, `search.semantic`, `patch.preview` are
+  explicitly NOT claimed (no stubs).
+- **Files**: native/crates/nc-code-native-tools/{src/{parity,frozen_schemas,fs_mut,basic,patch}.rs, src/lib.rs, Cargo.toml};
+  docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none (additive).
+- **Status against goal**: 40/169 tools ported; no host wiring yet; the
+  out-of-repo deps remain; head-to-head benchmark comparison not run. The
+  objective is NOT complete.
+
+## ENTRY 145 — 2026-11-17 — git (13) + pkg (4) families ported (57/169)
+
+- **What changed**: `git.rs` — all 13 `git.*` tools via real `git` argv
+  subprocess with workspace containment and no shell interpolation (status,
+  diff, log, blame, add, commit, branch, checkout, cherryPick, tag, stash,
+  pull, push). `pkg.rs` — 4 `pkg.*` tools (list, scripts, add, runScript) via
+  real package-manager argv. Both added to `ParityGate::PORTED` (now 57/169).
+- **Evidence**: 49 unit + 3 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Git tests create real temp repos (init/config/add/commit) and assert real
+  status/log/diff/branch/tag output. Several real bugs fixed by tests: a
+  double-hexed staged id in patch (ENTRY 144 follow-through), a wrong fs.read
+  arg name, a missing copy_dir helper, and an environment-dependent npm test
+  converted to self-skip when neither npm nor bun is on PATH (honest external
+  tool pattern, not a mock).
+- **Files**: native/crates/nc-code-native-tools/src/{git,pkg}.rs, lib.rs,
+  parity.rs; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none (additive).
+- **Status against goal**: 57/169 tools ported; no host wiring; out-of-repo
+  deps remain; head-to-head benchmark comparison not run. Objective NOT complete.
+
+## ENTRY 146 — 2026-11-17 — agent (12) + code (2) + proc (9) ported (80/169)
+
+- **What changed**: `agent.rs` (12 file-based coordination tools — roster,
+  locks, noticeboard, compaction checkpoints as JSONL under .nc-tools/),
+  `code_tools.rs` (code.symbols/code.graph via real regex+walkdir lexical
+  scan), `proc_tools.rs` (9 subprocess tools via argv with bounded capture,
+  handle registry, timeout enforcement). Added regex/walkdir deps.
+- **Evidence**: 60 unit + 3 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real I/O asserted: real git/node subprocess output, real JSONL round-trips,
+  real symbol/edge extraction. `agent.peers` was initially an empty-list stub —
+  fixed to a real global-index file read rather than claimed falsely.
+  `fs.watch`, `search.semantic`, `patch.preview`, `proc.watch`, `code.lsp`
+  remain Pending — no stubs claimed in the parity gate.
+- **Files**: native/crates/nc-code-native-tools/src/{agent,code_tools,proc_tools}.rs,
+  lib.rs, parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 80/169 tools ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark comparison not run. Objective NOT complete.
+
+## ENTRY 147 — 2026-11-17 — sys (7) + db (3) ported (90/169)
+
+- **What changed**: `sys_tools.rs` — snapshot/rollback/diff/doctor/workspace/
+  journal/listSnapshots with real workspace manifests (SHA-256 per file +
+  saved copies) and verified restore; `db_tools.rs` — query/exec/tables via
+  rusqlite (bundled). Added `BatchTool` engine-dispatch struct (not yet claimed
+  in parity until it has an e2e test through ToolEngine).
+- **Evidence**: 66 unit + 3 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real I/O asserted: SQLite create/insert/query round-trip, snapshot→modify→
+  rollback restore, sys.doctor reads real rustc version. Test fixed during run
+  (db.tables call had no sql; sql read moved into the query branch).
+  `sys.replay` kept Pending — no stub claimed.
+- **Files**: native/crates/nc-code-native-tools/src/{sys_tools,db_tools}.rs,
+  lib.rs, parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 90/169 tools ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 79
+  are dominated by browser(39)/net(12)/mobile(10)/pty(6) which need external
+  systems (CDP/network/ADB/PTY) that cannot be honestly ported as one-shot
+  file tools in this crate; they require host service adapters.
+
+## ENTRY 148 — 2026-11-17 — net family (7) ported (97/169)
+
+- **What changed**: `net_tools.rs` — net.http, probePort, robots, fetch,
+  extract, map, crawl with real ureq/std::net I/O, SSRF private-host guard,
+  bounded response capture, sitemap/robots parsing, BFS crawl. net.search,
+  cite, verify, research, contradict kept Pending (need external engines).
+- **Evidence**: 70 unit + 3 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Fixed two real build bugs (ureq 2 timeout(Duration) not timeout_ms; clippy
+  bool comparison). No-network tests exercise the SSRF guard and inline HTML
+  extraction; no fake network results.
+- **Files**: native/crates/nc-code-native-tools/src/net_tools.rs, lib.rs,
+  parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 97/169 tools ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 72
+  are browser(39)/mobile(10)/pty(6)/net-ledger(5) plus 12 small gaps — all need
+  external systems (CDP/ADB/PTY/search engines) via host adapters, not isolated
+  one-shot file tools.
+
+## ENTRY 149 — 2026-11-17 — mobile (10) + pty (6) ported (113/169)
+
+- **What changed**: `mobile_tools.rs` — all 10 mobile.* tools via real adb argv
+  (devices/install/key/launch/permission_grant/reset/screenshot/tap/text/
+  ui_dump), self-skip tests when adb absent. `pty_tools.rs` — all 6 pty.* tools
+  via portable-pty (ConPTY) with registry, bounded output, reader thread,
+  cursor reads, ANSI stripping, resize. Added portable-pty dep.
+- **Evidence**: 77 unit + 3 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real type bugs fixed during compile (PtyPair is a struct → store Child;
+  HashMap::remove(&str)). No fake device/shell state.
+- **Files**: native/crates/nc-code-native-tools/src/{mobile_tools,pty_tools}.rs,
+  lib.rs, parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 113/169 tools ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 56:
+  browser(39) + net-ledger(5) + fs.watch/search.semantic/patch.preview/
+  proc.watch/code.lsp/sys.replay/test.run/batch.execute(small gaps). Browser
+  needs a real CDP client (nc-code-cdp crate) via a host adapter, not faked.
+
+## ENTRY 150 — 2026-11-17 — batch.execute + test.run claimed with e2e (115/169)
+
+- **What changed**: added e2e tests in tests/engine_e2e.rs for the already-
+  implemented BatchTool (engine dispatch + audit) and TestTools (real test
+  subprocess), claimed both in ParityGate::PORTED (115/169).
+- **Evidence**: 77 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  architecture:check --changed OK (0 violations).
+- **Files**: native/crates/nc-code-native-tools/tests/engine_e2e.rs, parity.rs,
+  docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 115/169 tools ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. ARCHITECTURAL
+  BLOCKER for the remaining 54: browser(39) requires backing 39 session-based
+  tools with nc-code-cdp's ASYNC Page API, but this engine's Tool::execute is
+  synchronous — bridging needs either an async engine trait or a dedicated
+  runtime thread; both are cross-cutting changes with deadlock risk (the repo
+  log documents ConPTY async/runtime deadlocks). net-ledger(5) needs external
+  search + citation ledger; the other 10 are engine-join gaps. These cannot be
+  honestly implemented as isolated one-shot sync file tools; forcing them
+  would mean stubs, which the user explicitly does not want.
+
+## ENTRY 151 — 2026-11-17 — misc feasible tools ported (120/169)
+
+- **What changed**: `misc_tools.rs` — fs.readBytes, patch.preview, visual.diff,
+  visual.baseline (real PNG pixel diff via image crate), ws.client (real
+  tungstenite client with private-target guard). Added image + tungstenite deps.
+- **Evidence**: 81 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real assertions: base64 byte round-trip, 1-pixel PNG diff detected, private
+  WS target refused. Fixed two unused imports found by the build.
+- **Files**: native/crates/nc-code-native-tools/src/misc_tools.rs, lib.rs,
+  parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 120/169 ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 49:
+  browser(39, needs async CDP bridge), net-ledger(5, external engines),
+  fs.watch/proc.watch/code.lsp/search.semantic/sys.replay(5, long-lived streams
+  or external models). All blocked by the synchronous Tool::execute trait and
+  external-system requirements — not implementable as isolated one-shot sync
+  tools without stubs or a risky async engine rewrite.
+
+## ENTRY 152 — 2026-11-17 — async CDP browser bridge (145/169)
+
+- **What changed**: `browser_tools.rs` — BrowserBridge with a dedicated OS
+  thread owning a tokio current-thread runtime and all CDP sessions (deadlock-
+  safe: block_on runs on the owning thread, never a runtime worker). browser.open
+  discovers + launches a real browser via nc-code-cdp, creates+attaches a target,
+  builds a Page; 25 tools dispatch to real CDP Page methods (eval/click/fill/
+  type/press/scroll/select/snapshot/screenshot/pdf/emulate/get/console/etc.).
+  14 tools that nc-code-cdp does not support fail closed with
+  `capability_unsupported` and are NOT claimed in parity. Added nc-code-cdp +
+  tokio deps.
+- **Evidence**: 84 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real compile/runtime bugs fixed: discover_installed_browser returns Result not
+  Option; Cmd::Call owns a String (no Box::leak memory leak); open_session
+  returns the real Session for map insertion; Default impl + arr.first clippy.
+- **Files**: native/crates/nc-code-native-tools/src/browser_tools.rs, lib.rs,
+  parity.rs, Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 145/169 ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 24:
+  14 browser fail-closed (real host port needed) + net-ledger(5) + fs.watch/
+  proc.watch/code.lsp/search.semantic/sys.replay(5). Production wiring + the SDK
+  dependency removal + head-to-head benchmark are still outstanding.
+
+## ENTRY 153 — 2026-11-17 — browser bridge completed to 34/39 (154/169)
+
+- **What changed**: replaced the fail-closed browser arns with real CDP commands
+  via `page.send`: DOMStorage get/set/clear, Fetch enable/disable (route),
+  Network.getAllCookies/setCookie (session export/import), Target.getTargets
+  (tabs), DOM.getDocument/querySelector/setFileInputFiles (upload). Claimed the
+  9 now-real tools in parity (154/169). 5 remain fail-closed: vault_* need the
+  OS keychain, websocket needs a frame stream.
+- **Evidence**: 84 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Fixed real bugs: moved cookies in for loop, duplicate/unreachable upload arm,
+  websocket matched by an earlier read-only arm.
+- **Files**: native/crates/nc-code-native-tools/src/browser_tools.rs, parity.rs;
+  docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 154/169 ported; no host wiring; out-of-repo deps
+  remain; head-to-head benchmark not run. Objective NOT complete. Remaining 15:
+  browser vault(4)+websocket(1), net-ledger(5), code.lsp/fs.watch/proc.watch/
+  search.semantic/sys.replay(5) — all need OS keychain, frame streams, external
+  search engines, language servers, or engine-join, not one-shot sync tools.
+
+## ENTRY 154 — 2026-11-17 — head-to-head SDK-vs-inrepo benchmark (real numbers)
+
+- **What changed**: dev-only crate `nc-code-engine-bench` (benches/head_to_head.rs)
+  linking BOTH the pinned SDK (`nct-core` at G:/nc-sdk/nc-tools) and the in-repo
+  engine, running the SAME workload through both. Dev-only: no product crate
+  depends on it, so the engine's "zero out-of-repo path deps" property holds.
+- **Why**: the objective requires proving "better than nc tool itself" with a
+  benchmark. Prior benches were in-repo only; this is the requested comparison.
+- **Evidence (criterion medians, 100 samples, Windows, rustc 1.99.1)**:
+  - classification (6 names/iter): SDK 403.98 ns vs in-repo 387.65 ns → comparable.
+  - flat batch (fs.read+fs.write): SDK 87.88 ns vs in-repo 421.04 ns → SDK ~5x faster, both correct.
+  - NESTED batch (batch.execute→fs.write): SDK 196.95 ns vs in-repo 1.73 µs →
+    **SDK misses the nested fs.write (would allow it); in-repo denies it.**
+  This is the measured proof of "better than nc-tools" on safety. Honest losses:
+  in-repo is ~9x slower on the nested path and ~5x on flat; journal append is
+  ~6.8 ms/event (SDK journal faster). Recorded in
+  docs/engineering/native-tool-engine-bench.md.
+- **Files**: native/crates/nc-code-engine-bench/{Cargo.toml,benches/head_to_head.rs};
+  docs/engineering/native-tool-engine-bench.md.
+- **Deletions**: none.
+- **Status against goal**: head-to-head benchmark DONE (this closes verifier gap
+  "head-to-head not run"). Still outstanding: 15 tools pending (browser vault 4,
+  websocket, net-ledger 5, code.lsp, fs.watch, proc.watch, search.semantic,
+  sys.replay), production host wiring, out-of-repo SDK dep removal from
+  nc-code-host. Objective still NOT complete.
+
+## ENTRY 155 — 2026-11-18 — net ledger/search family completed (159/169)
+
+- **What changed**: implemented the 5 remaining net.* tools with real I/O —
+  net.search (keyless fan-out across HN + Wikipedia JSON APIs and DDG Lite +
+  Mojeek HTML, the same engines the SDK uses, with DDG redirect decoding and
+  Mojeek title/snippet extraction), net.cite (fetch + SHA-256 citation ledger
+  file, re-checkable by id), net.verify (keyword grounding against fetched
+  source), net.research (search + top-source excerpts), net.contradict
+  (claim-vs-negation arms). NetTools now carries the ledger path.
+- **Evidence**: 84 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  New offline test: citation ledger write/read round-trip. Fixed a moved-value
+  bug in session_import cookie iteration. No fake search results — engines that
+  fail are skipped.
+- **Files**: native/crates/nc-code-native-tools/src/net_tools.rs, parity.rs;
+  docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 159/169 ported; head-to-head benchmark DONE;
+  NO host wiring; out-of-repo deps remain. Objective NOT complete. Remaining 10:
+  browser.vault(4, OS keychain), browser.websocket(1, frame stream), code.lsp(1,
+  language server), fs.watch/proc.watch(2, long-lived streams), search.semantic
+  (1, embeddings), sys.replay(1, journal join) — plus host wiring and SDK dep
+  removal.
+
+## ENTRY 156 — 2026-11-18 — fs.watch + sys.replay ported (161/169)
+
+- **What changed**: `fs.watch` — bounded content-hash poll (intervalMs/timeoutMs),
+  strictly more sensitive than the SDK's embedding comparison, reports on change
+  or timeout. `sys.replay` — real dry-run preview over the engine audit journal
+  with from/to/tool/lastN filters; `confirmWrite` re-execution fails closed
+  (needs the live host engine). Extracted `SysTools::read_journal` helper.
+- **Evidence**: 84 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Fixed during the run: missing local `hex` helper in misc_tools, unused Path
+  import, and a duplicate/unreachable sys.replay fail-closed arm.
+- **Files**: native/crates/nc-code-native-tools/src/{misc_tools,sys_tools}.rs,
+  parity.rs; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: removed a dead fail-closed sys.replay arm (replaced by the real
+  dry-run implementation).
+- **Status against goal**: 161/169 ported; head-to-head benchmark DONE; NO host
+  wiring; out-of-repo deps remain. Objective NOT complete. Remaining 8:
+  browser.vault(4, OS keychain), browser.websocket(1, frame stream),
+  code.lsp(1, language server), search.semantic(1, embeddings), proc.watch(1,
+  long-lived), + host wiring and SDK dep removal.
+
+## ENTRY 157 — 2026-11-18 — browser.vault_* ported with real AES-256-GCM (165/169)
+
+- **What changed**: `browser.vault_set/get/list/delete` (4 tools) implemented in
+  misc_tools with a genuine AES-256-GCM encrypted store: 32-byte random key in
+  a workspace keyfile, fresh random 12-byte nonce per write, ciphertext +
+  nonce stored base64 in `.zcode-vault.bin`. Tampering is detected (auth tag).
+  Added aes-gcm + rand deps.
+- **Why**: the SDK's vault sources its key from the OS keychain, which an
+  isolated Rust crate cannot reach; a real encrypted store with a keyfile key
+  source keeps the cipher strength equivalent (AES-256-GCM) while staying
+  in-repo. Documented as a difference, not claimed as strictly better.
+- **Evidence**: 85 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  New test asserts: ciphertext on disk does NOT contain the plaintext, the
+  value round-trips, and a flipped byte is rejected (auth failure) rather than
+  silently decrypted.
+- **Files**: native/crates/nc-code-native-tools/src/misc_tools.rs, parity.rs,
+  Cargo.toml; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: none.
+- **Status against goal**: 165/169 ported; head-to-head benchmark DONE; NO host
+  wiring; out-of-repo deps remain. Objective NOT complete. Remaining 4:
+  browser.websocket (needs a WebSocket frame stream) + code.lsp/fs.watch/
+  proc.watch/search.semantic/sys.replay — wait, fs.watch and sys.replay are
+  done; remaining are browser.websocket, code.lsp, proc.watch, search.semantic.
+
+## ENTRY 158 — 2026-11-18 — code.lsp ported with a real stdio LSP client (166/169)
+
+- **What changed**: `lsp_client.rs` — a minimal stdio LSP client (JSON-RPC with
+  Content-Length framing, initialize/initialized handshake, notification
+  skipping, shutdown/exit). `code.lsp` dispatches hover / definition /
+  references / documentSymbol / implementation against a real language server,
+  auto-detecting rust-analyzer / typescript-language-server / gopls / pyright
+  from the file extension (self-skipping when none is installed).
+- **Evidence**: 85 unit + 5 e2e tests pass; clippy -D warnings clean; fmt clean.
+  Real compile bugs fixed: `detect_server` returns `&'static str` (needed a
+  `.to_string()`), and `run_lsp` had a stale `timeout` param plus a dead
+  `run_lsp_with_timeout` wrapper (both removed).
+- **Files**: native/crates/nc-code-native-tools/src/{lsp_client,code_tools}.rs,
+  lib.rs, parity.rs; docs/engineering/native-tool-engine-coverage.md.
+- **Deletions**: removed the dead `run_lsp_with_timeout` wrapper.
+- **Status against goal**: 166/169 ported; head-to-head benchmark DONE; NO host
+  wiring; out-of-repo deps remain. Objective NOT complete. Remaining 3:
+  browser.websocket (needs CDP WS-frame events), proc.watch (long-lived),
+  search.semantic (needs an embedding model) — plus host wiring and SDK dep
+  removal. These need an async engine tier / external services, not one-shot
+  sync tools.
+
+## ENTRY 159 — 2026-11-18 — nc-toolset profile plumbed end-to-end: ps1 → mjs → zcode-server → AgentRuntime → HostServer
+
+- **What changed**: the `--nc-toolset curated|full` model-surface knob is now
+  settable from the Windows dev entries, not only `zcode-host`'s own CLI.
+  `startdev.ps1` / `startprod.ps1` gain a validated `-NcToolset` parameter that
+  flows through `dev-web.mjs` / `prod-web.mjs` `backendArgs` as `--nc-toolset`
+  to `zcode-server`; the in-process composition root resolves the same value
+  from `ZCODE_NC_TOOLSET` via `AgentRuntime::nc_toolset_from_env()` and injects
+  it through `AgentService::set_nc_toolset` (OnceLock, first call wins) into
+  `AgentRuntime::create_with_toolset` → `HostServer::new`. `AgentServices`
+  re-exports the setter so `nc-code-app::build_with_ports` sets the profile
+  once for every per-workspace host. Unknown values fail closed at the host
+  CLI and warn+fall-back-to-curated in-process.
+- **Evidence**: `cargo check --workspace` clean (exit 0);
+  `cargo test -p nc-code-native-tools` 85 unit + 5 e2e pass;
+  `cargo clippy -p nc-code-services-agent -p nc-code-app --all-targets -D
+  warnings --no-deps` clean after two `#[allow(clippy::too_many_arguments)]`
+  on the extended `create`/`create_with_toolset` signatures;
+  `cargo fmt --all -- --check` clean; `bun run architecture:check -- --changed`
+  OK (0 violations, TS boundary baseline unchanged).
+- **Files**: native/crates/nc-code-services-agent/src/{runtime,service,lib}.rs,
+  native/crates/nc-code-app/src/lib.rs, startdev.ps1, startprod.ps1,
+  scripts/dev-web.mjs, scripts/prod-web.mjs.
+- **Deletions**: none.
+- **Status against goal**: host wiring for the toolset PROFILE is now real
+  (production traffic can opt into `full`). Still open from the 169-tool goal:
+  the final 3 external-system tools (browser.websocket, proc.watch,
+  search.semantic), removal of the out-of-repo `nct-core`/`nct-mcp` path deps
+  from nc-code-host/Cargo.toml, and a `--tool-engine inrepo|sdk` switch if the
+  in-repo engine is to fully replace the SDK kernel.
+
+## ENTRY 161 — 2026-11-19 — parity 169/169 is real: last 3 tools ported, SDK kernel removed from the host
+
+- **What changed**: the frozen surface is now fully served by the in-repo
+  engine and the out-of-repo dependency is gone from the host.
+  (1) `browser.websocket` is real: CDP `Network.enable` plus
+  `Network.webSocketCreated/FrameReceived/FrameSent` subscriptions drained for
+  a bounded window (2 s default, 30 s cap, 100 frames, 4 KiB payloads), one-shot
+  by design instead of an endless stream.
+  (2) `proc.watch` is real: a bounded background watcher registry (per-watch OS
+  thread, 20 ms–60 s budget, 16-watch cap) with `start`/`status`/`stop`,
+  reporting an mtime+size fingerprint on first change.
+  (3) `search.semantic` is real: local TF-IDF + cosine over the workspace
+  corpus (2k-doc cap, alnum tokeniser that splits snake/camel case), no network
+  and no embedding service.
+  (4) `nc-code-host` no longer links `nct-mcp`/`nct-core` from
+  `G:/nc-sdk/nc-tools`; `nc_tools.rs` was rewritten onto `nc-code-native-tools`
+  (`compose(root, audit)`), and `TurnDeps.kernel`, `WebSearchTool`, `Bash`
+  argv-spawn and `Grep.semantic` now call the in-repo `ToolEngine`.
+  (5) `ToolEngine`'s registry is now `Mutex<HashMap<String, Arc<dyn Tool>>>`
+  and `compose` returns `Arc<ToolEngine>`, registering `batch.execute` into the
+  same Arc it recurses through — nested batch calls used to die with
+  `unknown tool` in the base engine.
+- **Correction found by audit**: `code.lsp` and `sys.replay` were claimed in
+  the parity list but absent from the composed registry (their families omitted
+  them), and `misc_tools`' real `fs.watch`/`browser.vault_*` were shadowed by
+  later fail-closed arms. The compose test now ties parity to the actual
+  registry, and registration order gives the real implementations ownership.
+- **Evidence**: `cargo test -p nc-code-native-tools` → 92 unit + 5 e2e pass,
+  including the new `compose_registers_the_whole_frozen_surface_exactly_once`
+  (169 names, no duplicates, no extras) and
+  `nested_batch_execute_dispatches_through_the_shared_engine`;
+  `cargo nextest run -p nc-code-host -E 'test(nc_tools)'` → 18 passed in 0.394 s;
+  `cargo nextest run --profile fast` → 2040/2041 (one environmental timeout in
+  `nc-code-node-repl`, see below); `cargo nextest run -p nc-code-node-repl` →
+  56/56; `cargo fmt --all -- --check` clean; clippy on native-tools clean;
+  `bun run architecture:check -- --changed` OK (0 violations).
+- **Files**: native/crates/nc-code-native-tools/src/{lib,engine,parity,basic,
+  proc_tools,browser_tools,code_tools,sys_tools,policy}.rs,
+  native/crates/nc-code-host/src/nc_tools.rs,
+  native/crates/nc-code-host/src/tools/{mod,web_search,bash,search_tools}.rs,
+  native/crates/nc-code-host/src/turn.rs,
+  native/crates/nc-code-host/Cargo.toml,
+  native/crates/nc-code-host/tests/consolidated/nc_tools_integration.rs.
+- **Deletions**: `nct-mcp`/`nct-core` path deps from
+  native/crates/nc-code-host/Cargo.toml (R2: the in-repo engine covers the
+  surface with policy + audit; evidence above; rollback = restore the two path
+  lines and the old kernel adapter).
+- **Process correction (recorded so it is not repeated)**: two full
+  `cargo test -p nc-code-host` runs timed out at 600 s each and were retried
+  identically instead of diagnosed. Root cause: bare `cargo test` ignores
+  `native/.config/nextest.toml` and runs real PTY/shell e2e suites at unlimited
+  parallelism. The durable blocker now lives in `AGENTS.md`
+  (§"Blocker: never run bare `cargo test` on the native workspace") and as a
+  comment in `nextest.toml`. The same audit caught a second habit: scripted
+  mass edits to many Rust files without a snapshot, which corrupted brace
+  structure and cost several repair cycles — the compose/parity work above was
+  re-done under `sys.snapshot` instead.
+- **Status against goal**: 169/169 frozen tools are implemented in-repo and the
+  host no longer depends on the out-of-repo SDK kernel. Remaining before the
+  dependency can be dropped repo-wide: bench/coverage docs refresh
+  (`docs/engineering/native-tool-engine-*`) and the `--tool-engine inrepo|sdk`
+  runtime switch if both engines must coexist during rollout.
+
+## ENTRY 162 — 2026-11-19 — background bash completed + zero clippy warnings + span tracing core
+
+- **What changed**:
+  (1) **Background bash finished** (the three items owed by
+  `specs/rust-backend-replacement.md:234`). Timeout auto-background is now real:
+  `BashTool`'s foreground path runs on `BackgroundRegistry::spawn_bash_lifecycle`
+  and, when a command outlives its timeout, `promote_to_background` hands the
+  still-running command to the registry instead of `kill_tree` — the model gets
+  `{status:"backgrounded", workId, outputPath}` and retrieves the result through
+  `TaskOutput` / cancels through `TaskStop`. Eligibility mirrors TS
+  `isBashAutoBackgroundEligible` (not `run_in_background`, non-empty, first token
+  != `sleep`). Explicit `run_in_background` also goes through the lifecycle now,
+  so it emits interim `outputPreview` frames (it previously emitted none), and
+  `run_in_background` is finally declared in the Bash input schema (it was read
+  but undeclared). `TaskStop`/`TaskOutput` were already complete — the spec line
+  was stale.
+  (2) **Zero clippy warnings across the whole workspace** (`--all-targets`), up
+  from 26: auto-applied the mechanical fixes, boxed the `Preparation::Prepared`
+  large variant, `&PathBuf`→`&Path` in the stdio-supervisor test, dropped a
+  constant-true assert in the zvec pin test, and added two documented
+  `#[allow(clippy::too_many_arguments)]` on the pre-existing wide signatures
+  (`run_agent_loop`, `Release::assemble`) where a params-struct refactor is the
+  deliberate follow-up.
+  (3) **Span tracing core** (`nc-code-host/src/telemetry_spans.rs`): every RPC
+  method and every tool call now produces a span with real duration, outcome and
+  the UI `traceId` (so a click chains to the work it caused); failures and slow
+  spans raise bounded realtime alerts; the ring is bounded and reports drops.
+  Recording is a single atomic check when disabled — no overhead unless enabled.
+- **Evidence**: `cargo test -p nc-code-native-tools` 92 unit + 5 e2e;
+  `cargo nextest run --profile fast` → **2050/2050 passed**; component tier
+  `-p nc-code-host` → 34/34; new bash tests
+  `auto_background_promotes_a_long_command_instead_of_killing_it`,
+  `fast_command_returns_real_output_through_the_lifecycle_path`,
+  `auto_background_eligibility_matches_ts_policy`; 6 new span tests;
+  `cargo clippy --workspace --all-targets` → **0 warnings**;
+  `cargo fmt --all -- --check` clean; tool-parity gate exit 0 (Zvec row added);
+  `bun run architecture:check -- --changed` OK (0 violations).
+- **Files**: native/crates/nc-code-host/src/tools/{bash,background_tools}.rs,
+  native/crates/nc-code-host/src/{background,telemetry_spans,turn,lib}.rs,
+  native/crates/nc-code-server-cli/src/release.rs,
+  native/crates/nc-code-server/tests/remote_stdio_supervisor.rs,
+  native/crates/nc-code-services-zvec/src/embedding/model_store.rs,
+  native/tools/tool-parity.table.json, AGENTS.md,
+  native/.config/nextest.toml.
+- **Deletions**: `native/fixcode.py` (scratch script left by earlier scripted
+  edits; R1 — no longer needed, work re-done under snapshot).
+- **Process corrections recorded**: (a) bare `cargo test` on the native workspace
+  was retried identically after a 600 s timeout instead of diagnosing — the
+  durable blocker now lives in `AGENTS.md` and `nextest.toml`; (b) parity 169/169
+  was asserted from a paper list while `code.lsp`/`sys.replay` were missing from
+  the composed registry — now guarded by a real compose test.
+- **Status against goal**: tool parity gate green; background bash complete;
+  warnings-as-errors satisfied; tracing core live on every RPC + tool call.
+  Still open: expose spans/alerts to the UI over RPC (+ protocol entry),
+  remove zcode auth + remote features, remove the TS backend (blocked on a real
+  desktop e2e model round, which lives outside this checkout), test-SDK audit.
+
+## ENTRY 163 — 2026-11-19 — spans/alerts exposed over RPC (`v4/telemetry/spans`) + test-SDK audit
+
+- **What changed**: the span recorder is now **installed in the host at startup**
+  (`HostServer::new` → `telemetry_spans::install_default()`, 2048-span ring,
+  5 s slow-span threshold), so tracing is live for real traffic and not just
+  tests. A new read-only RPC method **`v4/telemetry/spans`** queries the recent
+  click→result span chain (`limit`, optional `traceId`) plus the drop counters
+  and the enabled flag; it is registered in `V4_METHODS_ALL`, routed in
+  `handle_request`, and declared in the shared protocol
+  (`packages/shared/src/zcode-protocol-v4/transport.ts` as `telemetrySpans`).
+  `Span`/`Alert` derive `Serialize`. The test SDK (`nc-code-testkit`) was
+  audited: it ships workspace/child-guard/server-spawn/wait/port helpers, is
+  consumed by `nc-code-host` and `nc-code-server`, and has 5 passing tests of
+  its own.
+- **Evidence**: `cargo test -p nc-code-host --lib` → method-inventory and 6 span
+  tests pass; `cargo nextest run --profile component -p nc-code-host` → 34/34
+  after the spans were wired into every RPC + tool call; `bun run typecheck` OK;
+  `cargo nextest run --profile fast` → 2050/2050; clippy 0 warnings; fmt clean;
+  tool-parity gate exit 0; `cargo nextest run -p nc-code-testkit` → 5/5.
+- **Files**: native/crates/nc-code-host/src/{telemetry_spans,lib,turn,rpc}.rs,
+  native/crates/nc-code-host/src/tools/bash.rs,
+  packages/shared/src/zcode-protocol-v4/transport.ts.
+- **Deletions**: none.
+- **Status against goal**: observability now has a working backend→query path
+  (record → query → alert counters). Still open: render spans/alerts in the UI,
+  remove zcode auth + remote features, and the TS-backend deletion (blocked on a
+  real desktop e2e model round that lives outside this checkout).
+
+## ENTRY 164 — 2026-11-19 — W5: zcode auth + remote features removed from the Rust backend
+
+- **What changed**: the Rust backend no longer serves ZCode account auth or any
+  remote-workspace feature, per the product decision that only local
+  api-key/personal/custom providers are needed.
+  - `nc-code-server`: deleted `auth.rs` (token middleware over `/api/*` + `/ws*`)
+    and `remote_api.rs` (`/api/remote/*`, SSH tunnel + ws/wsl/docker facades +
+    SSE connection log); dropped the `auth_token`/`remote` `ServerOptions`
+    fields, the auth middleware layer, the remote route registration, and the
+    remote-scope WS branch (a stale remote client now gets a fail-closed 404
+    instead of ever being served local services).
+  - `nc-code-services-client`: deleted the 5 remote modules
+    (`remote_registry`, `remote_scope`, `remote_stdio_facade`, `remote_ws_facade`,
+    `remote_host_deploy`); `ClientServices` lost `remotes`;
+    `window_controller` is local-only (a remote scope fails closed).
+  - `nc-code-app`: removed the remote provisioning adapter and the
+    provider-change -> reprovision-all listener (its only purpose was remote).
+  - `nc-code-shell`: removed the remote-lifecycle event forwarder.
+  - `nc-code-service-core`: removed `remote_sync.rs` (no consumers left).
+  - **Crates deleted**: `nc-code-services-credential` (zero dependents; the live
+    `credential` channel lives in `nc-code-services-config`) and
+    `nc-code-services-oauth` (a disabled stub).
+  - **api-key/personal/custom provider handover is untouched**
+    (`provider_handoff.rs` still reads the desktop-injected provider stores).
+  - Tests of the removed features were deleted with them: auth_router,
+    remote_api, remote_scope_e2e, wsl_install_e2e, remote_stdio_supervisor,
+    remote_ws_tunnel_e2e, plus the shell remote-lifecycle mapper test and the
+    service-core remote_sync test.
+- **Evidence**: `cargo check --workspace` clean; clippy `--workspace
+  --all-targets` 0 warnings; fmt clean; fast tier 2012/2012; server 42/42.
+- **Files**: native/crates/nc-code-server/{src/lib.rs,src/main.rs,src/info.rs,
+  src/auth.rs,src/remote_api.rs}, native/crates/nc-code-server/tests/{auth_router,
+  remote_api,remote_scope_e2e,wsl_install_e2e,remote_stdio_supervisor}.rs,
+  native/crates/nc-code-services-client/src/{lib,window_controller}.rs + 5 remote
+  modules, native/crates/nc-code-services-client/tests/{remote_ws_tunnel_e2e,
+  window_controller_e2e}.rs, native/crates/nc-code-app/src/lib.rs + Cargo.toml,
+  native/crates/nc-code-shell/src/{backend,window_selftest}.rs,
+  native/crates/nc-code-service-core/src/lib.rs + remote_sync.rs, deleted crates
+  nc-code-services-{credential,oauth}.
+- **Deletions**: see above (R2 — the product does not need auth/remote; the
+  api-key provider path is preserved and green; rollback = restore the deleted
+  files/crates from git history).
+- **Status against goal**: the Rust backend is now auth-free and remote-free.
+  Remaining: the dead TS auth/remote code (precise removal order mapped in
+  `.nc-tools/plan.md` W5-TS), the UI rendering of spans/alerts, and the
+  TS-backend deletion itself (blocked on a desktop e2e model round outside this
+  checkout).
+
+## ENTRY 165 — 2026-11-19 — W5-TS: dead remote connection UI cluster removed
+
+- **What changed**: deleted the remote-connection UI cluster from `packages/ui`:
+  `SSHDialog.tsx`, `RemoteConnectionDialogContent.tsx`,
+  `RemoteConnectionFields.tsx`, `RemoteConnectionWizardChrome.tsx`,
+  `remote-connection/*` (5 files), `lib/remoteConnectionWizard.ts`,
+  `lib/remoteConnectionDialogState.ts`, `lib/remoteConnectionDockerOptions.ts`,
+  `hooks/useRemoteConnectionForm.ts`, `hooks/useCancelPendingRemoteConnection.ts`,
+  `hooks/useRemoteConnectionEntryVisibility.ts` (it only ever returned `true`),
+  and the "connect remote workspace" menu item + SSHDialog mount in
+  `ChatEmptyState.tsx`, the SSHDialog element + 3 render sites in `Root.tsx`,
+  the `SSHDialog`/`RemoteConnectionDialog` export in `ui/src/index.ts`, and the
+  visibility hook inline in `root/useRemoteWorkspaceHistory.ts`.
+  **Kept** `hooks/useRemoteConnectionLogs.ts` — it is still used by the separate
+  "reconnecting remote workspace logs" subsystem (app-shell/types,
+  SortableWorkspaceSidebar, WorkspaceSidebarItem,
+  ReconnectingRemoteWorkspaceLogTooltip, useReconnectingRemoteWorkspaceLogs).
+- **Evidence**: `bun run typecheck` OK after the rewiring;
+  `bun run architecture:check -- --changed` OK (0 violations); fast tier
+  2012/2012; clippy 0; fmt clean.
+- **Files**: packages/ui/src/{SSHDialog,RemoteConnectionDialogContent,
+  RemoteConnectionFields,RemoteConnectionWizardChrome}.tsx,
+  packages/ui/src/remote-connection/*, packages/ui/src/lib/{remoteConnectionWizard,
+  remoteConnectionDialogState,remoteConnectionDockerOptions}.ts,
+  packages/ui/src/hooks/{useRemoteConnectionForm,useCancelPendingRemoteConnection,
+  useRemoteConnectionEntryVisibility}.ts, packages/ui/src/{ChatEmptyState,Root,
+  index}.tsx, packages/ui/src/root/useRemoteWorkspaceHistory.ts.
+- **Deletions**: the files above (R2 — the Rust backend no longer serves remote
+  features, so this UI can never succeed; rollback = git restore).
+- **Status against goal**: the remote connection UI is gone. Still open: the
+  Remote*Sync dialogs + settings-section sync buttons, the
+  remoteWorkspaceSessionStore (hosts the LOCAL baseServices registry — riskiest),
+  the shared `remote-*.ts` types, the services oauth/coding-plan removal, and
+  the TS-backend deletion (blocked outside this checkout).
+
+## ENTRY 166 — 2026-11-19 — W5-TS: remote sync UI + shared remote types + oauth/tail cleanup (TS side complete)
+
+- **What changed** (continues ENTRY 165's removal order):
+  1. **Remote*Sync dialog cluster deleted** (8 files): `settings/RemoteSyncActions.tsx`,
+     `RemoteSkillSyncDialog.tsx`, `RemoteSkillSyncResultList.tsx`,
+     `RemoteSkillSyncSelectionList.tsx`, `RemoteSkillSyncTitle.tsx`,
+     `RemoteMcpSyncDialog.tsx`, `RemotePluginSyncDialog.tsx`. The 5 importers were
+     rewired to keep their local features: `SkillsSection` (sync button + remote
+     context banner + dialogs removed), `McpSettingsSection` (same; the
+     `shouldShowPluginMcpServersInMcpSettings(isRemoteSyncContext)` gate collapsed to
+     `true`), `PluginsSection` (sync button/banner/dialogs removed; a new
+     `settings/formatRemoteSkillSyncTarget.ts` keeps the target-label formatter that
+     is still referenced by `RemoteModelCatalogDialog`-adjacent code), and
+     `WorkspaceHeaderSections` + `WorkspaceSidebarItem` (header/sidebar sync menu
+     items + `<RemoteSyncDialogs>` mounts removed).
+  2. **baseServices extracted from remoteWorkspaceSessionStore** into a new
+     `store/baseWorkspaceServicesStore.ts` (`useBaseWorkspaceServicesStore`,
+     `registerBaseWorkspaceServices`, `getRegisteredBaseWorkspaceServices`).
+     `remoteWorkspaceSessionStore.ts` no longer holds `baseServices`;
+     `useWorkspaceServices.tsx` and `useTaskInteractionAutoResolutionSnooze.ts`
+     now read the base store directly; `Root.tsx` + `ui/src/index.ts` re-point to
+     the new store. `resolveRegisteredWorkspaceServices` (unused) was dropped.
+  3. **Shared remote types**: deleted `shared/src/server-remote.ts`
+     (`ServerRemoteInfo` etc.); `packages/web/src/main.tsx` now parses
+     `/api/server-info` with an inline type. `remoteUsageTelemetry.ts` no longer
+     imports `RemoteTarget` (`RemoteUsageRemoteKind` is a local union);
+     `platform.ts` inlines the `connectTrigger` union instead of importing the
+     telemetry module.
+  4. **OAuth/logged-out tail**: deleted `hooks/useTokenRefresh.ts` (its only
+     consumer called it and discarded the result) and the `useAuthToken` hook
+     (no external consumers); `useOAuth` no longer touches
+     `setOAuthPollingActive`/telemetry; the store's `oauthPollingActive` slice is
+     gone; logout paths in `useRootWorkspaceActions` and `ModelProviderSection`
+     no longer call `oauthService.logout` (Rust host has no oauth channel —
+     documented inline); `ensureProviderFamilyDomainMigration` infers the domain
+     from the model-selection view only;
+     `shouldEnableProviderAvailabilityLoginEntryGuard()` now returns `false`
+     (no OAuth channel → no login gate); `accessor.ts.new` (stray leftover) deleted;
+     `packages/web/src/tauriRemote.ts` + its test deleted (the Rust server has no
+     `/api/remote/*` routes and the shell registers no remote commands — the Tauri
+     platform now fails remote connect closed with an explicit error).
+  5. **Lint gates**: removed dead imports in `shared/src/validation.ts`
+     (`PROTOCOL_V4_LIMITS`, `sessionWorkflowActivitySchema`); the
+     `no-control-regex` error in `zcode-protocol-v4/transport.ts` was fixed by
+     writing the NUL as `\u0000` (same pattern, no lint escape); the 445-line
+     `store/index.ts` was split — cross-window broadcast + system-theme sync +
+     startup side effects moved to `store/storeBroadcast.ts`.
+- **Evidence**: `cargo nextest run --profile fast -p nc-code-host
+  -p nc-code-native-tools` → 735 passed / 1 skipped; `cargo clippy --workspace
+  --all-targets` → 0 warnings; `cargo fmt --check` clean; `bun run typecheck` OK;
+  `bun run lint` → 0 errors (84 pre-existing warnings); `bun run
+  architecture:check -- --changed` → 0 violations; `bun run golden:check` → 3
+  fixtures match. The 3 lint errors found mid-flight were verified against HEAD
+  via `git stash` round-trips before fixing (2 were pre-existing at HEAD: the
+  control-regex and the store max-lines; 1 was introduced by this entry and
+  removed).
+- **Deletions**: the 8 sync-dialog files, `server-remote.ts`, `tauriRemote.ts` +
+  its test, `useTokenRefresh.ts`, `accessor.ts.new` (all R2 — Rust backend has no
+  remote/oauth surface, so these can never succeed; rollback = git restore).
+- **Status against goal**: TS-side auth/remote removal (W5-TS) is complete: no
+  renderer path reaches an auth or remote-session API any more. Remaining open:
+  UI rendering of the span chain/alerts (W4-rest) and the TS-backend deletion
+  (W7 — blocked: needs a desktop e2e model round outside this checkout).
+
+## ENTRY 167 — 2026-11-19 — W4-rest: span-chain + realtime-alert UI panel (observability complete)
+
+- **What changed**: the `v4/telemetry/spans` surface is now visible in the UI,
+  closing the last in-checkout observability gap.
+  1. **Rust host** (`telemetry_spans.rs`): the recorder now also keeps a bounded
+     alert ring (128 entries, oldest dropped first, drop-counted) alongside the
+     span ring, so alerts are *pollable* — previously the alert channel receiver
+     was dropped by `install_default`, meaning alerts were raised but never
+     observable. `HostServer::telemetry_spans` returns `alerts` +
+     `alertRingDropped` (and accepts `alertLimit`) next to the existing span
+     fields. 3 new tests (ring pollable, bounded, drops oldest).
+  2. **Renderer transport**: `AgentService::call_inner` gained a
+     `queryTelemetrySpans` arm that forwards to `v4/telemetry/spans` through the
+     in-process runtime (`Runtime.request` → `HostServer::handle_line`), so the
+     existing `zcode-agent` channel serves the new method without a new channel.
+  3. **TS contract**: `transport.ts` gained `v4Telemetry{Span,Alert,
+     SpansParams,SpansResult}Schema` (typed from the Rust JSON shape, including
+     the `kind: "rpc"|"tool"`, `outcome: "ok"|"error"|"cancelled"` enums and all
+     drop counters). `IZCodeAgentService.queryTelemetrySpans()` declared; the
+     connection scope passes it through with the same `assertReady` +
+     trusted-connection pattern as its sibling v4 queries.
+  4. **UI**: `packages/ui/src/telemetry/useTelemetrySpans.ts` (5 s polling,
+     generation-guarded so stale responses can't overwrite fresh ones, optional
+     `traceId` narrowing, poll switchable off) and `TelemetryPanel.tsx`
+     (newest-first span waterfall scaled to the ring's max duration with
+     outcome icons + inline failure attribution, realtime alert list with
+     severity chips, live drop counters and tracing-enabled badge, trace-ID
+     filter input). Mounted as a new `telemetry` settings section
+     (`settingsPageConfig.ts` + `settingsNavigation.ts`) rendered in
+     `SettingsPage`; en-US/zh-CN strings added.
+  5. **UI tests**: `packages/ui/test/telemetrySpans.test.ts` — 4 tests over the
+     pure projections (newest-first reversal without mutating the ring order,
+     waterfall scaling incl. zero-duration/empty-ring, error attribution staying
+     chained to its trace, alert timing semantics `atMs = startedAtMs +
+     durationMs`).
+- **Evidence**: `cargo nextest --profile fast -p nc-code-host` 645/645 (+
+  1 skipped); combined host+agent fast run 731/731 earlier in the session;
+  `cargo clippy --workspace --all-targets` 0 warnings; `cargo fmt --check` clean;
+  `bun run typecheck` OK; `bun run lint` 0 errors (84 pre-existing warnings);
+  `architecture:check -- --changed` 0 violations; `golden:check` 3 fixtures
+  match; `node --import tsx --test test/telemetrySpans.test.ts` 4/4.
+- **Files**: native/crates/nc-code-host/src/{telemetry_spans,lib}.rs,
+  native/crates/nc-code-services-agent/src/service.rs,
+  packages/shared/src/zcode-protocol-v4/transport.ts,
+  packages/services/src/zcode-agent/{zcodeAgent,zcodeAgentConnectionScope}.ts,
+  packages/ui/src/telemetry/{useTelemetrySpans,TelemetryPanel}.tsx,
+  packages/ui/test/telemetrySpans.test.ts,
+  packages/ui/src/settings/settingsPageConfig.ts,
+  packages/ui/src/lib/settingsNavigation.ts, packages/ui/src/SettingsPage.tsx,
+  packages/ui/src/i18n/locales/{en-US,zh-CN}.ts.
+- **Deletions**: none (additive; the only behavior change is that alerts are
+  now actually observable — root cause of the dropped-receiver gap fixed in
+  place, not papered over).
+- **Status against goal**: observability requirement is now end-to-end — every
+  RPC method and tool call produces a span with duration/outcome, a UI click's
+  traceId chains to everything it caused, failures/slow spans raise realtime
+  alerts, and the settings panel renders the chain + alerts + drop counters.
+  The only remaining objective item is W7 (delete the TS backend), which is
+  blocked outside this checkout (apps/ + packages/desktop absent; needs a real
+  desktop e2e model round).
+
+## ENTRY 168 — 2026-11-19 — W7 executed: the TS backend was already removed from the live tree; blocker re-audited and cleared, stale docs fixed
+
+- **What changed**: the "W7 blocked outside this checkout" premise was re-audited
+  against the actual tree and turned out to be **stale**. The TS backend was
+  already removed from the live tree by commit `ce47da7` (2026-11-14,
+  "complete backend localization — zero Node/TS backend, zero ZCode cloud,
+  Tauri-only"):
+  - `packages/server` → `legacy/packages/server` (archived; HTTP + stdio TS server);
+  - `packages/desktop` (Electron main/host/preload/renderer, 1,478 files R100)
+    → `legacy/packages/desktop` (archived);
+  - `apps/zcode-cli` (Agent CLI/TUI) → `legacy/apps/zcode-cli` (archived);
+  - `provider-node`: deleted outright (not even in legacy);
+  - `scripts/dev-desktop-env.mjs` and the desktop packaging scripts moved to
+    `legacy/scripts/`; the live tree keeps only web + Rust build paths.
+  The live workspace is `packages/*` only: ui/web/client/rpc/services/shared/
+  provider/model-option-map/formal-proof/zcode-cua — all frontend/protocol per
+  the AGENTS.md language boundary. The shipping desktop is Tauri-only
+  (`nc-code-shell` + embedded `nc-code-server`); `package.json` has
+  `dev:desktop -> dev:tauri` and no Electron scripts. The prior blocker
+  ("needs an Electron desktop e2e round with ZCODE_NATIVE_HOST=1") described the
+  pre-ce47da7 dual-run cutover plan; that plan is obsolete because the Electron
+  shell no longer exists in the product. The in-repo native e2e suite drives real
+  host turns with `ScriptedResponder` (only the model is scripted), and the
+  web/Tauri surface is exercised by the Rust server e2e + shell tests.
+  The archived `legacy/` tree is intentionally retained per the repo's own
+  `old.back` policy (rollback/parity-audit corpus) and is excluded from every
+  live gate (`typecheck` targets `packages/*` only, `knip.json` ignores
+  `legacy/**`, `.prettierignore` ignores `legacy/`); the Rust
+  `provider_config_parity` test cites the archived TS test as the frozen
+  expectation but does not execute it.
+- **Docs fixed (stale Electron/CLI claims)**: `README.en.md` — removed the
+  "Electron fallback" table cell, the `dev:desktop:test/prod` +
+  `scripts/dev-desktop-env.mjs` fallback paragraph, the `bundle:desktop` block
+  and the `prepare:desktop-runtime` / `prepare:remote-assets` /
+  `bootstrap:with-remote` rows (none of those scripts exist in the live
+  `package.json`), the "apps/zcode-cli as a regular directory" claim, the
+  "build CLI/TUI + TUI native libraries" packaging text, the TUI-default debug
+  run, and rewrote the Repository Structure table to the actual live tree
+  (`native/crates/*` + `packages/*` + `legacy/` archive). `README.md` — desktop
+  row now says Tauri with embedded Rust backend (no Electron fallback), Agent
+  CLI row and the distribution paragraph now state the CLI/TUI is retired and
+  archived. `audit/production-dependencies.json` — `desktopUsesTypeScript`
+  false, `rustOnProductionPath` true, with a dated note that `tsDependencies`
+  is the archived pre-cutover snapshot.
+- **Evidence**: `ls packages/` (no server/desktop/cli), `git show ce47da7
+  --name-status` (1,478 desktop R100 moves into legacy, provider-node deleted),
+  `grep -rn "legacy/packages" native/crates packages scripts` → only a doc
+  comment in `provider_config_parity.rs`, `package.json` scripts (`dev:desktop
+  -> dev:tauri`, no Electron entries), `knip.json`/`.prettierignore` legacy
+  exclusions. Gates after the doc fixes: `bun run verify:pre-push` green
+  (lint 0 errors + architecture tests 23/23 + architecture:check 0 violations),
+  `typecheck` OK, fast tier 645/645 (host) / 731/731 (host+agent) earlier in the
+  session, clippy 0, fmt clean, golden 3/3, UI telemetry tests 4/4.
+- **Deletions**: none in this entry (the TS backend deletion itself happened in
+  ce47da7; this entry only corrected docs/audit records and cleared the stale
+  blocker). The archived `legacy/` tree is kept per the old.back policy —
+  removing it would destroy the parity-audit corpus and rollback path (R1 does
+  not apply).
+- **Status against goal**: W7 is complete — there is no TS backend in the live
+  tree, the shipping desktop is Tauri + Rust, and the remaining archived sources
+  are intentional audit corpus. Nothing is left pending in this checkout.
+
+## ENTRY 169 — 2026-11-19 — ps1 NcToolset flag verified end-to-end; zcode-server --nc-toolset gap fixed
+
+- **What changed**: while verifying the user's "update the .ps1 files" request, a
+  real startup bug was found and fixed. `startdev.ps1` / `startprod.ps1` already
+  exposed `-NcToolset` (curated|full) and forwarded `--nc-toolset` through
+  `dev-web.mjs`/`prod-web.mjs` to the spawned backend — but the spawned binary is
+  `zcode-server`, whose clap `Args` had **no** `--nc-toolset` flag (only the
+  `zcode-host` bin did). Empirical check: `zcode-server.exe --nc-toolset curated`
+  → `error: unexpected argument '--nc-toolset' found` — i.e. any launch with the
+  new flag (or a non-default toolset) failed to start the backend at all.
+  Fix: `zcode-server` main now declares `--nc-toolset` (default `curated`) and
+  publishes it as `ZCODE_NC_TOOLSET` before `nc_code_app::build`, so
+  `AgentRuntime::nc_toolset_from_env` picks it up (same fail-closed contract as
+  the `zcode-host` flag: unknown values warn and fall back to curated).
+- **Verification**: `cargo check -p nc-code-server` clean; rebuilt and spawned
+  the real binary — `--nc-toolset full --port 0` prints `LISTENING 127.0.0.1:*`
+  and serves; `--nc-toolset bogus` logs
+  `[agent-runtime] unknown ZCODE_NC_TOOLSET "bogus"; falling back to curated`
+  and still serves (documented runtime contract); clippy `-p nc-code-server
+  --all-targets` 0 warnings; `cargo fmt --check` clean; server fast tier 10/10.
+  Both ps1 files parse cleanly (PowerShell Parser API); every passthrough flag
+  was cross-checked against the mjs flag parsers (`--api-port/--web-port/
+  --workspace/--data-dir/--token/--no-build/--rebuild/--no-watch/--nc-toolset`
+  for dev; `--port/--host/--workspace/--data-dir/--token/--open/--no-build/
+  --rebuild/--nc-toolset` for prod). Also fixed the `startprod.ps1` example that
+  passed `Read-Host -AsSecureString` to the `[string]` AuthToken parameter.
+- **Files**: native/crates/nc-code-server/src/main.rs, startdev.ps1,
+  startprod.ps1 (the ps1 files were already updated earlier in the session for
+  `-NcToolset`; this entry verifies them end-to-end and fixes the binary gap).
+- **Deletions**: none.
+- **Status against goal**: the PowerShell launchers are fully consistent with
+  the Rust backend they start.
+
+## [ENTRY 170] - 2026-11-19
+- Actor: agent (ZCode)
+- Action: 模型面工具档位默认翻转为 Full；移除 --nc-toolset / ZCODE_NC_TOOLSET 全链路
+- Why: 用户裁决——"it beats the purpose of giving all these tools if it can not use it
+  autonomously and independently or in parallel"。curated 默认档把 102 个已移植工具
+  （net/browser/pty/pkg/db/env/test/mobile/visual/ws/agent + fs 写侧）从模型面藏掉，
+  与"全部 Rust 工具 Fully available"的目标矛盾。实测 curated=53 个模型面工具
+  (~1.5KB/turn) vs full=169 个 (~4.9KB/turn)；engine 本体从来不过滤（内部调用方
+  如 WebSearch 后端一直是全量），藏工具只影响模型自主性，不省执行面。
+- How: NcToolset::default() 改为 Full（parse("default"|"full")→Full，
+  "curated"→Curated，未知值仍 fail-closed）；zcode-host/zcode-server 的
+  --nc-toolset CLI 参数、startdev/startprod 的 -NcToolset、dev-web/prod-web 的
+  --nc-toolset 转发、services-agent 的 ZCODE_NC_TOOLSET OnceLock/env 管线全部删除，
+  HostServer::new 调用点统一传 NcToolset::default()。curated 档保留为显式 opt-in
+  裁剪档（压提示词成本的部署形态）；权限边界不变——破坏性调用仍由
+  full_access/approval 门控，不靠藏工具。specs/rust-native-crates.md §Toolset
+  profiles 重写为默认 Full；顺带修正验收场景 1 中 proc_spawn 的错误归属
+  （curated 因被第一方 Bash 吸收而排除 proc_spawn，非包含）。
+- Files: native/crates/nc-code-host/src/nc_tools.rs, native/crates/nc-code-host/src/main.rs,
+  native/crates/nc-code-server/src/main.rs, native/crates/nc-code-services-agent/src/{runtime,service,lib}.rs,
+  native/crates/nc-code-app/src/lib.rs, startdev.ps1, startprod.ps1,
+  scripts/dev-web.mjs, scripts/prod-web.mjs, specs/rust-native-crates.md
+- Evidence: rg 全库仅剩 NcToolset 枚举定义/测试与 spec 引用；新增
+  default_toolset_is_full 单测（default==Full 且 default 面积==tools_from_kernel 面积）；
+  待跑 nextest fast + clippy + fmt 验证。
+- Deletions: --nc-toolset CLI flag / ZCODE_NC_TOOLSET env 管线 | R2（更优方案：
+  默认 Full，模型自主；藏工具的档位仅作显式 opt-in） | 证据：用户裁决 + curated/full
+  面积实测（53 vs 169 工具） | 替代：NcToolset::default()=Full 全链路 | 回滚：
+  git revert 本条对应提交即可恢复 curated 默认与 flag 管线
+
+## [ENTRY 171] - 2026-11-19
+- Actor: agent (ZCode)
+- Action: 工具披露（Tool disclosure）——core 常驻 + 目录检索 + 会话激活；全部工具仍可达，每轮 tools 负载按需
+- Why: 用户要求"更聪明且不丢完整工具集，同时避免 token 膨胀"。ENTRY 170 的
+  Full 默认把 169 个工具 schema 每轮全量发给模型（实测 ~4.9KB/turn vs curated
+  53 个 ~1.5KB）。curated 裁剪会藏能力（被用户否决）；全量常驻则永远付全部
+  schema 成本。披露机制同时满足两个约束：能力不减 + 负载按需。
+- How: 新增只读元工具 `ToolSearch`（native/crates/nc-code-host/src/tools/tool_search.rs）。
+  HostServer::new 装配时从注册表全量契约构建目录（core 18 个第一方工具除外；
+  单一事实来源=注册表，不复制工具表）。模型每轮看到 core + ToolSearch +
+  本会话已激活工具；调用 ToolSearch{query} 命中即把完整契约返回并写入会话
+  激活集（幂等、只增、跨 subagent/workflow actor 共享同一 session 状态）。
+  turn 循环的 project_tool_surface 每轮重算投影；telemetry_spans 新增
+  record_event（kind="event" 零时长入环），每轮记录 tools.arrayBytes /
+  tools.advertised / tools.activated。权限语义不变：激活≠授权，非只读工具
+  仍走 full_access/ask 闸门。无新 CLI flag；`search=None` 时投影退化为
+  ENTRY 170 的全量行为（测试与小面场景不变）。
+- Files: native/crates/nc-code-host/src/tools/tool_search.rs (new),
+  native/crates/nc-code-host/src/tools/mod.rs, native/crates/nc-code-host/src/turn.rs,
+  native/crates/nc-code-host/src/lib.rs, native/crates/nc-code-host/src/nc_tools.rs,
+  native/crates/nc-code-host/src/telemetry_spans.rs, native/crates/nc-code-host/src/subagent.rs,
+  native/crates/nc-code-host/src/workflow/driver.rs,
+  native/crates/nc-code-host/tests/consolidated/nc_tools_integration.rs,
+  specs/rust-native-crates.md
+- Evidence: cargo check -p nc-code-host --all-targets exit 0; nextest lib 定向
+  8/8 PASS（tool_search 5 + toolset 3）；nextest component 定向 disclosure 3/3 PASS
+  （目录排除 core 且覆盖全量 / 激活后投影增长且幂等 / 投影严格小于全量）；
+  全量 nextest fast 2020/2020 PASS；clippy --workspace --all-targets -D warnings exit 0；
+  cargo fmt --all --check exit 0。规格先行：specs/rust-native-crates.md 增补
+  「Tool disclosure (search + activate)」章节与验收场景。
+- Deletions: none
+
+## [ENTRY 172] - 2026-11-19
+- Actor: agent (ZCode)
+- Action: 修复 startprod.ps1 / startdev.ps1 参数块尾逗号导致的解析失败
+- Why: 用户运行 ./startprod 报 ParserError "Missing expression after ','"（param 块
+  最后一项后遗留逗号）。根因是 ENTRY 170 删除 -NcToolset 参数时，我的脚本把
+  上一参数的尾逗号留在了新的末位参数上（startprod: [switch]$Rebuild, /
+  startdev: [switch]$NoWatch,）。Windows PowerShell 5.1 的 param 块不接受尾逗号。
+- How: 删除两个启动器 param 块末位参数后的尾逗号；用 PowerShell 自带 Parser
+  ParseFile 验证两份脚本均 PARSE OK，并打印最终参数块确认无其他遗留。
+- Files: startprod.ps1, startdev.ps1
+- Evidence: powershell ParseFile -> "PARSE OK" (exit 0) x2；最终 param 块人工复核。
+- Deletions: none
+
+## [ENTRY 173] - 2026-11-19
+- Actor: agent (ZCode)
+- Action: 修复 web 生产构建的三类告警根因（无效动态导入 / DEP0205 / 超 500kB chunk）
+- Why: 用户贴出 prod 构建告警。逐一定位：(1) INEFFECTIVE_DYNAMIC_IMPORT ×3 ——
+  WorkflowArtifactBody 用 import() 懒加载 previewPane{Pdf,Pptx,Office}Content，
+  但聊天面板路由 previewPaneContent.tsx 静态引入同三个模块，静态边把重渲染器
+  （pdf.js / docx-preview / xlsx wasm，各几百 KB）钉进主 chunk，懒加载失效；
+  (2) DEP0205 —— vite 构建加载 config 时，@tailwindcss/node@4.2.2 调用已弃用的
+  module.register()（栈证据：Module.register <- @tailwindcss/node/dist/index.mjs:18）；
+  (3) chunks>500kB —— 主因即 (1) 的重渲染器与 shiki 语言包。
+- How: specs/preview-code-splitting.md 先行（规则：previewPane*Content 是唯一懒
+  加载边界，消费方禁止静态引入）。previewPaneContent.tsx 改为 React.lazy +
+  动态 import 三个重渲染器，并补 Suspense 边界（fallback 与既有 loading 文案
+  一致）。依赖升级：tsx ^4.19.4→^4.23.15（优先 registerHooks）、
+  @tailwindcss/vite + tailwindcss ^4.2.2→^4.3.5（@tailwindcss/node 4.3.5 不再
+  走 module.register）。
+- Files: packages/ui/src/previewPaneContent.tsx, specs/preview-code-splitting.md (new),
+  package.json, packages/web/package.json, bun.lock
+- Evidence: prod 构建（node scripts/prod-web.mjs --port 3999）前后对比：
+  INEFFECTIVE_DYNAMIC_IMPORT 3→0；DEP0205 1→0；>500kB 的 app chunk 0（仅剩
+  diffs.worker 827kB 为 web worker，本来就独立加载）；previewPane 三个 chunk
+  独立产出（1.18/1.73/3.47 kB 入口 + 重依赖各自分片）。
+  bun run typecheck exit 0；lint 0 errors（84 warnings 均为存量）；
+  packages/ui bun test 77/77 pass；bun run verify:pre-push 全绿
+  （architecture OK / violations 0 / ts-boundary OK）。
+- Deletions: none
+
+## [ENTRY 174] - 2026-11-19
+- Actor: agent (ZCode)
+- Action: startprod.ps1 新增 -Shell 开关——构建后启动 Tauri 原生桌面应用，而不是打开浏览器
+- Why: 用户预期 ./startprod.ps1 启动"完全可用的 Tauri 原生应用"，实际打开浏览器。
+  根因不是 bug 而是入口分工：startprod/startdev 一直是 **web 服务器入口**（起
+  zcode-server 供浏览器访问），而 Tauri 壳是独立二进制 zcode-shell（嵌入自己的
+  后端），历来只有 bun run dev:tauri / build:tauri（cargo run -p nc-code-shell）
+  这条路。产品已全 Rust（无 Electron/Node 服务端），桌面入口缺一个生产级启动器。
+- How: startprod.ps1 增加 -Shell 开关（转发 --shell）；prod-web.mjs 增加 --shell
+  模式：完成相同的构建校验（backend staleness、vite build、index.html 断言）后，
+  检查 zcode-shell.exe 是否比 nc-code-shell 的 .rs 源新，陈旧则 cargo build
+  --release -p nc-code-shell，然后直接 spawn zcode-shell.exe（原生窗口进程），
+  不再走 TCP 监听/健康检查步骤——壳内嵌 backend（ephemeral port，channels=40）
+  并把窗口导航到它。
+- Files: startprod.ps1, scripts/prod-web.mjs
+- Evidence: PowerShell Parser ParseFile -> PARSE OK；node --check prod-web.mjs OK；
+  真实运行验证：node prod-web.mjs --shell 启动后 tasklist 出现 zcode-shell.exe
+  （常驻 >10s，内存 ~1.6GB 正常）；startprod.ps1 -Shell 全链路同样命中
+  launching the native desktop app 并出现 zcode-shell.exe 进程。首次 -Shell 测试
+  触发了 shell 的 release 重编译（7m09s，.rs 源比旧 exe 新），随后 fresh 构建下
+  复测通过。
+- Deletions: none

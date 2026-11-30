@@ -78,6 +78,7 @@ impl Harness {
             Some(provider),
             true,
             vec![],
+            nc_code_host::nc_tools::NcToolset::Curated,
         )
         .expect("host");
         let session = host.open_session(SessionSeed::blank()).expect("session");
@@ -139,6 +140,8 @@ fn base_ctx(root: &std::path::Path) -> ToolContext {
         plan_mode: false,
         plan: None,
         background: None,
+        zvec: None,
+        kernel: None,
     }
 }
 fn parse(text: Result<String, nc_code_host::tools::ToolError>) -> Value {

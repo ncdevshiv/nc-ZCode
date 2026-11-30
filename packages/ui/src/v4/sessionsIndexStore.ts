@@ -38,6 +38,15 @@ const RUNTIME_RESTART_BURST_RESET_MS = 30_000;
 const TRANSIENT_SUBSCRIBE_RETRY_DELAYS_MS = [250, 1_000, 3_000] as const;
 const ERROR_RECOVERY_RETRY_DELAYS_MS = [5_000, 15_000, 60_000] as const;
 
+/**
+ * recovery 帧超时后的自动重试次数（每次都是一个完整 logicalFrameAssemblyTimeoutMs 窗口）。
+ *
+ * 恢复帧走 bus 广播、ACK 走 RPC 响应，两条投递路径可能在挤兑/重连窗口里只活下来
+ * ACK——旧逻辑直接 fail-closed，一次丢帧就打死侧栏（现场: fault.subscription.
+ * recoveryFrameTimedOut）。先原样补要一次，仍无帧才交给人工 Reconnect。
+ */
+const RECOVERY_FRAME_RETRIES = 1;
+
 function isTransientSubscribeError(error: unknown): boolean {
   if (isZCodeFileLockTimeoutError(error)) {
     return true;
@@ -159,6 +168,8 @@ export class SessionsIndexStore {
     forceSnapshot: boolean;
     postRecoveryGapPending: boolean;
     frameDeadline: ReturnType<typeof setTimeout> | null;
+    /** 已到期的 recovery 帧窗口数（不含首次等待）；>0 表示已重试过。 */
+    recoveryFrameRetry: number;
   } | null = null;
   private status: SessionsIndexStoreStatus = "idle";
   private generation = 0;
@@ -427,6 +438,7 @@ export class SessionsIndexStore {
       forceSnapshot: false,
       postRecoveryGapPending: false,
       frameDeadline: null,
+      recoveryFrameRetry: 0,
     };
     this.recovery = recovery;
     this.issueRecovery(recovery, false);
@@ -517,7 +529,18 @@ export class SessionsIndexStore {
       recovery.frameDeadline = null;
       if (this.closed || this.recovery !== recovery || recovery.validFrameSeen) return;
       if (!recovery.forceSnapshot) this.issueRecovery(recovery, true);
-      else this.failRecovery("fault.subscription.recoveryFrameTimedOut");
+      else if (recovery.recoveryFrameRetry < RECOVERY_FRAME_RETRIES) {
+        // 与 conversationProjectionStore 同因同策：恢复帧走 bus 广播、ACK 走 RPC
+        // 响应，挤兑/重连窗口可能只活下来 ACK。先原样补要一次（仍 forceSnapshot），
+        // 重试窗口仍无帧才 fail-closed，避免一次丢帧打死侧栏。
+        recovery.recoveryFrameRetry += 1;
+        logger.warn(
+          `[v4-sessions-index] recovery frame timeout #${recovery.recoveryFrameRetry}, resync again`,
+        );
+        this.issueRecovery(recovery, true);
+      } else {
+        this.failRecovery("fault.subscription.recoveryFrameTimedOut");
+      }
     }, PROTOCOL_V4_LIMITS.logicalFrameAssemblyTimeoutMs);
   }
 

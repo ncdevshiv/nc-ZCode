@@ -33,18 +33,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { Dropdown } from "antd";
+import { Tooltip } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
@@ -72,15 +62,6 @@ import {
 import { useRemotePinnedTaskStore } from "@/store/remotePinnedTaskStore.js";
 import { useRemoteTimelineTaskStore } from "@/store/remoteTimelineTaskStore.js";
 import { logger } from "@/logger.js";
-import {
-  RemoteSyncDialogs,
-  RemoteSyncMenuItems,
-  shouldShowRemoteSyncActions,
-} from "@/settings/RemoteSyncActions.js";
-import { invalidateDeferredDraftSessionForSkillChange } from "@/lib/zcodeDraftSkillInvalidation.js";
-import { refreshSharedSkillStoreForWorkspace } from "@/lib/skillStoreRefresh.js";
-import { refreshWorkspacePluginCapabilitiesAfterRemoteSync } from "@/lib/remotePluginSyncRefresh.js";
-import { useMcpStore } from "@/store/mcpStore.js";
 import { TaskRowActionButton } from "@/workspace-grouped-tasks/task-row-action-button.js";
 import { releaseWorkspaceRuntimeAfterProjectRemoval } from "@/lib/workspaceRuntimeRelease.js";
 import {
@@ -244,21 +225,12 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
   );
   const showReconnectAction = Boolean(isDisconnectedRemoteWorkspace);
   const showFileTreeAction = Boolean(onOpenFileTree && !isDisconnectedRemoteWorkspace);
-  const showRemoteSkillSyncAction = shouldShowRemoteSyncActions({
-    remoteSessionId: tab.remoteSessionId,
-    remoteTarget: tab.remoteTarget,
-    clientMode: "desktop-continuous" as const,
-    hasLocalSourceService: Boolean(baseServices.skillSyncService),
-  });
   // 远端工作区在“重连中”时，之前只有轻微背景呼吸效果，
   // 在侧边栏高密度列表里不够醒目，用户很难快速判断哪个容器仍在连接。
   // 这里复用 BorderBeam，只在重连进行中激活，让连接态反馈更清晰，
   // 同时避免在普通空闲态或断连态误显示为“仍在运行”。
   const shouldShowRemoteConnectingBorderBeam = isReconnectPending;
   const [isRemoteErrorCopied, setIsRemoteErrorCopied] = useState(false);
-  const [remoteSkillSyncOpen, setRemoteSkillSyncOpen] = useState(false);
-  const [remoteMcpSyncOpen, setRemoteMcpSyncOpen] = useState(false);
-  const [remotePluginSyncOpen, setRemotePluginSyncOpen] = useState(false);
   const [workspaceRowHovered, setWorkspaceRowHovered] = useState(false);
   const [workspaceRowFocusWithin, setWorkspaceRowFocusWithin] = useState(false);
   const [workspaceActionMenuOpen, setWorkspaceActionMenuOpen] = useState(false);
@@ -360,16 +332,22 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
       })
     ) {
       const confirmed = await confirmDialog({
-        title: intl.formatMessage({ id: "workspaceSidebar.removeRunningWorkspace.title" }),
+        title: intl.formatMessage({
+          id: "workspaceSidebar.removeRunningWorkspace.title",
+        }),
         description: intl.formatMessage({
           id: "workspaceSidebar.removeRunningWorkspace.description",
         }),
-        confirmLabel: intl.formatMessage({ id: "workspaceSidebar.removeRunningWorkspace.confirm" }),
+        confirmLabel: intl.formatMessage({
+          id: "workspaceSidebar.removeRunningWorkspace.confirm",
+        }),
         cancelLabel: intl.formatMessage({ id: "common.cancel" }),
         confirmVariant: "destructive",
       });
       if (!confirmed) {
-        logger.debug("[WorkspaceSidebarItem] 用户取消移除运行中 workspace", { workspaceKey });
+        logger.debug("[WorkspaceSidebarItem] 用户取消移除运行中 workspace", {
+          workspaceKey,
+        });
         return;
       }
     }
@@ -843,15 +821,12 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                 {...(sortableBindings?.listeners ?? {})}
               >
                 {sshWorkspaceTooltipDetails ? (
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>{workspaceLabelContent}</TooltipTrigger>
-                      <TooltipContent
-                        side="right"
-                        align="start"
-                        sideOffset={6}
-                        className="max-w-80 flex-col items-start gap-2 p-2.5 text-left"
-                      >
+                  <Tooltip
+                    placement="rightTop"
+                    color="var(--color-tooltip)"
+                    styles={{ container: { maxWidth: "20rem", padding: "0.625rem" } }}
+                    title={
+                      <span className="flex flex-col items-start gap-2 text-left">
                         <span className="text-ui-sm font-medium text-tooltip-foreground">
                           {intl.formatMessage({
                             id: "workspaceSidebar.sshConnectionTitle",
@@ -887,9 +862,11 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                             {sshWorkspaceTooltipDetails.workspacePath}
                           </dd>
                         </dl>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                      </span>
+                    }
+                  >
+                    {workspaceLabelContent}
+                  </Tooltip>
                 ) : (
                   workspaceLabelContent
                 )}
@@ -902,52 +879,50 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                   ) : null} */}
                   <div className="flex shrink-0 items-center gap-1">
                     {shouldMountWorkspaceRowActions ? (
-                      <DropdownMenu
+                      <Dropdown
+                        trigger={["click"]}
                         open={workspaceActionMenuOpen}
-                        onOpenChange={setWorkspaceActionMenuOpen}
+                        onOpenChange={(open) => setWorkspaceActionMenuOpen(open)}
+                        placement="bottomRight"
+                        // 菜单层 click 统一截断，阻止冒泡到外层 CollapsibleTrigger
+                        //（原 DropdownMenuContent onClick={handleActionMenuClick}）。
+                        popupRender={(node) => <div onClick={handleActionMenuClick}>{node}</div>}
+                        menu={{
+                          items: [
+                            {
+                              key: "remove",
+                              icon: <XIcon className="h-3.5 w-3.5" />,
+                              label: intl.formatMessage({
+                                id: "workspaceSidebar.remove",
+                              }),
+                              "data-testid": testId(TID_WORKSPACE_CLOSE, tab.workspacePath),
+                            },
+                          ],
+                          onClick: ({ key }) => {
+                            if (key === "remove") void handleRemoveWorkspace();
+                          },
+                        }}
                       >
-                        <ControlHintTooltip title={intl.formatMessage({ id: "common.more" })}>
-                          <DropdownMenuTrigger asChild>
+                        {/* ControlHintTooltip 不转发 ref/触发器属性，用 inline-flex span 承接。 */}
+                        <span className="inline-flex">
+                          <ControlHintTooltip
+                            title={intl.formatMessage({ id: "common.more" })}
+                          >
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon-sm"
                               className="shrink-0 text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
                               onMouseDown={handleActionMouseDown}
-                              aria-label={intl.formatMessage({ id: "common.more" })}
+                              aria-label={intl.formatMessage({
+                                id: "common.more",
+                              })}
                             >
                               <Ellipsis className="h-3.5 w-3.5" />
                             </Button>
-                          </DropdownMenuTrigger>
-                        </ControlHintTooltip>
-                        <DropdownMenuContent align="end" onClick={handleActionMenuClick}>
-                          <RemoteSyncMenuItems
-                            canSyncSkills={showRemoteSkillSyncAction}
-                            canSyncMcp={showRemoteSkillSyncAction}
-                            canSyncPlugins={showRemoteSkillSyncAction}
-                            stopMouseDownPropagation
-                            onOpenSkillSync={() => setRemoteSkillSyncOpen(true)}
-                            onOpenMcpSync={() => setRemoteMcpSyncOpen(true)}
-                            onOpenPluginSync={() => setRemotePluginSyncOpen(true)}
-                          />
-                          <DropdownMenuItem
-                            data-testid={testId(TID_WORKSPACE_CLOSE, tab.workspacePath)}
-                            onMouseDown={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                            }}
-                            onSelect={(event) => {
-                              event.preventDefault();
-                              void handleRemoveWorkspace();
-                            }}
-                          >
-                            <XIcon className="h-3.5 w-3.5" />
-                            {intl.formatMessage({
-                              id: "workspaceSidebar.remove",
-                            })}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          </ControlHintTooltip>
+                        </span>
+                      </Dropdown>
                     ) : null}
                     {shouldMountWorkspaceRowActions && showFileTreeAction ? (
                       <span className="shrink-0">
@@ -970,24 +945,14 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                     ) : null}
                     {showRemoteConnectionErrorNotice ? (
                       remoteWorkspaceError ? (
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div
-                                className="flex size-6 shrink-0 items-center justify-center !text-warning cursor-help"
-                                aria-label={intl.formatMessage({
-                                  id: "workspaceSidebar.notConnected",
-                                })}
-                              >
-                                <InfoIcon className="h-3.5 w-3.5" />
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent
-                              side="top"
-                              align="center"
-                              sideOffset={4}
-                              className="w-72 max-w-72 items-center gap-2 p-2.5"
-                            >
+                        <Tooltip
+                          placement="top"
+                          color="var(--color-tooltip)"
+                          styles={{
+                            container: { width: "18rem", maxWidth: "18rem", padding: "0.625rem" },
+                          }}
+                          title={
+                            <span className="flex w-full items-start gap-2">
                               {/*
                                * 远端连接失败 tooltip 之前拆成“标题 + 内层卡片”两段结构，
                                * 在 sidebar 这种高密度区域里会显得层级过多，像一个迷你弹窗，不够轻。
@@ -1024,9 +989,18 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                                   <CopyIcon className="size-3" />
                                 )}
                               </Button>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
+                            </span>
+                          }
+                        >
+                          <div
+                            className="flex size-6 shrink-0 items-center justify-center !text-warning cursor-help"
+                            aria-label={intl.formatMessage({
+                              id: "workspaceSidebar.notConnected",
+                            })}
+                          >
+                            <InfoIcon className="h-3.5 w-3.5" />
+                          </div>
+                        </Tooltip>
                       ) : (
                         <ControlHintTooltip
                           title={intl.formatMessage({
@@ -1053,7 +1027,10 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
                           <div
                             role="status"
                             className={cn(
-                              buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                              buttonVariants({
+                                variant: "ghost",
+                                size: "icon-sm",
+                              }),
                               "shrink-0 text-foreground opacity-100 hover:bg-surface-hover hover:text-foreground",
                             )}
                             onMouseDown={handleActionMouseDown}
@@ -1136,66 +1113,6 @@ export const WorkspaceSidebarItem = memo(function WorkspaceSidebarItem({
           />
         </CollapsibleContent>
       </Collapsible>
-      <RemoteSyncDialogs
-        canSyncSkills={showRemoteSkillSyncAction}
-        canSyncMcp={showRemoteSkillSyncAction}
-        canSyncPlugins={showRemoteSkillSyncAction}
-        skillOpen={remoteSkillSyncOpen}
-        mcpOpen={remoteMcpSyncOpen}
-        pluginOpen={remotePluginSyncOpen}
-        onSkillOpenChange={setRemoteSkillSyncOpen}
-        onMcpOpenChange={setRemoteMcpSyncOpen}
-        onPluginOpenChange={setRemotePluginSyncOpen}
-        localSkillSyncService={baseServices.skillSyncService}
-        remoteSkillSyncService={services.skillSyncService}
-        localMcpSyncService={baseServices.mcpSyncService}
-        remoteMcpSyncService={services.mcpSyncService}
-        localPluginSyncService={baseServices.pluginSyncService}
-        remotePluginSyncService={services.pluginSyncService}
-        localZCodeAgentService={baseServices.zcodeAgentService}
-        remoteZCodeAgentService={services.zcodeAgentService}
-        remoteTarget={tab.remoteTarget}
-        skillWorkspacePath={tab.workspacePath}
-        mcpWorkspacePath={tab.workspacePath}
-        pluginWorkspacePath={tab.workspacePath}
-        pluginLocalWorkspacePath={tab.localWorkspacePath}
-        mcpLocalWorkspacePath={tab.localWorkspacePath}
-        workspaceIdentity={tab.workspaceIdentity}
-        onSkillsSynced={async () => {
-          await invalidateDeferredDraftSessionForSkillChange({
-            zcodeSessionService: services.zcodeSessionService,
-            workspacePath: tab.workspacePath,
-            workspaceIdentity: tab.workspaceIdentity,
-            reason: "sidebar-remote-skill-sync",
-          });
-          await refreshSharedSkillStoreForWorkspace({
-            workspacePath: tab.workspacePath,
-            workspaceIdentity: tab.workspaceIdentity,
-            skillsService: services.skillsService,
-          });
-        }}
-        onMcpSynced={async () => {
-          await useMcpStore
-            .getState()
-            .ensureLoadedForWorkspace(
-              tab.workspacePath,
-              services.mcpSyncService,
-              tab.workspaceIdentity,
-            );
-        }}
-        onPluginsSynced={async () => {
-          await refreshWorkspacePluginCapabilitiesAfterRemoteSync({
-            commandsService: services.commandsService,
-            mcpSyncService: services.mcpSyncService,
-            reason: "sidebar-remote-plugin-sync",
-            skillsService: services.skillsService,
-            workspaceIdentity: tab.workspaceIdentity,
-            workspacePath: tab.workspacePath,
-            zcodeAgentService: services.zcodeAgentService,
-            zcodeSessionService: services.zcodeSessionService,
-          });
-        }}
-      />
     </li>
   );
 });

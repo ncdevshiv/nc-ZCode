@@ -142,6 +142,8 @@ mod tests {
             browser: None,
             computer: None,
             offpeak: Some(Arc::new(DummyPort)),
+            zvec: None,
+            kernel: None,
         }
     }
     #[test]

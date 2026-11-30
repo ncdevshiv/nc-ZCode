@@ -42,7 +42,6 @@ import {
   type ReconnectRemoteWorkspaceOptions,
   type SshReconnectCredentials,
 } from "@/root/reconnectRemoteWorkspaceHistoryEntry.js";
-import { useRemoteConnectionEntryVisibility } from "@/hooks/useRemoteConnectionEntryVisibility.js";
 import { markRemoteWorkspaceRunningTasksFailed } from "@/lib/remoteWorkspaceSessionRuntime.js";
 
 export { reconnectRemoteWorkspaceHistoryEntry };
@@ -636,7 +635,8 @@ export function useRemoteWorkspaceHistory({
   ) => void;
   onWorkspaceActivated?: (target: { workspacePath: string; workspaceIdentity: string }) => void;
 }) {
-  const showRemoteConnectionEntry = useRemoteConnectionEntryVisibility();
+  // Remote features are removed; the entry stays visible only for history cleanup.
+  const showRemoteConnectionEntry = true;
   const canUseRemoteWorkspace = allowRemoteWorkspace && showRemoteConnectionEntry;
   const allowRemoteWorkspaceRestore = canUseRemoteWorkspace;
   const [remoteWorkspaceSessions, setRemoteWorkspaceSessions] = useState<

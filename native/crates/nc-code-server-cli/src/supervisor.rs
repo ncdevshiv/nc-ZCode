@@ -354,7 +354,7 @@ impl Supervisor {
         let (kill_tx, kill_rx) = oneshot::channel::<String>();
         let (exit_tx, exit_rx) = oneshot::channel::<()>();
         let events = self.events.clone();
-        let supervisor = Arc::clone(&self);
+        let supervisor = Arc::clone(self);
 
         {
             let mut inner = self.inner.lock().await;
@@ -495,9 +495,7 @@ impl Supervisor {
                                 inner.started_at = None;
                                 inner.running_task_count = 0;
                                 inner.last_exit_reason = Some(reason.clone());
-                                if intentional {
-                                    None
-                                } else if inner.state == LifecycleState::StopFailed {
+                                if intentional || inner.state == LifecycleState::StopFailed {
                                     None
                                 } else {
                                     inner.state = LifecycleState::Crashed;

@@ -56,11 +56,9 @@ pub fn run() -> i32 {
         spa_fallback: true,
         server_id: "zcode-shell-selftest".to_string(),
         name: None,
-        auth_token: None,
         workspaces: vec![nc_code_server::WorkspaceInfo::new(
             backend.paths.home_dir().to_string_lossy().to_string(),
         )],
-        remote: Some(std::sync::Arc::clone(&backend.client.remotes)),
         ncag: None,
         task_activity: None,
     };

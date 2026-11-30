@@ -57,6 +57,20 @@ impl ProviderServices {
         }
     }
 
+    /// Hand the host `SettingService` to the runtime-config channel so
+    /// `getDynamicWorkflowClientConfig` applies the user's persisted `dynamicWorkflowMode`.
+    /// Called from the composition root right after `new`, before `register`, so the
+    /// `runtime_config` `Arc` is not yet shared and can be mutated in place.
+    pub fn with_runtime_config_setting(
+        mut self,
+        setting: Arc<nc_code_services_config::setting::SettingService>,
+    ) -> Self {
+        if let Some(runtime_config) = Arc::get_mut(&mut self.runtime_config) {
+            runtime_config.set_setting(setting);
+        }
+        self
+    }
+
     pub fn register(&self, registry: &ChannelRegistry) -> Result<(), DuplicateChannel> {
         registry.register("provider-settings", self.settings.clone())?;
         registry.register("model-selection", self.selection.clone())?;

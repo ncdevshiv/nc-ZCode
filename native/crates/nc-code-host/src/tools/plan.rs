@@ -544,6 +544,8 @@ mod tests {
             browser: None,
             computer: None,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
     #[test]
@@ -728,6 +730,8 @@ mod tests {
             plan_mode,
             plan: None,
             background: None,
+            zvec: None,
+            kernel: None,
         };
         let registry = ToolRegistry::with_defaults();
         assert!(matches!(

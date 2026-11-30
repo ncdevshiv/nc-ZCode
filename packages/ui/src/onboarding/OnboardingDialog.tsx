@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- onboarding 弹窗集中编排欢迎页、会话迁移、外部导入和最终执行状态，拆开会增加跨步骤状态传递复杂度 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { useClaudeSessionMigration } from "@/hooks/useClaudeSessionMigration.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useSettingsSync } from "@/hooks/useSettingsSync.js";
@@ -456,53 +456,61 @@ export function OnboardingDialog(props: {
   };
 
   return (
-    <Dialog
+    <Modal
       open={settingsSync.state.open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          // onboarding 迁移执行中即使隐藏了右上角关闭按钮，Radix 仍会响应遮罩点击和 Esc。
-          // 之前这里直接 close 会把长时间迁移任务瞬间关掉，用户也拿不到二次确认；统一收口到确认逻辑后才不会误关。
-          void handleCloseRequest();
-        }
+      // ESC/遮罩/关闭按钮统一走 handleCloseRequest：迁移执行中先二次确认，防止误关。
+      onCancel={() => void handleCloseRequest()}
+      // 向导视图自带 OnboardingWizardHeader 展示标题；这里的 title 只承担无障碍名称，
+      // sr-only 视觉隐藏，避免和向导内标题重复。
+      title={dialogTitle}
+      width={896}
+      destroyOnHidden
+      classNames={{
+        title: "sr-only",
+        // 原弹窗无标题栏；header 收成 0 高度，关闭按钮是 container 上的绝对定位元素不受影响。
+        header: "!m-0 !border-0 !bg-transparent !p-0",
+        body: "!p-0",
+      }}
+      styles={{
+        body: {
+          // 原 DialogContent h-[calc(100vh-6rem)] max-h-168(42rem)；header 已收成 0 高度，
+          // body 直接承载近似总高，内部视图继续用 h-full 撑满。
+          height: "calc(min(42rem, 100vh - 6rem) - 4px)",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        },
       }}
     >
-      <DialogContent
-        className="h-[calc(100vh-6rem)] max-w-4xl max-h-168 overflow-hidden rounded-2xl p-0"
-        showCloseButton
-      >
-        <DialogTitle className="sr-only">{dialogTitle}</DialogTitle>
-        <DialogDescription className="sr-only">{dialogDescription}</DialogDescription>
-
-        {view === "welcome" ? (
-          <OnboardingWelcomeView
-            onStart={settingsSync.actions.close}
-            onOpenMigration={() => {
-              setView("wizard");
-              setWizardStep("session");
-            }}
-          />
-        ) : (
-          <div className="flex h-full min-h-0 min-w-0">
-            <OnboardingWizardSidebar currentStep={wizardStep} />
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-hidden p-6">
-              <OnboardingWizardHeader title={dialogTitle} description={dialogDescription} />
-              <div className="min-h-0 flex-1">{renderWizardBody()}</div>
-              <OnboardingWizardFooter
-                currentStep={wizardStep}
-                selectedWorkspaceCount={selectedWorkspaceCount}
-                finishRunning={finishExecution.running}
-                finishReady={finishExecution.finished}
-                onBackToWelcome={() => setView("welcome")}
-                onBackStep={goToPreviousWizardStep}
-                onNextStep={goToNextWizardStep}
-                onBeginMigration={() => void handleBeginMigration()}
-                onFinish={settingsSync.actions.finish}
-                beginMigrationDisabled={beginMigrationDisabled}
-              />
-            </div>
+      {view === "welcome" ? (
+        <OnboardingWelcomeView
+          onStart={settingsSync.actions.close}
+          onOpenMigration={() => {
+            setView("wizard");
+            setWizardStep("session");
+          }}
+        />
+      ) : (
+        <div className="flex h-full min-h-0 min-w-0">
+          <OnboardingWizardSidebar currentStep={wizardStep} />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-hidden p-6">
+            <OnboardingWizardHeader title={dialogTitle} description={dialogDescription} />
+            <div className="min-h-0 flex-1">{renderWizardBody()}</div>
+            <OnboardingWizardFooter
+              currentStep={wizardStep}
+              selectedWorkspaceCount={selectedWorkspaceCount}
+              finishRunning={finishExecution.running}
+              finishReady={finishExecution.finished}
+              onBackToWelcome={() => setView("welcome")}
+              onBackStep={goToPreviousWizardStep}
+              onNextStep={goToNextWizardStep}
+              onBeginMigration={() => void handleBeginMigration()}
+              onFinish={settingsSync.actions.finish}
+              beginMigrationDisabled={beginMigrationDisabled}
+            />
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </div>
+      )}
+    </Modal>
   );
 }

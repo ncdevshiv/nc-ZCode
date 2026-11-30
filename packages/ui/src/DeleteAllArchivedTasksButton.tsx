@@ -1,15 +1,9 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { LoaderIcon, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -105,10 +99,43 @@ export function DeleteAllArchivedTasksButton({
   const actionLabel = intl.formatMessage({
     id: busy ? "taskList.deleteAllArchivedBusy" : "taskList.archivedActions",
   });
+  const menuItems: MenuProps["items"] = [
+    {
+      type: "group",
+      label: intl.formatMessage({ id: "taskList.archivedTaskCount" }, { count }),
+      children: [
+        {
+          key: "delete-all",
+          danger: true,
+          disabled: disabled || busy,
+          label: (
+            <span className="inline-flex items-center gap-2">
+              <Trash2 className="size-3.5" />
+              {intl.formatMessage({ id: "taskList.deleteAllArchivedMenu" })}
+            </span>
+          ),
+          "data-testid": "delete-all-archived-tasks",
+        },
+      ],
+    },
+  ];
   const menu = (
-    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-      <ControlHintTooltip title={actionLabel}>
-        <DropdownMenuTrigger asChild>
+    <Dropdown
+      trigger={["click"]}
+      open={menuOpen}
+      onOpenChange={(open) => setMenuOpen(open)}
+      // 原 align="end" + side="bottom" → antd 右下弹出。
+      placement="bottomRight"
+      menu={{
+        items: menuItems,
+        onClick: ({ key }) => {
+          if (key === "delete-all") void handleDeleteAll();
+        },
+      }}
+    >
+      {/* ControlHintTooltip 不转发 ref/触发器属性，用 inline-flex span 承接 Dropdown 触发器。 */}
+      <span className="inline-flex">
+        <ControlHintTooltip title={actionLabel}>
           <Button
             type="button"
             variant="ghost"
@@ -125,28 +152,9 @@ export function DeleteAllArchivedTasksButton({
               <MoreHorizontal className="size-3.5" />
             )}
           </Button>
-        </DropdownMenuTrigger>
-      </ControlHintTooltip>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="text-ui-sm font-normal text-foreground-subtle">
-          {intl.formatMessage({ id: "taskList.archivedTaskCount" }, { count })}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={disabled || busy}
-          data-testid="delete-all-archived-tasks"
-          className="max-md:min-h-9"
-          onSelect={() => {
-            setMenuOpen(false);
-            void handleDeleteAll();
-          }}
-        >
-          <Trash2 className="size-3.5" />
-          {intl.formatMessage({ id: "taskList.deleteAllArchivedMenu" })}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </ControlHintTooltip>
+      </span>
+    </Dropdown>
   );
 
   return (

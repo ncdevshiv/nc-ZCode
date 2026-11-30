@@ -13,7 +13,6 @@ import {
   ChevronUp,
   FolderOpen,
   MessageCircle,
-  X,
 } from "lucide-react";
 import {
   resolveWorkspaceKey,
@@ -67,36 +66,12 @@ import { SettingsBreadcrumbReporter } from "@/settings/SettingsHeaderBreadcrumb.
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown, Select } from "antd";
+import type { MenuProps } from "antd";
 import { Spinner } from "@/components/ui/spinner.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
+import { Tooltip } from "antd";
+import { Popover } from "antd";
+import { Modal } from "antd";
 import { ScrollArea } from "@/components/ui/scroll-area.js";
 import { cn } from "@/components/lib/utils.js";
 import { SETTINGS_FRAME_CONTENT_CLASSNAME } from "@/settings/SettingsPageParts.js";
@@ -213,10 +188,11 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-const CUSTOM_REPEAT_SELECT_CONTENT_CLASS =
-  "w-[var(--radix-select-trigger-width)] px-0 py-1.5 [&_[data-position=popper]]:px-1 [&_[data-slot=select-scroll-up-button]]:hidden [&_[data-slot=select-scroll-down-button]]:hidden";
-const CUSTOM_REPEAT_SELECT_ITEM_CLASS =
-  "min-h-8 rounded-[8px] px-2 py-1.5 pr-8 text-ui-base leading-5 text-foreground-subtle data-[highlighted]:bg-menu-hover data-[highlighted]:text-foreground data-[state=checked]:bg-menu-hover data-[state=checked]:text-foreground";
+// antd Select 的 selector 不在 classNames 语义键内；chip 触发器的圆角底色
+// 经后代选择器打到 .ant-select-selector 上，hover/展开放大沿用同一套写法。
+const AUTOMATION_CHIP_SELECT_CLASS =
+  "h-auto rounded-full text-ui-base leading-5 text-foreground " +
+  "[&_.ant-select-selector]:h-auto [&_.ant-select-selector]:rounded-full [&_.ant-select-selector]:border-0 [&_.ant-select-selector]:bg-hover [&_.ant-select-selector]:px-2 [&_.ant-select-selector]:py-px [&_.ant-select-selector]:hover:bg-selected";
 
 function CustomRepeatSelectIndicator() {
   return (
@@ -289,29 +265,43 @@ function TimeOfDayPicker({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={ariaLabel}
-          className="inline-flex h-auto items-center gap-1 rounded-full bg-hover py-px pl-2 pr-1.5 text-ui-base leading-5 tabular-nums text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
-        >
-          {pad2(hour)}:{pad2(minute)}
-          <span className="shrink-0 text-foreground-subtle">
-            <AutomationChevronDownIcon />
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        side="bottom"
-        sideOffset={4}
-        className="w-29 flex-row gap-0 p-0"
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-29 !rounded-xl !border !border-border !bg-popover !p-0 !text-popover-foreground",
+      }}
+      content={
+        <div className="flex flex-row gap-0">
+          <TimeUnitColumn
+            count={24}
+            selected={hour}
+            onSelect={(value) => onChange(value, minute)}
+          />
+          <div className="w-px shrink-0 bg-border" />
+          <TimeUnitColumn
+            count={60}
+            selected={minute}
+            onSelect={(value) => onChange(hour, value)}
+          />
+        </div>
+      }
+    >
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        className="inline-flex h-auto items-center gap-1 rounded-full bg-hover py-px pl-2 pr-1.5 text-ui-base leading-5 tabular-nums text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
       >
-        <TimeUnitColumn count={24} selected={hour} onSelect={(value) => onChange(value, minute)} />
-        <div className="w-px shrink-0 bg-border" />
-        <TimeUnitColumn count={60} selected={minute} onSelect={(value) => onChange(hour, value)} />
-      </PopoverContent>
+        {pad2(hour)}:{pad2(minute)}
+        <span className="shrink-0 text-foreground-subtle">
+          <AutomationChevronDownIcon />
+        </span>
+      </button>
     </Popover>
   );
 }
@@ -382,46 +372,52 @@ function MonthDayPicker({
   const months = Array.from({ length: 12 }, (_, index) => index + 1);
   const days = Array.from({ length: daysInMonth(month) }, (_, index) => index + 1);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid={TID_AUTOMATION_YEAR_MONTHDAY}
-          aria-label={intl.formatMessage({
-            id: "automations.form.schedule.yearDateLabel",
-          })}
-          className="inline-flex h-auto items-center gap-1 rounded-full bg-hover py-px pl-2 pr-1.5 text-ui-base leading-5 tabular-nums text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
-        >
-          {intl.formatMessage(
-            { id: "automations.form.schedule.monthDayValue" },
-            { month: String(month), day: String(day) },
-          )}
-          <span className="shrink-0 text-foreground-subtle">
-            <AutomationChevronDownIcon />
-          </span>
-        </button>
-      </PopoverTrigger>
-      {/* 与 TimeOfDayPicker 一致：flex-row 覆盖 PopoverContent 默认的 flex-col，月/日两列并排。 */}
-      <PopoverContent
-        align="start"
-        side="bottom"
-        sideOffset={4}
-        className="w-29 flex-row gap-0 p-0"
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-29 !rounded-xl !border !border-border !bg-popover !p-0 !text-popover-foreground",
+      }}
+      content={
+        // 与 TimeOfDayPicker 一致：月/日两列并排。
+        <div className="flex flex-row gap-0">
+          <ScrollNumberColumn
+            values={months}
+            selected={month}
+            buttonTestIdPrefix={TID_AUTOMATION_YEAR_MONTH_OPTION}
+            onSelect={(value) => onChange(value, Math.min(day, daysInMonth(value)))}
+          />
+          <div className="w-px shrink-0 bg-border" />
+          <ScrollNumberColumn
+            values={days}
+            selected={day}
+            buttonTestIdPrefix={TID_AUTOMATION_YEAR_DAY_OPTION}
+            onSelect={(value) => onChange(month, value)}
+          />
+        </div>
+      }
+    >
+      <button
+        type="button"
+        data-testid={TID_AUTOMATION_YEAR_MONTHDAY}
+        aria-label={intl.formatMessage({
+          id: "automations.form.schedule.yearDateLabel",
+        })}
+        className="inline-flex h-auto items-center gap-1 rounded-full bg-hover py-px pl-2 pr-1.5 text-ui-base leading-5 tabular-nums text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
       >
-        <ScrollNumberColumn
-          values={months}
-          selected={month}
-          buttonTestIdPrefix={TID_AUTOMATION_YEAR_MONTH_OPTION}
-          onSelect={(value) => onChange(value, Math.min(day, daysInMonth(value)))}
-        />
-        <div className="w-px shrink-0 bg-border" />
-        <ScrollNumberColumn
-          values={days}
-          selected={day}
-          buttonTestIdPrefix={TID_AUTOMATION_YEAR_DAY_OPTION}
-          onSelect={(value) => onChange(month, value)}
-        />
-      </PopoverContent>
+        {intl.formatMessage(
+          { id: "automations.form.schedule.monthDayValue" },
+          { month: String(month), day: String(day) },
+        )}
+        <span className="shrink-0 text-foreground-subtle">
+          <AutomationChevronDownIcon />
+        </span>
+      </button>
     </Popover>
   );
 }
@@ -436,51 +432,66 @@ function WeekdayPicker({
   intl: ReturnType<typeof useZCodeIntl>["intl"];
   onChange: (weekdays: number[]) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const label = WEEKDAY_ORDER.filter((day) => weekdays.includes(day))
     .map((day) => intl.formatMessage({ id: `automations.weekday.${day}` }))
     .join(intl.formatMessage({ id: "automations.weekday.separator" }));
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={intl.formatMessage({
-            id: "automations.form.schedule.weekdaysLabel",
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-40 !rounded-xl !border !border-border !bg-popover !p-1 !text-popover-foreground",
+      }}
+      content={
+        <div className="flex flex-col gap-4">
+          {WEEKDAY_ORDER.map((day) => {
+            const active = weekdays.includes(day);
+            return (
+              <button
+                key={day}
+                type="button"
+                onClick={() => {
+                  if (active && weekdays.length === 1) return;
+                  onChange(
+                    active ? weekdays.filter((candidate) => candidate !== day) : [...weekdays, day],
+                  );
+                }}
+                className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-ui-base text-foreground transition-colors hover:bg-menu-hover"
+              >
+                {/* 勾选位放在行首会让星期菜单偏离标准的尾部状态布局。 */}
+                <span className="min-w-0 flex-1 truncate">
+                  {intl.formatMessage({ id: `automations.weekday.${day}` })}
+                </span>
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {active ? <Check className="size-3.5" aria-hidden="true" /> : null}
+                </span>
+              </button>
+            );
           })}
-          // 星期多选 trigger 与同层频率、时间 tag 使用相同高亮，避免亮度不一致。
-          className="inline-flex h-auto max-w-full items-center gap-0.5 rounded-full bg-hover py-px pl-2 pr-0.5 text-ui-base leading-5 text-foreground transition-colors hover:bg-selected data-[state=open]:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
-        >
-          <span className="truncate">{label}</span>
-          <AutomationChevronDownIcon />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={4} className="w-40 p-1">
-        {WEEKDAY_ORDER.map((day) => {
-          const active = weekdays.includes(day);
-          return (
-            <button
-              key={day}
-              type="button"
-              onClick={() => {
-                if (active && weekdays.length === 1) return;
-                onChange(
-                  active ? weekdays.filter((candidate) => candidate !== day) : [...weekdays, day],
-                );
-              }}
-              className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-ui-base text-foreground transition-colors hover:bg-menu-hover"
-            >
-              {/* 勾选位放在行首会让星期菜单偏离标准的尾部状态布局。 */}
-              <span className="min-w-0 flex-1 truncate">
-                {intl.formatMessage({ id: `automations.weekday.${day}` })}
-              </span>
-              <span className="flex size-4 shrink-0 items-center justify-center">
-                {active ? <Check className="size-3.5" aria-hidden="true" /> : null}
-              </span>
-            </button>
-          );
+        </div>
+      }
+    >
+      <button
+        type="button"
+        aria-label={intl.formatMessage({
+          id: "automations.form.schedule.weekdaysLabel",
         })}
-      </PopoverContent>
+        // 星期多选 trigger 与同层频率、时间 tag 使用相同高亮，避免亮度不一致。
+        className={cn(
+          "inline-flex h-auto max-w-full items-center gap-0.5 rounded-full bg-hover py-px pl-2 pr-0.5 text-ui-base leading-5 text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused",
+          open && "bg-selected",
+        )}
+      >
+        <span className="truncate">{label}</span>
+        <AutomationChevronDownIcon />
+      </button>
     </Popover>
   );
 }
@@ -537,93 +548,107 @@ function EndDatePicker({
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          className="inline-flex h-9 w-[135px] items-center justify-center gap-1.5 rounded-lg border border-input-border bg-input pl-3 pr-3.5 text-ui-base font-normal leading-5 tracking-[-0.18px] text-foreground transition-colors hover:border-input-border-hover hover:bg-input/80 data-[state=open]:border-input-border-hover data-[state=open]:bg-input/80 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-input-border disabled:hover:bg-input"
-        >
-          <CustomRepeatCalendarIcon className="size-5 shrink-0 text-foreground-subtle" />
-          <span className="tabular-nums">
-            {selectedDate
-              ? `${selectedDate.getFullYear()}/${pad2(selectedDate.getMonth() + 1)}/${pad2(selectedDate.getDate())}`
-              : value}
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-72 p-3">
-        <div className="mb-3 flex h-8 items-center justify-between">
-          <span className="text-ui-sm font-medium text-foreground">{monthLabel}</span>
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setVisibleMonth(new Date(year, month - 1, 1))}
-              aria-label={intl.formatMessage({
-                id: "automations.customRepeat.previousMonth",
-              })}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setVisibleMonth(new Date(year, month + 1, 1))}
-              aria-label={intl.formatMessage({
-                id: "automations.customRepeat.nextMonth",
-              })}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      destroyOnHidden
+      classNames={{
+        container:
+          "!w-72 !rounded-xl !border !border-border !bg-popover !p-3 !text-popover-foreground",
+      }}
+      content={
+        <div className="flex flex-col gap-4">
+          <div className="mb-3 flex h-8 items-center justify-between">
+            <span className="text-ui-sm font-medium text-foreground">{monthLabel}</span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setVisibleMonth(new Date(year, month - 1, 1))}
+                aria-label={intl.formatMessage({
+                  id: "automations.customRepeat.previousMonth",
+                })}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setVisibleMonth(new Date(year, month + 1, 1))}
+                aria-label={intl.formatMessage({
+                  id: "automations.customRepeat.nextMonth",
+                })}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+              <span
+                key={day}
+                className="flex size-8 items-center justify-center text-ui-sm text-foreground-subtlest"
+              >
+                {intl.formatMessage({ id: `automations.weekday.${day}` })}
+              </span>
+            ))}
+            {Array.from({ length: firstWeekday }, (_, index) => (
+              <span key={`blank-${index}`} className="size-8" />
+            ))}
+            {Array.from({ length: daysInMonth }, (_, index) => index + 1).map((day) => {
+              const dateValue = `${year}-${pad2(month + 1)}-${pad2(day)}`;
+              const selected = dateValue === value;
+              const isToday = dateValue === todayValue;
+              const unavailable = dateValue < min;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  disabled={unavailable}
+                  onClick={() => {
+                    onChange(dateValue);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-[8px] text-ui-base tabular-nums transition-colors",
+                    selected
+                      ? "bg-primary text-primary-foreground"
+                      : "text-foreground hover:bg-menu-hover",
+                    isToday && !selected && "ring-1 ring-inset ring-border-hover",
+                    unavailable && "cursor-not-allowed text-foreground-subtlest opacity-35",
+                  )}
+                >
+                  {day}
+                </button>
+              );
+            })}
+            {Array.from({ length: 42 - firstWeekday - daysInMonth }, (_, index) => (
+              <span key={`trailing-blank-${index}`} className="size-8" />
+            ))}
           </div>
         </div>
-        <div className="grid grid-cols-7 gap-1">
-          {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-            <span
-              key={day}
-              className="flex size-8 items-center justify-center text-ui-sm text-foreground-subtlest"
-            >
-              {intl.formatMessage({ id: `automations.weekday.${day}` })}
-            </span>
-          ))}
-          {Array.from({ length: firstWeekday }, (_, index) => (
-            <span key={`blank-${index}`} className="size-8" />
-          ))}
-          {Array.from({ length: daysInMonth }, (_, index) => index + 1).map((day) => {
-            const dateValue = `${year}-${pad2(month + 1)}-${pad2(day)}`;
-            const selected = dateValue === value;
-            const isToday = dateValue === todayValue;
-            const unavailable = dateValue < min;
-            return (
-              <button
-                key={day}
-                type="button"
-                disabled={unavailable}
-                onClick={() => {
-                  onChange(dateValue);
-                  setOpen(false);
-                }}
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-[8px] text-ui-base tabular-nums transition-colors",
-                  selected
-                    ? "bg-primary text-primary-foreground"
-                    : "text-foreground hover:bg-menu-hover",
-                  isToday && !selected && "ring-1 ring-inset ring-border-hover",
-                  unavailable && "cursor-not-allowed text-foreground-subtlest opacity-35",
-                )}
-              >
-                {day}
-              </button>
-            );
-          })}
-          {Array.from({ length: 42 - firstWeekday - daysInMonth }, (_, index) => (
-            <span key={`trailing-blank-${index}`} className="size-8" />
-          ))}
-        </div>
-      </PopoverContent>
+      }
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        className={cn(
+          "inline-flex h-9 w-[135px] items-center justify-center gap-1.5 rounded-lg border border-input-border bg-input pl-3 pr-3.5 text-ui-base font-normal leading-5 tracking-[-0.18px] text-foreground transition-colors hover:border-input-border-hover hover:bg-input/80 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-input-border disabled:hover:bg-input",
+          open && "border-input-border-hover bg-input/80",
+        )}
+      >
+        <CustomRepeatCalendarIcon className="size-5 shrink-0 text-foreground-subtle" />
+        <span className="tabular-nums">
+          {selectedDate
+            ? `${selectedDate.getFullYear()}/${pad2(selectedDate.getMonth() + 1)}/${pad2(selectedDate.getDate())}`
+            : value}
+        </span>
+      </button>
     </Popover>
   );
 }
@@ -689,371 +714,315 @@ function CustomRepeatDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[calc(100vh-2rem)] w-[400px] gap-0 overflow-y-auto border-border bg-card p-0 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.1)]"
-        aria-describedby={undefined}
-        showCloseButton={false}
-      >
-        <DialogHeader className="px-5 pb-5 pt-5">
-          <DialogTitle className="text-ui-xl font-medium leading-[26px] tracking-[-0.12px]">
-            {intl.formatMessage({ id: "automations.customRepeat.title" })}
-          </DialogTitle>
-          <DialogClose asChild>
-            <button
-              type="button"
-              aria-label={intl.formatMessage({ id: "common.close" })}
-              className="absolute right-5 top-5 flex size-6 items-center justify-center rounded-[6px] opacity-80 transition-colors hover:bg-surface-hover hover:opacity-100"
-            >
-              <X className="size-4" strokeWidth={2} aria-hidden="true" />
-            </button>
-          </DialogClose>
-        </DialogHeader>
-
-        <div className="space-y-5 px-5">
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="automation-custom-interval"
-              className="text-ui-base leading-5 tracking-[-0.18px] text-foreground"
-            >
-              {intl.formatMessage({ id: "automations.customRepeat.frequency" })}
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="relative">
-                <Input
-                  id="automation-custom-interval"
-                  type="number"
-                  min={CUSTOM_REPEAT_INTERVAL_INPUT_MIN}
-                  max={CUSTOM_REPEAT_INTERVAL_MAX}
-                  step={1}
-                  inputMode="numeric"
-                  value={intervalInput}
-                  aria-invalid={!isIntervalValid}
-                  className="h-9 rounded-lg px-3 pr-10 text-mobile-input-safe leading-6 tracking-[-0.18px] [appearance:textfield] md:text-ui-base md:leading-5 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_SELECT}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    // number 输入允许空值和科学计数法；保留空值便于编辑，
-                    // 但只接收非负整数文本，避免将无效值写进 cron / scheduleRule。
-                    if (value === "" || /^\d+$/.test(value)) setIntervalInput(value);
-                  }}
-                />
-                {/* 原生 number spinner 在系统浏览器与 WebView 的尺寸、主题反馈不一致；
-                    使用受控步进按钮，统一桌面与手机 Web 的点击样式。 */}
-                <div className="absolute inset-y-px right-px flex w-8 flex-col overflow-hidden rounded-r-[7px] border-l border-input-border bg-input">
-                  <button
-                    type="button"
-                    aria-label="+1"
-                    title="+1"
-                    data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_INCREMENT}
-                    disabled={!canIncrementInterval}
-                    onClick={() => stepInterval(1)}
-                    className="flex flex-1 items-center justify-center border-b border-input-border text-foreground-subtle transition-colors hover:bg-input-focused hover:text-foreground focus-visible:z-10 focus-visible:bg-input-focused focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronUp className="size-3" strokeWidth={2} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="-1"
-                    title="-1"
-                    data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_DECREMENT}
-                    disabled={!canDecrementInterval}
-                    onClick={() => stepInterval(-1)}
-                    className="flex flex-1 items-center justify-center text-foreground-subtle transition-colors hover:bg-input-focused hover:text-foreground focus-visible:z-10 focus-visible:bg-input-focused focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <ChevronDown className="size-3" strokeWidth={2} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-              <Select
-                value={unit}
-                onValueChange={(value) => {
-                  const nextUnit = value as CustomRepeatUnit;
-                  setUnit(nextUnit);
-                  if (nextUnit === "yearly") setMonthDays([new Date().getDate()]);
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={intl.formatMessage({ id: "automations.customRepeat.title" })}
+      centered
+      width={400}
+      // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+      classNames={{
+        header: "!m-0 !border-0 !bg-transparent !px-5 !py-5",
+        container: "flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden !bg-card !p-0",
+        // 原 DialogContent 整体可滚动；拆成 header 固定 + body 滚动是标准弹窗行为。
+        body: "min-h-0 flex-1 overflow-y-auto !p-0",
+      }}
+    >
+      <div className="space-y-5 px-5">
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="automation-custom-interval"
+            className="text-ui-base leading-5 tracking-[-0.18px] text-foreground"
+          >
+            {intl.formatMessage({ id: "automations.customRepeat.frequency" })}
+          </label>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="relative">
+              <Input
+                id="automation-custom-interval"
+                type="number"
+                min={CUSTOM_REPEAT_INTERVAL_INPUT_MIN}
+                max={CUSTOM_REPEAT_INTERVAL_MAX}
+                step={1}
+                inputMode="numeric"
+                value={intervalInput}
+                aria-invalid={!isIntervalValid}
+                className="h-9 rounded-lg px-3 pr-10 text-mobile-input-safe leading-6 tracking-[-0.18px] [appearance:textfield] md:text-ui-base md:leading-5 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_SELECT}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  // number 输入允许空值和科学计数法；保留空值便于编辑，
+                  // 但只接收非负整数文本，避免将无效值写进 cron / scheduleRule。
+                  if (value === "" || /^\d+$/.test(value)) setIntervalInput(value);
                 }}
-              >
-                <SelectTrigger
-                  className="h-9 w-full rounded-[8px] px-3 text-ui-base leading-5 tracking-[-0.18px] hover:bg-input/80 data-[state=open]:border-input-border-hover data-[state=open]:bg-input/80"
-                  data-testid={TID_AUTOMATION_CUSTOM_UNIT_SELECT}
-                  indicator={<CustomRepeatSelectIndicator />}
+              />
+              {/* 原生 number spinner 在系统浏览器与 WebView 的尺寸、主题反馈不一致；
+                    使用受控步进按钮，统一桌面与手机 Web 的点击样式。 */}
+              <div className="absolute inset-y-px right-px flex w-8 flex-col overflow-hidden rounded-r-[7px] border-l border-input-border bg-input">
+                <button
+                  type="button"
+                  aria-label="+1"
+                  title="+1"
+                  data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_INCREMENT}
+                  disabled={!canIncrementInterval}
+                  onClick={() => stepInterval(1)}
+                  className="flex flex-1 items-center justify-center border-b border-input-border text-foreground-subtle transition-colors hover:bg-input-focused hover:text-foreground focus-visible:z-10 focus-visible:bg-input-focused focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent
-                  position="popper"
-                  align="start"
-                  side="bottom"
-                  sideOffset={4}
-                  collisionPadding={8}
-                  className={CUSTOM_REPEAT_SELECT_CONTENT_CLASS}
+                  <ChevronUp className="size-3" strokeWidth={2} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="-1"
+                  title="-1"
+                  data-testid={TID_AUTOMATION_CUSTOM_INTERVAL_DECREMENT}
+                  disabled={!canDecrementInterval}
+                  onClick={() => stepInterval(-1)}
+                  className="flex flex-1 items-center justify-center text-foreground-subtle transition-colors hover:bg-input-focused hover:text-foreground focus-visible:z-10 focus-visible:bg-input-focused focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <SelectItem
-                    value="minute"
-                    className={CUSTOM_REPEAT_SELECT_ITEM_CLASS}
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "minute")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.minute",
-                    })}
-                  </SelectItem>
-                  <SelectItem
-                    value="hourly"
-                    className={CUSTOM_REPEAT_SELECT_ITEM_CLASS}
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "hourly")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.hour",
-                    })}
-                  </SelectItem>
-                  <SelectItem
-                    value="daily"
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "daily")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.day",
-                    })}
-                  </SelectItem>
-                  <SelectItem
-                    value="weekly"
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "weekly")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.week",
-                    })}
-                  </SelectItem>
-                  <SelectItem
-                    value="monthly"
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "monthly")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.month",
-                    })}
-                  </SelectItem>
-                  <SelectItem
-                    value="yearly"
-                    data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, "yearly")}
-                  >
-                    {intl.formatMessage({
-                      id: "automations.customRepeat.unit.year",
-                    })}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {unit === "weekly" ? (
-            <div className="grid grid-cols-7 gap-2">
-              {WEEKDAY_ORDER.map((day) => {
-                const active = weekdays.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() => {
-                      if (active && weekdays.length === 1) return;
-                      setWeekdays(
-                        active
-                          ? weekdays.filter((candidate) => candidate !== day)
-                          : [...weekdays, day],
-                      );
-                    }}
-                    className={cn(
-                      "flex h-9 items-center justify-center rounded-md border text-ui-base",
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border hover:bg-surface-hover",
-                    )}
-                  >
-                    {intl.formatMessage({ id: `automations.weekday.${day}` })}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
-          {unit === "monthly" ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-ui-base text-foreground">
-                  {intl.formatMessage({ id: "automations.customRepeat.rule" })}
-                </span>
-                <Select
-                  value={monthlyMode}
-                  onValueChange={(value) =>
-                    setMonthlyMode(value as CronBuilderState["customMonthlyMode"])
-                  }
-                >
-                  <SelectTrigger
-                    className="h-9 w-32 rounded-[8px] px-3 text-ui-base hover:bg-input/80 data-[state=open]:border-input-border-hover data-[state=open]:bg-input/80"
-                    indicator={<CustomRepeatSelectIndicator />}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent
-                    position="popper"
-                    align="start"
-                    side="bottom"
-                    sideOffset={4}
-                    collisionPadding={8}
-                    className={CUSTOM_REPEAT_SELECT_CONTENT_CLASS}
-                  >
-                    <SelectItem value="date" className={CUSTOM_REPEAT_SELECT_ITEM_CLASS}>
-                      {intl.formatMessage({
-                        id: "automations.customRepeat.byDate",
-                      })}
-                    </SelectItem>
-                    <SelectItem value="weekday" className={CUSTOM_REPEAT_SELECT_ITEM_CLASS}>
-                      {intl.formatMessage({
-                        id: "automations.customRepeat.byWeekday",
-                      })}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                  <ChevronDown className="size-3" strokeWidth={2} aria-hidden="true" />
+                </button>
               </div>
-              {monthlyMode === "date" ? (
-                <div className="grid grid-cols-10 gap-2.5">
-                  {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => {
-                    const active = monthDays.includes(day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => {
-                          if (active && monthDays.length === 1) return;
-                          setMonthDays(
-                            active
-                              ? monthDays.filter((candidate) => candidate !== day)
-                              : [...monthDays, day],
-                          );
-                        }}
-                        className={cn(
-                          "flex h-7 w-full items-center justify-center rounded-[8px] border text-ui-sm",
-                          active
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border hover:bg-surface-hover",
-                        )}
-                      >
-                        {day}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="grid grid-cols-7 gap-2">
-                  {WEEKDAY_ORDER.map((day) => {
-                    const active = weekdays.includes(day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => setWeekdays([day])}
-                        className={cn(
-                          "flex h-9 items-center justify-center rounded-md border text-ui-base",
-                          active
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border hover:bg-surface-hover",
-                        )}
-                      >
-                        {intl.formatMessage({
-                          id: `automations.weekday.${day}`,
-                        })}
-                      </button>
-                    );
-                  })}
-                </div>
+            </div>
+            <Select
+              size="middle"
+              className="w-full text-ui-base leading-5 tracking-[-0.18px]"
+              value={unit}
+              onChange={(value) => {
+                const nextUnit = value as CustomRepeatUnit;
+                setUnit(nextUnit);
+                if (nextUnit === "yearly") setMonthDays([new Date().getDate()]);
+              }}
+              suffixIcon={<CustomRepeatSelectIndicator />}
+              data-testid={TID_AUTOMATION_CUSTOM_UNIT_SELECT}
+              options={[
+                {
+                  value: "minute",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.minute" }),
+                },
+                {
+                  value: "hourly",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.hour" }),
+                },
+                {
+                  value: "daily",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.day" }),
+                },
+                {
+                  value: "weekly",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.week" }),
+                },
+                {
+                  value: "monthly",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.month" }),
+                },
+                {
+                  value: "yearly",
+                  label: intl.formatMessage({ id: "automations.customRepeat.unit.year" }),
+                },
+              ]}
+              optionRender={(option) => (
+                <span data-testid={testId(TID_AUTOMATION_CUSTOM_UNIT_OPTION, String(option.value))}>
+                  {option.label}
+                </span>
               )}
-            </div>
-          ) : null}
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-ui-base leading-5 tracking-[-0.18px] text-foreground">
-              {intl.formatMessage({ id: "automations.customRepeat.ends" })}
-            </span>
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => setEnds(false)}
-                className="flex h-9 items-center gap-2 rounded-[8px] px-2 text-ui-base leading-5 tracking-[-0.18px] transition-colors hover:bg-surface-hover"
-              >
-                <span className="flex size-5 items-center justify-center">
-                  <span
-                    className={cn(
-                      "flex size-4 items-center justify-center rounded-full border-[1.33px]",
-                      !ends ? "border-[#4099FF] bg-[#4099FF]" : "border-border",
-                    )}
-                  >
-                    {!ends ? <span className="size-1.5 rounded-full bg-white" /> : null}
-                  </span>
-                </span>
-                {intl.formatMessage({
-                  id: "automations.customRepeat.neverEnds",
-                })}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEnds(true)}
-                className="flex h-9 items-center gap-2 rounded-[8px] px-2 text-ui-base leading-5 tracking-[-0.18px] transition-colors hover:bg-surface-hover"
-              >
-                <span className="flex size-5 items-center justify-center">
-                  <span
-                    className={cn(
-                      "flex size-4 items-center justify-center rounded-full border-[1.33px]",
-                      ends ? "border-[#4099FF] bg-[#4099FF]" : "border-border",
-                    )}
-                  >
-                    {ends ? <span className="size-1.5 rounded-full bg-white" /> : null}
-                  </span>
-                </span>
-                {intl.formatMessage({
-                  id: "automations.customRepeat.endsOption",
-                })}
-              </button>
-            </div>
-            {/* 原生 date input 会在暗色主题中弹出不可控的系统白色月历。*/}
-            <EndDatePicker
-              value={endDate}
-              min={toDateInputValue(Date.now())}
-              disabled={!ends}
-              intl={intl}
-              onChange={setEndDate}
             />
           </div>
         </div>
 
-        <DialogFooter className="gap-3 px-5 pb-5 pt-5">
-          <DialogClose asChild>
-            <Button
+        {unit === "weekly" ? (
+          <div className="grid grid-cols-7 gap-2">
+            {WEEKDAY_ORDER.map((day) => {
+              const active = weekdays.includes(day);
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => {
+                    if (active && weekdays.length === 1) return;
+                    setWeekdays(
+                      active
+                        ? weekdays.filter((candidate) => candidate !== day)
+                        : [...weekdays, day],
+                    );
+                  }}
+                  className={cn(
+                    "flex h-9 items-center justify-center rounded-md border text-ui-base",
+                    active
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border hover:bg-surface-hover",
+                  )}
+                >
+                  {intl.formatMessage({ id: `automations.weekday.${day}` })}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {unit === "monthly" ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-ui-base text-foreground">
+                {intl.formatMessage({ id: "automations.customRepeat.rule" })}
+              </span>
+              <Select
+                size="middle"
+                className="w-32"
+                value={monthlyMode}
+                onChange={(value) => setMonthlyMode(value as CronBuilderState["customMonthlyMode"])}
+                suffixIcon={<CustomRepeatSelectIndicator />}
+                options={[
+                  {
+                    value: "date",
+                    label: intl.formatMessage({ id: "automations.customRepeat.byDate" }),
+                  },
+                  {
+                    value: "weekday",
+                    label: intl.formatMessage({ id: "automations.customRepeat.byWeekday" }),
+                  },
+                ]}
+              />
+            </div>
+            {monthlyMode === "date" ? (
+              <div className="grid grid-cols-10 gap-2.5">
+                {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => {
+                  const active = monthDays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => {
+                        if (active && monthDays.length === 1) return;
+                        setMonthDays(
+                          active
+                            ? monthDays.filter((candidate) => candidate !== day)
+                            : [...monthDays, day],
+                        );
+                      }}
+                      className={cn(
+                        "flex h-7 w-full items-center justify-center rounded-[8px] border text-ui-sm",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:bg-surface-hover",
+                      )}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-7 gap-2">
+                {WEEKDAY_ORDER.map((day) => {
+                  const active = weekdays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => setWeekdays([day])}
+                      className={cn(
+                        "flex h-9 items-center justify-center rounded-md border text-ui-base",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:bg-surface-hover",
+                      )}
+                    >
+                      {intl.formatMessage({
+                        id: `automations.weekday.${day}`,
+                      })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-ui-base leading-5 tracking-[-0.18px] text-foreground">
+            {intl.formatMessage({ id: "automations.customRepeat.ends" })}
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
               type="button"
-              variant="outline"
-              className="h-9 rounded-[8px] px-4 text-ui-base font-medium leading-5 tracking-[-0.18px] hover:border-border-hover hover:bg-input/50"
+              onClick={() => setEnds(false)}
+              className="flex h-9 items-center gap-2 rounded-[8px] px-2 text-ui-base leading-5 tracking-[-0.18px] transition-colors hover:bg-surface-hover"
             >
-              {intl.formatMessage({ id: "common.cancel" })}
-            </Button>
-          </DialogClose>
-          <Button
-            type="button"
-            className="h-9 rounded-[8px] px-4 text-ui-base font-medium leading-5 tracking-[-0.18px] hover:bg-primary/80"
-            data-testid={TID_AUTOMATION_CUSTOM_CONFIRM}
-            disabled={!isIntervalValid || (ends && !localDateEndTimestamp(endDate))}
-            onClick={() => {
-              onConfirm({
-                interval,
-                unit,
-                weekdays,
-                monthDays,
-                monthlyMode,
-                ...(ends ? { endAt: localDateEndTimestamp(endDate) } : {}),
-              });
-              onOpenChange(false);
-            }}
-          >
-            {intl.formatMessage({ id: "common.confirm" })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <span className="flex size-5 items-center justify-center">
+                <span
+                  className={cn(
+                    "flex size-4 items-center justify-center rounded-full border-[1.33px]",
+                    !ends ? "border-[#4099FF] bg-[#4099FF]" : "border-border",
+                  )}
+                >
+                  {!ends ? <span className="size-1.5 rounded-full bg-white" /> : null}
+                </span>
+              </span>
+              {intl.formatMessage({
+                id: "automations.customRepeat.neverEnds",
+              })}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEnds(true)}
+              className="flex h-9 items-center gap-2 rounded-[8px] px-2 text-ui-base leading-5 tracking-[-0.18px] transition-colors hover:bg-surface-hover"
+            >
+              <span className="flex size-5 items-center justify-center">
+                <span
+                  className={cn(
+                    "flex size-4 items-center justify-center rounded-full border-[1.33px]",
+                    ends ? "border-[#4099FF] bg-[#4099FF]" : "border-border",
+                  )}
+                >
+                  {ends ? <span className="size-1.5 rounded-full bg-white" /> : null}
+                </span>
+              </span>
+              {intl.formatMessage({
+                id: "automations.customRepeat.endsOption",
+              })}
+            </button>
+          </div>
+          {/* 原生 date input 会在暗色主题中弹出不可控的系统白色月历。*/}
+          <EndDatePicker
+            value={endDate}
+            min={toDateInputValue(Date.now())}
+            disabled={!ends}
+            intl={intl}
+            onChange={setEndDate}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col-reverse gap-3 px-5 pb-5 pt-5 sm:flex-row sm:justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 rounded-[8px] px-4 text-ui-base font-medium leading-5 tracking-[-0.18px] hover:border-border-hover hover:bg-input/50"
+          onClick={() => onOpenChange(false)}
+        >
+          {intl.formatMessage({ id: "common.cancel" })}
+        </Button>
+        <Button
+          type="button"
+          className="h-9 rounded-[8px] px-4 text-ui-base font-medium leading-5 tracking-[-0.18px] hover:bg-primary/80"
+          data-testid={TID_AUTOMATION_CUSTOM_CONFIRM}
+          disabled={!isIntervalValid || (ends && !localDateEndTimestamp(endDate))}
+          onClick={() => {
+            onConfirm({
+              interval,
+              unit,
+              weekdays,
+              monthDays,
+              monthlyMode,
+              ...(ends ? { endAt: localDateEndTimestamp(endDate) } : {}),
+            });
+            onOpenChange(false);
+          }}
+        >
+          {intl.formatMessage({ id: "common.confirm" })}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 
@@ -1195,6 +1164,71 @@ function normalizeAutomationScheduleRule(
   };
 }
 
+function AutomationRunRowActionsMenu({
+  run,
+  canOpenSession,
+  onOpenSession,
+  onDeleteRun,
+}: {
+  run: ZCodeAutomationRun;
+  canOpenSession: boolean;
+  onOpenSession?: (sessionId: string) => void;
+  onDeleteRun?: (runId: string) => void;
+}) {
+  const { intl } = useZCodeIntl();
+  // antd Dropdown 不向触发器注入 data-state，受控 open 维持「菜单展开时按钮高亮」。
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      menu={{
+        items: [
+          ...(canOpenSession
+            ? [
+                {
+                  key: "open-session",
+                  icon: <AutomationExternalLinkIcon className="size-3.5" aria-hidden="true" />,
+                  label: intl.formatMessage({ id: "automations.runs.openSession" }),
+                },
+              ]
+            : []),
+          ...(onDeleteRun
+            ? [
+                ...(canOpenSession ? [{ type: "divider" as const }] : []),
+                {
+                  key: "delete-run",
+                  danger: true,
+                  icon: <AutomationTrashIcon />,
+                  label: intl.formatMessage({ id: "automations.runs.delete" }),
+                },
+              ]
+            : []),
+        ] as MenuProps["items"],
+        onClick: ({ key }) => {
+          if (key === "open-session" && run.sessionId) onOpenSession?.(run.sessionId);
+          else if (key === "delete-run") onDeleteRun?.(run.runId);
+        },
+      }}
+    >
+      <button
+        type="button"
+        aria-label={intl.formatMessage({
+          id: "automations.moreActions",
+        })}
+        className={cn(
+          "flex size-6 items-center justify-center rounded-[6px] text-foreground-subtle transition-colors hover:bg-white/10 hover:text-foreground",
+          menuOpen && "bg-white/10 text-foreground",
+        )}
+      >
+        <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
+      </button>
+    </Dropdown>
+  );
+}
+
 export function AutomationEditView({
   editing,
   initialDraft,
@@ -1246,6 +1280,9 @@ export function AutomationEditView({
     ReadonlySet<AutomationEditRequiredField>
   >(() => new Set());
   const [customRepeatOpen, setCustomRepeatOpen] = useState(false);
+  // antd Dropdown 不向触发器注入 data-state，受控 open 维持「菜单展开时按钮高亮/聚焦态」。
+  const [editActionsMenuOpen, setEditActionsMenuOpen] = useState(false);
+  const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [touchedFields, setTouchedFields] = useState<ReadonlySet<AutomationEditDirtyField>>(
     () => new Set(),
   );
@@ -2011,53 +2048,69 @@ export function AutomationEditView({
                     {intl.formatMessage({ id: "automations.runNow" })}
                   </button>
                 ) : null}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={intl.formatMessage({
-                        id: "automations.moreActions",
-                      })}
-                      className="flex size-8 items-center justify-center rounded-lg border-0 bg-white/[0.06] text-foreground-subtle shadow-none outline-none transition-colors hover:bg-white/10 hover:text-foreground data-[state=open]:bg-white/10 data-[state=open]:text-foreground focus-visible:ring-0"
-                    >
-                      <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={4} className="min-w-[180px]">
-                    {/* 终态任务(completed/failed)不展示 pause/resume：Resume 对终态无意义，改存即复活。 */}
-                    {onToggle &&
-                    editing.lifecycleStatus !== "completed" &&
-                    editing.lifecycleStatus !== "failed" ? (
-                      <DropdownMenuItem
-                        className="gap-1"
-                        onSelect={() => onToggle(editing, !editing.enabled)}
-                      >
-                        <span className="flex size-5 items-center justify-center">
-                          {editing.enabled ? (
-                            <AutomationPauseActionIcon className="size-4" aria-hidden="true" />
-                          ) : (
-                            <AutomationContinueIcon className="size-4" aria-hidden="true" />
-                          )}
-                        </span>
-                        {intl.formatMessage({
-                          id: editing.enabled ? "automations.pause" : "automations.resume",
-                        })}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {onDelete ? (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="gap-1 !text-destructive data-[highlighted]:!bg-menu-hover data-[highlighted]:!text-destructive focus:!text-destructive [&_svg]:!text-destructive"
-                          onSelect={() => onDelete(editing)}
-                        >
-                          <AutomationTrashIcon />
-                          {intl.formatMessage({ id: "automations.delete" })}
-                        </DropdownMenuItem>
-                      </>
-                    ) : null}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Dropdown
+                  trigger={["click"]}
+                  placement="bottomRight"
+                  open={editActionsMenuOpen}
+                  onOpenChange={setEditActionsMenuOpen}
+                  menu={{
+                    items: [
+                      // 终态任务(completed/failed)不展示 pause/resume：Resume 对终态无意义，改存即复活。
+                      ...(onToggle &&
+                      editing.lifecycleStatus !== "completed" &&
+                      editing.lifecycleStatus !== "failed"
+                        ? [
+                            {
+                              key: "toggle",
+                              icon: (
+                                <span className="flex size-5 items-center justify-center">
+                                  {editing.enabled ? (
+                                    <AutomationPauseActionIcon
+                                      className="size-4"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <AutomationContinueIcon className="size-4" aria-hidden="true" />
+                                  )}
+                                </span>
+                              ),
+                              label: intl.formatMessage({
+                                id: editing.enabled ? "automations.pause" : "automations.resume",
+                              }),
+                            },
+                          ]
+                        : []),
+                      ...(onDelete
+                        ? [
+                            { type: "divider" as const },
+                            {
+                              key: "delete",
+                              danger: true,
+                              icon: <AutomationTrashIcon />,
+                              label: intl.formatMessage({ id: "automations.delete" }),
+                            },
+                          ]
+                        : []),
+                    ] as MenuProps["items"],
+                    onClick: ({ key }) => {
+                      if (key === "toggle") onToggle?.(editing, !editing.enabled);
+                      else if (key === "delete") onDelete?.(editing);
+                    },
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label={intl.formatMessage({
+                      id: "automations.moreActions",
+                    })}
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-lg border-0 bg-white/[0.06] text-foreground-subtle shadow-none outline-none transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-0",
+                      editActionsMenuOpen && "bg-white/10 text-foreground",
+                    )}
+                  >
+                    <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
+                  </button>
+                </Dropdown>
               </>
             ) : showCreateSettingsAction ? (
               <Button
@@ -2175,56 +2228,58 @@ export function AutomationEditView({
                   })}
                 </label>
                 {scheduleRemoved ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        data-testid={TID_AUTOMATION_SCHEDULE_ADD}
-                        aria-invalid={scheduleRemoved && validationErrors.has("schedule")}
-                        className={cn(
-                          "flex h-9 w-full items-center gap-1 rounded-xl border bg-input px-2 text-ui-base font-normal leading-5 text-foreground-subtle transition-colors hover:border-input-border-hover hover:text-foreground focus-visible:border-input-border-focused focus-visible:bg-input-focused data-[state=open]:border-input-border-focused data-[state=open]:bg-input-focused data-[state=open]:text-foreground",
-                          validationErrors.has("schedule")
-                            ? "!border-destructive !ring-2 !ring-destructive/20"
-                            : "border-input-border",
-                        )}
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center">
-                          <AutomationAddScheduleIcon aria-hidden="true" />
-                        </span>
-                        {intl.formatMessage({
-                          id: "scheduledPreview.addSchedule",
-                        })}
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" sideOffset={4} className="w-[148px] p-1.5">
-                      {FREQUENCIES.map((frequency) => (
-                        <DropdownMenuItem
-                          key={frequency}
-                          data-testid={testId(TID_AUTOMATION_FREQUENCY_OPTION, frequency)}
-                          // raw 白色 5% 只在深色菜单可见，Light 下高亮状态近似透明。
-                          className="min-h-8 px-2 py-2 text-ui-base text-foreground-subtle data-[highlighted]:bg-menu-hover data-[highlighted]:text-foreground"
-                          onSelect={() => {
-                            markFieldTouched("schedule");
-                            if (frequency === "custom") {
-                              setCustomRepeatOpen(true);
-                              return;
-                            }
-                            setBuilder((previous) => ({
-                              ...previous,
-                              frequency,
-                              ...(frequency === "weekdays" ? { weekdays: [1, 2, 3, 4, 5] } : {}),
-                            }));
-                            setScheduleRemoved(false);
-                            clearRequiredFieldValidation("schedule");
-                          }}
-                        >
-                          {intl.formatMessage({
-                            id: `automations.frequency.${frequency}`,
-                          })}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <Dropdown
+                    trigger={["click"]}
+                    placement="bottomLeft"
+                    open={scheduleMenuOpen}
+                    onOpenChange={setScheduleMenuOpen}
+                    classNames={{ root: "w-[148px]" }}
+                    menu={{
+                      items: FREQUENCIES.map((frequency) => ({
+                        key: frequency,
+                        label: intl.formatMessage({
+                          id: `automations.frequency.${frequency}`,
+                        }),
+                        "data-testid": testId(TID_AUTOMATION_FREQUENCY_OPTION, frequency),
+                      })),
+                      onClick: ({ key }) => {
+                        const frequency = String(key) as CronFrequency;
+                        markFieldTouched("schedule");
+                        if (frequency === "custom") {
+                          setCustomRepeatOpen(true);
+                          return;
+                        }
+                        setBuilder((previous) => ({
+                          ...previous,
+                          frequency,
+                          ...(frequency === "weekdays" ? { weekdays: [1, 2, 3, 4, 5] } : {}),
+                        }));
+                        setScheduleRemoved(false);
+                        clearRequiredFieldValidation("schedule");
+                      },
+                    }}
+                  >
+                    <button
+                      type="button"
+                      data-testid={TID_AUTOMATION_SCHEDULE_ADD}
+                      aria-invalid={scheduleRemoved && validationErrors.has("schedule")}
+                      className={cn(
+                        "flex h-9 w-full items-center gap-1 rounded-xl border bg-input px-2 text-ui-base font-normal leading-5 text-foreground-subtle transition-colors hover:border-input-border-hover hover:text-foreground focus-visible:border-input-border-focused focus-visible:bg-input-focused",
+                        scheduleMenuOpen &&
+                          "border-input-border-focused bg-input-focused text-foreground",
+                        validationErrors.has("schedule")
+                          ? "!border-destructive !ring-2 !ring-destructive/20"
+                          : "border-input-border",
+                      )}
+                    >
+                      <span className="flex size-5 shrink-0 items-center justify-center">
+                        <AutomationAddScheduleIcon aria-hidden="true" />
+                      </span>
+                      {intl.formatMessage({
+                        id: "scheduledPreview.addSchedule",
+                      })}
+                    </button>
+                  </Dropdown>
                 ) : (
                   <>
                     {/* 调度栏不用 min-height、换行布局和全行摘要——那些会在新增 tag 后被第二行撑高。
@@ -2232,8 +2287,12 @@ export function AutomationEditView({
                         距外边缘仍为 8px；tag 增加上下各 1px padding 后仍在 36px input 内垂直居中。 */}
                     <div className="relative flex h-9 flex-nowrap items-center gap-1 overflow-hidden rounded-xl border border-input-border bg-input py-1 pl-[7px] pr-9 text-ui-base leading-5 text-foreground transition-colors hover:border-input-border-hover focus-within:border-input-border-focused focus-within:bg-input-focused">
                       <Select
+                        variant="borderless"
+                        size="small"
+                        className={cn(AUTOMATION_CHIP_SELECT_CLASS, "min-w-24")}
+                        data-testid={TID_AUTOMATION_FREQUENCY_SELECT}
                         value={builder.frequency}
-                        onValueChange={(value) => {
+                        onChange={(value) => {
                           // Radix Select 在编辑旧 cron 的控件注册阶段可能发出空值，不能覆盖已解析频率。
                           if (!isCronFrequency(value)) {
                             logger.warn("[AutomationEditView] 忽略非法的频率选择值", {
@@ -2254,65 +2313,46 @@ export function AutomationEditView({
                             ...(value === "weekdays" ? { weekdays: [1, 2, 3, 4, 5] } : {}),
                           }));
                         }}
-                      >
-                        {/* 频率触发器曾写死深色值，导致浅色主题下对比失真；
-                            改用 hover/selected 语义 token，并在 20px 行高外增加上下各 1px padding。 */}
-                        <SelectTrigger
-                          variant="ghost"
-                          data-testid={TID_AUTOMATION_FREQUENCY_SELECT}
-                          className="h-auto min-w-24 rounded-full border-0 bg-hover py-px pl-2 text-ui-base leading-5 text-foreground hover:bg-selected aria-expanded:bg-selected"
-                          indicator={<AutomationChevronDownIcon />}
-                        >
-                          <SelectValue>
-                            {intl.formatMessage({
-                              id: `automations.frequency.${builder.frequency}`,
-                            })}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {FREQUENCIES.map((freq) => (
-                            <SelectItem
-                              key={freq}
-                              value={freq}
-                              data-testid={testId(TID_AUTOMATION_FREQUENCY_OPTION, freq)}
-                            >
-                              {intl.formatMessage({
-                                id: `automations.frequency.${freq}`,
-                              })}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        suffixIcon={<AutomationChevronDownIcon />}
+                        options={FREQUENCIES.map((freq) => ({
+                          value: freq,
+                          label: intl.formatMessage({ id: `automations.frequency.${freq}` }),
+                        }))}
+                        optionRender={(option) => (
+                          <span
+                            data-testid={testId(
+                              TID_AUTOMATION_FREQUENCY_OPTION,
+                              String(option.value),
+                            )}
+                          >
+                            {option.label}
+                          </span>
+                        )}
+                      />
 
                       {builder.frequency === "monthly" ? (
                         <Select
+                          variant="borderless"
+                          size="small"
+                          className={AUTOMATION_CHIP_SELECT_CLASS}
                           value={String(builder.dayOfMonth)}
-                          onValueChange={(value) => {
+                          onChange={(value) => {
                             markFieldTouched("schedule");
                             setBuilder((prev) => ({
                               ...prev,
                               dayOfMonth: Number(value),
                             }));
                           }}
-                        >
-                          <SelectTrigger
-                            variant="ghost"
-                            className="h-auto w-auto rounded-full border-0 bg-hover py-px pl-2 pr-0.5 text-ui-base leading-5 text-foreground hover:bg-selected aria-expanded:bg-selected"
-                            indicator={<AutomationChevronDownIcon />}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="max-h-60">
-                            {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-                              <SelectItem key={day} value={String(day)}>
-                                {intl.formatMessage(
-                                  { id: "automations.form.dayOfMonth" },
-                                  { day: String(day) },
-                                )}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          suffixIcon={<AutomationChevronDownIcon />}
+                          listHeight={240}
+                          options={Array.from({ length: 31 }, (_, i) => i + 1).map((day) => ({
+                            value: String(day),
+                            label: intl.formatMessage(
+                              { id: "automations.form.dayOfMonth" },
+                              { day: String(day) },
+                            ),
+                          }))}
+                        />
                       ) : null}
 
                       {builder.frequency === "weekly" ? (
@@ -2397,29 +2437,24 @@ export function AutomationEditView({
                             })}
                           </span>
                           <Select
+                            variant="borderless"
+                            size="small"
+                            className={cn(AUTOMATION_CHIP_SELECT_CLASS, "w-14 tabular-nums")}
                             value={String(builder.minute)}
-                            onValueChange={(value) => {
+                            onChange={(value) => {
                               markFieldTouched("schedule");
                               setBuilder((prev) => ({
                                 ...prev,
                                 minute: Number(value),
                               }));
                             }}
-                          >
-                            <SelectTrigger
-                              variant="ghost"
-                              className="h-auto w-14 rounded-full border-0 bg-hover py-px pl-2 text-ui-base leading-5 tabular-nums hover:bg-selected"
-                            >
-                              <SelectValue>{pad2(builder.minute)}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent className="max-h-60">
-                              {Array.from({ length: 60 }, (_, value) => (
-                                <SelectItem key={value} value={String(value)}>
-                                  {pad2(value)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            suffixIcon={<AutomationChevronDownIcon />}
+                            listHeight={240}
+                            options={Array.from({ length: 60 }, (_, value) => ({
+                              value: String(value),
+                              label: pad2(value),
+                            }))}
+                          />
                           <span>
                             {intl.formatMessage({
                               id: "automations.form.schedule.minuteSuffix",
@@ -2436,29 +2471,24 @@ export function AutomationEditView({
                             })}
                           </span>
                           <Select
+                            variant="borderless"
+                            size="small"
+                            className={cn(AUTOMATION_CHIP_SELECT_CLASS, "w-16 tabular-nums")}
                             value={String(builder.minute)}
-                            onValueChange={(value) => {
+                            onChange={(value) => {
                               markFieldTouched("schedule");
                               setBuilder((prev) => ({
                                 ...prev,
                                 minute: Number(value),
                               }));
                             }}
-                          >
-                            <SelectTrigger
-                              variant="ghost"
-                              className="h-auto w-16 rounded-full border-0 bg-hover py-px pl-2 text-ui-base leading-5 tabular-nums hover:bg-selected"
-                            >
-                              <SelectValue>{pad2(builder.minute)}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent className="max-h-60">
-                              {Array.from({ length: 60 }, (_, value) => (
-                                <SelectItem key={value} value={String(value)}>
-                                  {pad2(value)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            suffixIcon={<AutomationChevronDownIcon />}
+                            listHeight={240}
+                            options={Array.from({ length: 60 }, (_, value) => ({
+                              value: String(value),
+                              label: pad2(value),
+                            }))}
+                          />
                           <span>
                             {intl.formatMessage({
                               id: "automations.customRepeat.minutes",
@@ -2812,22 +2842,21 @@ export function AutomationEditView({
                           </td>
                           <td className="px-4">
                             {status === "failed" ? (
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>{statusBadge}</TooltipTrigger>
-                                  <TooltipContent
-                                    side="top"
-                                    align="start"
-                                    sideOffset={6}
-                                    className="max-w-96 whitespace-normal break-words"
-                                  >
+                              <Tooltip
+                                placement="topLeft"
+                                color="var(--color-tooltip)"
+                                styles={{ container: { maxWidth: "24rem" } }}
+                                title={
+                                  <span className="whitespace-normal break-words">
                                     {run.error?.trim() ||
                                       intl.formatMessage({
                                         id: "automations.runs.errorUnavailable",
                                       })}
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
+                                  </span>
+                                }
+                              >
+                                {statusBadge}
+                              </Tooltip>
                             ) : (
                               statusBadge
                             )}
@@ -2838,55 +2867,12 @@ export function AutomationEditView({
                           <td className="px-4">
                             <div className="flex items-center justify-end">
                               {hasActions ? (
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <button
-                                      type="button"
-                                      aria-label={intl.formatMessage({
-                                        id: "automations.moreActions",
-                                      })}
-                                      className="flex size-6 items-center justify-center rounded-[6px] text-foreground-subtle transition-colors hover:bg-white/10 hover:text-foreground data-[state=open]:bg-white/10 data-[state=open]:text-foreground"
-                                    >
-                                      <AutomationMoreHorizontalIcon
-                                        className="size-4"
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent
-                                    align="end"
-                                    sideOffset={4}
-                                    className="min-w-[160px]"
-                                  >
-                                    {canOpenSession ? (
-                                      <DropdownMenuItem
-                                        onSelect={() => onOpenSession?.(run.sessionId!)}
-                                      >
-                                        <AutomationExternalLinkIcon
-                                          className="size-3.5"
-                                          aria-hidden="true"
-                                        />
-                                        {intl.formatMessage({
-                                          id: "automations.runs.openSession",
-                                        })}
-                                      </DropdownMenuItem>
-                                    ) : null}
-                                    {onDeleteRun ? (
-                                      <>
-                                        {canOpenSession ? <DropdownMenuSeparator /> : null}
-                                        <DropdownMenuItem
-                                          variant="destructive"
-                                          onSelect={() => onDeleteRun(run.runId)}
-                                        >
-                                          <AutomationTrashIcon />
-                                          {intl.formatMessage({
-                                            id: "automations.runs.delete",
-                                          })}
-                                        </DropdownMenuItem>
-                                      </>
-                                    ) : null}
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
+                                <AutomationRunRowActionsMenu
+                                  run={run}
+                                  canOpenSession={canOpenSession}
+                                  onOpenSession={onOpenSession}
+                                  onDeleteRun={onDeleteRun}
+                                />
                               ) : null}
                             </div>
                           </td>

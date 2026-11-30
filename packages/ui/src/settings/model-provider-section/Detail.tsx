@@ -241,6 +241,8 @@ export function ModelProviderSectionDetail({
   onSavePersonalModelDraft,
   onSetPersonalModelEnabled,
   onDeletePersonalModel,
+  onAddRemoteModels,
+  onRemoveRemoteModels,
   onDelete,
   onReorderProviderModels,
   onTestModel,
@@ -280,6 +282,9 @@ export function ModelProviderSectionDetail({
     enabled: boolean,
   ) => Promise<unknown>;
   onDeletePersonalModel?: (providerId: string, modelId: string) => Promise<unknown>;
+  /** Auto fetch 批量导入/移除（provider-settings 通道批量方法；未装配时按钮不展示）。 */
+  onAddRemoteModels?: (providerId: string, modelIds: readonly string[]) => Promise<unknown>;
+  onRemoveRemoteModels?: (providerId: string, modelIds: readonly string[]) => Promise<unknown>;
   onDelete: (provider: ProviderSettingsFormProvider) => Promise<void>;
   onReorderProviderModels?: (providerId: string, modelIds: string[]) => Promise<void>;
   onTestModel: (providerId: string, modelId: string) => Promise<ModelConnectivityResult>;
@@ -318,6 +323,8 @@ export function ModelProviderSectionDetail({
     onSavePersonalModelDraft,
     onSetPersonalModelEnabled,
     onDeletePersonalModel,
+    onAddRemoteModels,
+    onRemoveRemoteModels,
     settingsRevision: providerSettingsView?.revision,
   };
   const selectedPlanAccess = useMemo(() => {

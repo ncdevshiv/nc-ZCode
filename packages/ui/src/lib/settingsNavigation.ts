@@ -8,18 +8,25 @@ export type SettingsSectionId =
   | "browser"
   | "modelProvider"
   | "memory"
+  | "zvec"
+  | "gortex"
   | "plugin"
   | "mcp"
   | "skill"
   | "plugins"
   | "usage"
+  | "telemetry"
   | "subagents"
   | "commands"
   | "hooks"
   | "workspaceFileSearch"
   | "computerUse"
   | "automations"
-  | "shortcuts";
+  | "shortcuts"
+  | "zcorp"
+  | "themeStudio"
+  | "personalization"
+  | "dataSync";
 
 type SettingsUsageTabTarget = "app" | "codingPlan";
 type SettingsPluginTabTarget = "plugins" | "mcps" | "skills" | "commands";
@@ -43,6 +50,9 @@ const HIDDEN_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
   // 编辑页代码保留，放开时从这里移除即可。
   "workspaceFileSearch",
   "computerUse",
+  // 迁移向导只在数据迁移任务里按意图直达（SettingsPage 保留渲染分支），
+  // 不作为常驻侧边栏分区暴露（a11y/wiring 审计：有分支但无导航入口 → 收进隐藏集）。
+  "migration",
 ]);
 
 interface SettingsSectionIntentEventDetail {
@@ -66,18 +76,25 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "browser" ||
     value === "modelProvider" ||
     value === "memory" ||
+    value === "zvec" ||
+    value === "gortex" ||
     value === "plugin" ||
     value === "mcp" ||
     value === "skill" ||
     value === "plugins" ||
     value === "usage" ||
+    value === "telemetry" ||
     value === "subagents" ||
     value === "commands" ||
     value === "hooks" ||
     value === "workspaceFileSearch" ||
     value === "computerUse" ||
     value === "automations" ||
-    value === "shortcuts"
+    value === "shortcuts" ||
+    value === "zcorp" ||
+    value === "themeStudio" ||
+    value === "personalization" ||
+    value === "dataSync"
   );
 }
 

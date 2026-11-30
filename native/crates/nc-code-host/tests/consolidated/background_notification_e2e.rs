@@ -144,8 +144,15 @@ async fn a_finished_background_command_starts_a_background_result_turn() {
     )
     .unwrap();
     let provider = ProviderConfig::load(&config_path).expect("provider config");
-    let (server, _outbox) =
-        HostServer::new(workspace, data_dir, Some(provider), true, vec![]).unwrap();
+    let (server, _outbox) = HostServer::new(
+        workspace,
+        data_dir,
+        Some(provider),
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .unwrap();
 
     let response = send(
         &server,

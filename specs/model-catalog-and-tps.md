@@ -25,9 +25,12 @@ tokens; no new visual language is invented).
      Never present an inference as a fact: heuristic and measured must be visually
      distinguishable in the UI.
 3. **One-click actions**: select all / multi-select / single-select → Add all / Add
-   selected; for models that already exist → Remove (multi/single select). Add reuses the
-   existing `addPersonalModel`/`savePersonalModelDraft` write path; no second persistence
-   channel is added.
+   selected; for models that already exist → Remove (multi/single select). Adds and
+   removes go through the same `provider-settings` channel's batch methods
+   `addRemoteModels` / `deletePersonalModels`, which mutate the identical store path as
+   `addPersonalModel` / `deletePersonalModel` (same `store.mutate` + `publish`), in one
+   transaction to avoid N revision jitters; no second persistence channel is added.
+   Single-model edit flows keep using `addPersonalModel`/`savePersonalModelDraft`.
 4. **Failure is a product fact**: unavailable, rate-limited, timeout and 5xx each return a
    per-entry status and reason code, and the panel shows them as they are; nothing is
    silently skipped and nothing is written up as "supported". Concurrency and timeouts are
@@ -63,8 +66,32 @@ listRemoteModels(input: {
     confidence: "catalog" | "heuristic";
     alreadyAdded: boolean;
     enabled: boolean;            // whether this model is currently enabled in the provider
+    // ProxyHub /v1/models rich metadata (passed through when the endpoint reports it):
+    contextLengthSource?: string;
+    maxOutputSource?: string;
+    context?: { windowTokens?: number; maxInputTokens?: number; maxOutputTokens?: number; source?: string };
+    capabilities?: { vision?: boolean; toolCalling?: boolean; structuredOutput?: boolean; reasoning?: boolean; embedding?: boolean; streaming?: boolean };
+    thinking?: { supported?: boolean; efforts?: string[]; source?: string; parameter?: string; budgetTokens?: number };
+    supportedParameters?: string[];
+    pricing?: { inputCostPerMtok?: number; outputCostPerMtok?: number; currency?: string };
+    pricingSource?: string;
+    reference?: { score?: number; drift?: string[]; kind?: string };
+    sources?: Record<string, string>;
+    providerPrefix?: string;
+    provider?: { id?: string; name?: string; prefix?: string; health?: string; features?: string[]; endpoints?: string[] };
   }>;
 }>
+
+syncRemoteModels(input: {
+  providerId: string;
+}): Promise<{
+  added: number; updated: number; removed: number;
+  removedModelIds: string[];
+  view: ProviderSettingsView;
+}>
+// Full sync in one store transaction: add/update every reported model with the rich
+// config projection (to_model_config), then remove every personal model not reported
+// upstream unless its id is reserved in builtinModelIds. Refuses an empty catalog.
 
 probeRemoteModel(input: {
   providerId: string;

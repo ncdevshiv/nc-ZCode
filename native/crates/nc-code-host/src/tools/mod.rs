@@ -39,9 +39,12 @@ pub mod search_tools;
 pub mod send_message;
 pub mod skill;
 pub mod todo;
+pub mod tool_search;
 pub mod web_search;
 pub mod webfetch;
 pub mod workflow;
+pub mod zvec;
+pub use tool_search::{projected_tool_definitions, projected_tool_names};
 /// sideEffectScope 闭集（TS `ModelToolSideEffectScope`）。
 pub const SCOPE_NONE: &str = "none";
 pub const SCOPE_WORKSPACE: &str = "workspace";
@@ -184,6 +187,13 @@ pub struct ToolContext {
     pub computer: Option<Arc<dyn computer::ComputerControlPort>>,
     /// Off-peak task port; `None` makes off-peak tools fail closed.
     pub offpeak: Option<Arc<dyn offpeak_tools::OffPeakPort>>,
+    /// Local vector store service; `None` (web/remote runtimes) makes the `Zvec`
+    /// tool fail closed.
+    pub zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
+    /// 进程内 nc-tools engine（每 workspace/session 一个）。第一方工具吸收
+    /// engine 能力（批量读/字节区间/多文件补丁/类型化 spawn/语义检索）的统一
+    /// 入口；`None` = 本 host 未装配 engine，吸收路径必须 fail-closed。
+    pub kernel: Option<Arc<nc_code_native_tools::ToolEngine>>,
 }
 impl ToolContext {
     pub fn is_cancelled(&self) -> bool {
@@ -246,6 +256,7 @@ pub trait AsyncTool: Send + Sync {
     }
     async fn execute(&self, input: &Value, ctx: &ToolContext) -> Result<String, ToolError>;
 }
+#[derive(Clone)]
 pub struct ToolRegistry {
     tools: HashMap<String, Arc<dyn Tool>>,
     async_tools: HashMap<String, Arc<dyn AsyncTool>>,
@@ -380,7 +391,8 @@ impl ToolRegistry {
         self
     }
 
-    /// 把 nc-tools 的原生工具面（进程内 Kernel，89 个 typed 工具）并入注册表。
+    /// 把 nc-tools 的原生工具面（进程内 Kernel，169 个 typed 工具，按
+    /// `NcToolset` 档位过滤）并入注册表。
     ///
     /// 模型面用安全名（点号→下划线，OpenAI 兼容网关只接受 `[A-Za-z0-9_-]`）；
     /// kernel 的点号名注册为解析别名，所以模型误用 `fs.read` 也能命中。
@@ -687,6 +699,8 @@ mod tests {
             browser: None,
             computer: None,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
     #[test]

@@ -14,6 +14,10 @@ use ncui_runtime::{commands::CommandRegistration, Runtime};
 use ncui_webview::SeamError;
 use serde_json::{json, Value};
 
+// ZCorp 组织状态的唯一 I/O 实现（Tauri shell 通过 #[path] 复用同一文件，避免两套 schema 漂移）。
+#[path = "org_state.rs"]
+mod org_state;
+
 /// Every native command this crate registers. Kept as one list so the parity
 /// test can detect an accidental rename without a running window.
 pub const COMMANDS: &[&str] = &[
@@ -23,6 +27,8 @@ pub const COMMANDS: &[&str] = &[
     "save_file",
     "system_locale",
     "get_device_id",
+    "zcode.zcorp_get_state",
+    "zcode.zcorp_save_state",
 ];
 
 fn origin_handler(origin: String) -> impl Fn(Value) -> Result<Value, SeamError> {
@@ -56,6 +62,59 @@ fn locale_handler() -> impl Fn(Value) -> Result<Value, SeamError> {
 
 fn device_id_handler(device_id: String) -> impl Fn(Value) -> Result<Value, SeamError> {
     move |_| Ok(Value::String(device_id.clone()))
+}
+
+/// NC-UI bridge wraps the page arguments under `payload`. Accept the bare
+/// object too so the contract is unambiguous for both call shapes.
+fn command_payload(payload: &Value) -> &Value {
+    payload.get("payload").unwrap_or(payload)
+}
+
+fn workspace_path_from(payload: &Value) -> Option<&str> {
+    command_payload(payload)
+        .get("workspacePath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+}
+
+/// Read the workspace's real `.nc-tools/org` state. Missing state or an IO
+/// failure is an honest `{available: false, error}` result, never an empty
+/// settings object that would look healthy in the UI.
+fn zcorp_get_state_handler() -> impl Fn(Value) -> Result<Value, SeamError> {
+    move |payload| {
+        let workspace = workspace_path_from(&payload).ok_or_else(|| {
+            SeamError::new("invalid_params", "`workspacePath` must be a non-empty string")
+        })?;
+        Ok(match org_state::read_state(std::path::Path::new(workspace)) {
+            Ok(state) => state,
+            Err(error) => json!({ "available": false, "error": error }),
+        })
+    }
+}
+
+/// Save through the same owner logic as the Tauri shell, with a `.bak` backup
+/// and an atomic replace. A failure to save must surface as `available: false`
+/// so the UI keeps its honest `saveFailed` state.
+fn zcorp_save_state_handler() -> impl Fn(Value) -> Result<Value, SeamError> {
+    move |payload| {
+        let request = command_payload(&payload);
+        let workspace = request
+            .get("workspacePath")
+            .and_then(Value::as_str)
+            .filter(|path| !path.is_empty())
+            .ok_or_else(|| {
+                SeamError::new("invalid_params", "`workspacePath` must be a non-empty string")
+            })?;
+        let settings = request.get("settings").ok_or_else(|| {
+            SeamError::new("invalid_params", "`settings` must be a JSON object")
+        })?;
+        Ok(
+            match org_state::save_state(std::path::Path::new(workspace), settings) {
+                Ok(state) => state,
+                Err(error) => json!({ "available": false, "error": error }),
+            },
+        )
+    }
 }
 
 /// The most bytes one `save_file` call may write, bounded so a caller cannot
@@ -200,6 +259,26 @@ pub fn register(
             )
             .map_err(|error| validation("get_device_id", error.to_string()))?,
     );
+    keep.push(
+        runtime
+            .register_page_command(
+                "zcode.zcorp_get_state",
+                CapabilitySet::empty(),
+                "Read the workspace's real ZCorp org state (.nc-tools/org)",
+                zcorp_get_state_handler(),
+            )
+            .map_err(|error| validation("zcode.zcorp_get_state", error.to_string()))?,
+    );
+    keep.push(
+        runtime
+            .register_page_command(
+                "zcode.zcorp_save_state",
+                CapabilitySet::empty(),
+                "Save ZCorp org settings to the workspace with a .bak backup",
+                zcorp_save_state_handler(),
+            )
+            .map_err(|error| validation("zcode.zcorp_save_state", error.to_string()))?,
+    );
     let dialogs: Arc<dyn DialogBackend> = Arc::new(RfdDialogs::new());
     keep.push(
         runtime
@@ -248,7 +327,9 @@ mod tests {
         assert!(unique.contains("zcode.backend_origin"));
         assert!(unique.contains("get_device_id"));
         assert!(unique.contains("save_file"));
-        assert_eq!(unique.len(), 6);
+        assert!(unique.contains("zcode.zcorp_get_state"));
+        assert!(unique.contains("zcode.zcorp_save_state"));
+        assert_eq!(unique.len(), 8);
     }
 
     #[test]
@@ -399,5 +480,123 @@ mod tests {
             0,
             "no dialog for a malformed request"
         );
+    }
+
+    fn zcorp_workspace(tag: &str, with_org: bool) -> std::path::PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("zcode-ncui-zcorp-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        if with_org {
+            std::fs::create_dir_all(root.join(".nc-tools").join("org")).expect("create org dir");
+        } else {
+            std::fs::create_dir_all(&root).expect("create temp dir");
+        }
+        root
+    }
+
+    #[test]
+    fn zcorp_get_state_reads_real_org_state_with_an_array_of_claims() {
+        let root = zcorp_workspace("get", true);
+        let org = root.join(".nc-tools").join("org");
+        std::fs::write(
+            org.join("org-settings.json"),
+            json!({
+                "timing": { "knockWindowSec": 77 },
+                "guardrails": { "reportOnly": true },
+            })
+            .to_string(),
+        )
+        .expect("write real settings");
+        std::fs::write(
+            org.join("board.jsonl"),
+            [
+                json!({
+                    "type": "claim", "taskId": "task-1", "owner": "agent-2",
+                    "department": "eng-core", "claimedPaths": ["src/a/**"],
+                    "status": "running", "at": "2026-11-22T00:00:00Z",
+                }),
+                json!({ "type": "progress", "taskId": "task-1", "progress": 55 }),
+                json!({ "type": "agreement", "taskId": "task-1", "mode": "parallel" }),
+                json!({ "type": "knock", "from": "agent-3", "to": "agent-2" }),
+            ]
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        )
+        .expect("write real board events");
+
+        let result = zcorp_get_state_handler()(json!({
+            "payload": { "workspacePath": root.to_string_lossy().into_owned() }
+        }))
+        .expect("state is an honest result");
+        assert_eq!(result["available"], Value::Bool(true));
+        assert_eq!(result["settings"]["timing"]["knockWindowSec"], json!(77));
+        assert_eq!(result["settings"]["timing"]["heartbeatSec"], json!(60)); // DEFAULT_SETTINGS merged
+        assert_eq!(result["settings"]["guardrails"]["reportOnly"], Value::Bool(true));
+        let claims = result["board"]["claims"]
+            .as_array()
+            .expect("board.claims must be an array, never a keyed object");
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0]["taskId"], json!("task-1"));
+        assert_eq!(claims[0]["progress"], json!(55));
+        assert_eq!(result["board"]["agreements"].as_array().expect("agreements").len(), 1);
+        assert_eq!(result["board"]["knocks"].as_array().expect("knocks").len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn zcorp_save_state_writes_real_settings_with_a_bak_backup() {
+        let root = zcorp_workspace("save", true);
+        let org = root.join(".nc-tools").join("org");
+        let path = org.join("org-settings.json");
+        std::fs::write(
+            &path,
+            json!({ "general": { "defaultModel": "first" } }).to_string(),
+        )
+        .expect("write original settings");
+        let next = json!({ "general": { "defaultModel": "second" } });
+
+        let result = zcorp_save_state_handler()(json!({
+            "payload": {
+                "workspacePath": root.to_string_lossy().into_owned(),
+                "settings": next.clone(),
+            }
+        }))
+        .expect("save is an honest result");
+        assert_eq!(result["available"], Value::Bool(true));
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read saved file"))
+                .expect("parse saved file");
+        assert_eq!(written["general"]["defaultModel"], json!("second"));
+        let backup: Value = serde_json::from_str(
+            &std::fs::read_to_string(org.join("org-settings.json.bak")).expect("read .bak"),
+        )
+        .expect("parse .bak");
+        assert_eq!(backup["general"]["defaultModel"], json!("first"));
+        assert!(result["board"]["claims"].as_array().is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn zcorp_commands_fail_closed_for_a_workspace_without_org_state() {
+        let root = zcorp_workspace("missing", false);
+        let payload = json!({ "payload": { "workspacePath": root.to_string_lossy().into_owned() } });
+        let read = zcorp_get_state_handler()(payload.clone()).expect("honest read result");
+        assert_eq!(read["available"], Value::Bool(false));
+        assert!(read["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("no ZCorp org state")));
+        assert!(read.get("settings").is_none());
+        let write = zcorp_save_state_handler()(json!({
+            "payload": {
+                "workspacePath": root.to_string_lossy().into_owned(),
+                "settings": { "general": { "defaultModel": "x" } },
+            }
+        }))
+        .expect("honest write result");
+        assert_eq!(write["available"], Value::Bool(false));
+        assert!(write["error"].as_str().is_some());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

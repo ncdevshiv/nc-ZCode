@@ -7,12 +7,14 @@
 //!
 //! Rollout flags are **local decisions** here: the TS service reads
 //! `{origin}/api/v1/client/configs`, and this build keeps no zcode cloud connection other
-//! than auth/token claim and account/model setup (`specs/disabled-features.md`). The
-//! answers therefore are: workflow `onDemand` (the engine now lives in the native host —
-//! `specs/workflow-capability-boundary.md`; the operator override still wins), off-peak
-//! `enabled:false` (its scheduler is a zcode cloud service), and force-update `null`
-//! (no forced-update payload is fetched).
-//! `nc_code_DYNAMIC_WORKFLOW_MODE` stays as the operator override the TS service also has.
+//! than auth/token claim and account/model setup (`specs/disabled-features.md`). Off-peak is
+//! `enabled:false` (its scheduler is a zcode cloud service) and force-update is `null`.
+//!
+//! Dynamic workflow is the one live producer: it folds the operator env override (and, once
+//! a remote-config endpoint lands, the server key) into the offered mode via the shared
+//! `nc_code_services_coding_plan_subscription::dynamic_workflow` fold, then applies the
+//! user's persisted `dynamicWorkflowMode` setting. The same fold drives the renderer's shared
+//! helper, so host and renderer agree on the effective `{mode, enabled, source, offeredMode}`.
 
 use std::sync::Arc;
 
@@ -20,26 +22,49 @@ use async_trait::async_trait;
 use nc_code_channels::{CancelToken, Channel, ChannelContext, ChannelFailure};
 use nc_code_rpc::WireValue;
 use nc_code_service_core::ServiceArgs;
+use nc_code_services_coding_plan_subscription::dynamic_workflow;
+use nc_code_services_config::setting::SettingService;
 use serde_json::{json, Value};
 
 use crate::selection::ModelSelectionService;
 
-const WORKFLOW_MODES: [&str; 3] = ["disabled", "onDemand", "alwaysOn"];
-
 pub struct RuntimeConfigService {
     selection: Arc<ModelSelectionService>,
+    /// Optional `SettingService` so `getDynamicWorkflowClientConfig` applies the user's
+    /// persisted `dynamicWorkflowMode` choice. `None` (headless / some tests) means "follow
+    /// the offer", never a hard error.
+    setting: Option<Arc<SettingService>>,
 }
 
 impl RuntimeConfigService {
     pub fn new(selection: Arc<ModelSelectionService>) -> Arc<Self> {
-        Arc::new(Self { selection })
+        Arc::new(Self {
+            selection,
+            setting: None,
+        })
     }
 
-    fn dynamic_workflow(&self) -> Value {
-        match env_mode("ZCODE_DYNAMIC_WORKFLOW_MODE") {
-            Some(mode) => workflow_config(mode, "override"),
-            None => workflow_config("onDemand", "default"),
-        }
+    /// Attach the `SettingService` after construction (the provider is built before config's
+    /// setting is handed to it in the composition root). The `Arc` is not yet shared then.
+    pub fn set_setting(&mut self, setting: Arc<SettingService>) {
+        self.setting = Some(setting);
+    }
+
+    /// Fold the env override (operator) into the offered mode, then apply the user's persisted
+    /// `dynamicWorkflowMode`. A settings read failure means "follow the offer", never an error.
+    async fn dynamic_workflow(&self) -> Value {
+        let env_mode = std::env::var(dynamic_workflow::ZCODE_DYNAMIC_WORKFLOW_MODE_ENV).ok();
+        let offer = dynamic_workflow::resolve_offer(env_mode.as_deref(), None);
+        let user_mode = match &self.setting {
+            Some(setting) => setting.get().await.ok().and_then(|settings| {
+                settings
+                    .get("dynamicWorkflowMode")
+                    .and_then(|mode| mode.as_str())
+                    .map(str::to_string)
+            }),
+            None => None,
+        };
+        dynamic_workflow::apply_user_mode(&offer, user_mode.as_deref())
     }
 
     async fn off_peak(&self) -> Value {
@@ -73,7 +98,7 @@ impl Channel for RuntimeConfigService {
                 let _ = args
                     .json(0)?
                     .and_then(|options| options.get("forceRefresh").and_then(Value::as_bool));
-                Ok(WireValue::Json(self.dynamic_workflow()))
+                Ok(WireValue::Json(self.dynamic_workflow().await))
             }
             "getOffPeakClientConfig" => {
                 let _ = args
@@ -123,42 +148,10 @@ fn is_removed_purchase_method(command: &str) -> bool {
     )
 }
 
-fn normalize_mode(value: &str) -> Option<&'static str> {
-    WORKFLOW_MODES
-        .iter()
-        .find(|mode| **mode == value.trim())
-        .copied()
-}
-
-fn env_mode(key: &str) -> Option<&'static str> {
-    std::env::var(key).ok().as_deref().and_then(normalize_mode)
-}
-
-fn workflow_config(mode: &str, source: &str) -> Value {
-    json!({
-        "mode": mode,
-        "enabled": mode != "disabled",
-        "source": source,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn workflow_modes_are_normalized_and_fail_closed() {
-        assert_eq!(normalize_mode(" alwaysOn "), Some("alwaysOn"));
-        assert_eq!(normalize_mode("OnDemand"), None);
-        assert_eq!(
-            workflow_config("onDemand", "remote"),
-            json!({"mode": "onDemand", "enabled": true, "source": "remote"})
-        );
-        assert_eq!(
-            workflow_config("disabled", "default")["enabled"],
-            json!(false)
-        );
-    }
+    use nc_code_channels::ClientMode;
 
     fn services(tag: &str) -> crate::ProviderServices {
         let root = std::env::temp_dir().join(format!(
@@ -176,10 +169,7 @@ mod tests {
     }
 
     fn ctx() -> ChannelContext {
-        ChannelContext::new(
-            "runtime-config",
-            nc_code_channels::ClientMode::DesktopContinuous,
-        )
+        ChannelContext::new("runtime-config", ClientMode::DesktopContinuous)
     }
 
     #[tokio::test]
@@ -215,8 +205,11 @@ mod tests {
         let WireValue::Json(workflow) = workflow else {
             panic!("workflow config must be JSON");
         };
-        assert_eq!(workflow["mode"], json!("onDemand"));
+        // No env override and no persisted user choice → the offer's fail-closed default
+        // (`disabled` per launch.md, not the old hand-rolled `onDemand`).
+        assert_eq!(workflow["mode"], json!("disabled"));
         assert_eq!(workflow["source"], json!("default"));
+        assert_eq!(workflow["enabled"], json!(false));
 
         let off_peak = Channel::call(
             services.runtime_config.as_ref(),
@@ -231,6 +224,8 @@ mod tests {
             panic!("off-peak config must be JSON");
         };
         assert_eq!(off_peak["enabled"], json!(false));
+        // Off-peak still carries the real local model-selection view.
+        assert!(off_peak["modelSelectionView"].is_object(), "{off_peak}");
 
         let force_update = Channel::call(
             services.runtime_config.as_ref(),

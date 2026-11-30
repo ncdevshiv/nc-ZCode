@@ -5,151 +5,32 @@
 //! frontend depends on: output really arrives as a string event, `write` reaches the child,
 //! `resize` reaches the terminal size, the exit event fires exactly once with the real
 //! status, and `dispose` kills and reaps the child.
+//!
+//! Shell startup is the dominant cost of this binary (spec §11), so behaviour-only
+//! tests share one warmed `TerminalService` (`common::shared_service`); tests that
+//! assert process-global state (`open_count`, id numbering) keep a
+//! `common::fresh_service()` so their invariants hold.
 
-use std::sync::Arc;
+mod common;
+
 use std::time::Duration;
 
-use nc_code_channels::{
-    CancelToken, Channel, ChannelContext, ChannelFailure, ClientMode, EventSubscription,
-};
 use nc_code_rpc::WireValue;
-use nc_code_service_core::AppPaths;
-use nc_code_services_terminal::TerminalService;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::time::{timeout, Instant};
 
-/// A shell has to print its prompt within this budget or the test fails loudly.
-const EVENT_WAIT: Duration = Duration::from_secs(20);
-/// Short quiet period used to let the start-up banner land before typing.
-const WARM_UP: Duration = Duration::from_millis(1500);
-
-fn context() -> ChannelContext {
-    ChannelContext::new("pty-e2e", ClientMode::DesktopContinuous)
-}
-
-fn service() -> Arc<TerminalService> {
-    TerminalService::new(AppPaths::new(std::env::temp_dir(), std::env::temp_dir()))
-}
-
-async fn call(
-    service: &Arc<TerminalService>,
-    command: &str,
-    params: Value,
-) -> Result<WireValue, ChannelFailure> {
-    // PTY 调用在 ConPTY 异常的机器上可能永久阻塞（spawn 卡死、控制台会话不可用）。
-    // 测试自身必须有上限：超时按显式失败处理，而不是把整个 nextest 进程挂到 360s。
-    let result = timeout(
-        EVENT_WAIT,
-        service.call(
-            &context(),
-            command,
-            vec![WireValue::Json(params)],
-            CancelToken::new(),
-        ),
-    )
-    .await;
-    match result {
-        Ok(outcome) => outcome,
-        Err(_) => Err(ChannelFailure::error(format!(
-            "terminal call '{command}' timed out after {EVENT_WAIT:?}"
-        ))),
-    }
-}
-
-async fn create(service: &Arc<TerminalService>, cols: u32, rows: u32, cwd: Option<&str>) -> Value {
-    let mut params = json!({ "cols": cols, "rows": rows });
-    if let Some(cwd) = cwd {
-        params["cwd"] = Value::String(cwd.to_string());
-    }
-    let created = call(service, "create", params)
-        .await
-        .expect("create must succeed with a real shell");
-    match created {
-        WireValue::Json(value) => value,
-        other => panic!("create must return an object, got {other:?}"),
-    }
-}
-
-async fn listen(service: &Arc<TerminalService>, event: &str, id: &str) -> EventSubscription {
-    service
-        .listen(&context(), event, WireValue::String(id.to_string()))
-        .await
-        .unwrap_or_else(|error| panic!("{event} subscription must succeed: {error:?}"))
-}
-
-/// Reads events until the deadline, returning everything that arrived.
-async fn collect(subscription: &mut EventSubscription, budget: Duration) -> String {
-    let stop = Instant::now() + budget;
-    let mut accumulated = String::new();
-    loop {
-        let remaining = stop.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return accumulated;
-        }
-        match timeout(remaining, subscription.next()).await {
-            Ok(Some(WireValue::String(text))) => accumulated.push_str(&text),
-            Ok(Some(other)) => panic!("onDynamicData must deliver a string, got {other:?}"),
-            Ok(None) => return accumulated,
-            Err(_) => return accumulated,
-        }
-    }
-}
-
-/// Reads events until `predicate` accepts the accumulated output.
-async fn wait_for(
-    subscription: &mut EventSubscription,
-    budget: Duration,
-    predicate: impl Fn(&str) -> bool,
-) -> String {
-    let stop = Instant::now() + budget;
-    let mut accumulated = String::new();
-    loop {
-        if predicate(&accumulated) {
-            return accumulated;
-        }
-        let remaining = stop.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return accumulated;
-        }
-        match timeout(remaining, subscription.next()).await {
-            Ok(Some(WireValue::String(text))) => accumulated.push_str(&text),
-            Ok(Some(other)) => panic!("onDynamicData must deliver a string, got {other:?}"),
-            Ok(None) => return accumulated,
-            Err(_) => return accumulated,
-        }
-    }
-}
-
-/// ConPTY asks the terminal for a cursor-position report (`ESC[6n`) right after the
-/// console starts, and the shell blocks until it gets the answer. A real client is xterm.js,
-/// which replies automatically; these tests are the terminal client, so they must reply too —
-/// otherwise every keystroke is typed into a shell that has not finished starting.
-const CURSOR_POSITION_QUERY: &str = "\u{1b}[6n";
-const CURSOR_POSITION_REPORT: &str = "\u{1b}[1;1R";
-
-fn answer_cursor_position(
-    service: &Arc<TerminalService>,
-    id: &str,
-    accumulated: &str,
-) -> Option<tokio::task::JoinHandle<()>> {
-    if !accumulated.contains(CURSOR_POSITION_QUERY) {
-        return None;
-    }
-    let service = Arc::clone(service);
-    let params = json!({ "id": id, "data": CURSOR_POSITION_REPORT });
-    Some(tokio::spawn(async move {
-        let _ = call(&service, "write", params).await;
-    }))
-}
-
-fn preview(text: &str) -> String {
-    text.chars().take(400).collect::<String>()
-}
+use common::{
+    answer_cursor_position, call, collect, create, fresh_service, listen, preview, shared_service,
+    wait_for, EVENT_WAIT, WARM_UP,
+};
 
 #[tokio::test]
 async fn create_streams_real_output_and_reports_the_shell_shape() {
-    let service = service();
-    let result = create(&service, 100, 30, None).await;
+    // fresh service: this test asserts `id == "0"`, i.e. counter starts at 0.
+    let service = fresh_service();
+    let result = create(&service, 100, 30, None)
+        .await
+        .expect("create must succeed with a real shell");
 
     let id = result["id"].as_str().expect("id").to_string();
     assert_eq!(id, "0", "ids start at 0 like the TypeScript counter");
@@ -198,8 +79,11 @@ async fn create_streams_real_output_and_reports_the_shell_shape() {
 
 #[tokio::test]
 async fn write_reaches_the_shell_resize_reaches_the_pty_and_exit_fires_once() {
-    let service = service();
-    let result = create(&service, 90, 24, None).await;
+    // Shared service: this test only inspects its own terminal, never global counts.
+    let service = shared_service().await;
+    let result = create(&service, 90, 24, None)
+        .await
+        .expect("create must succeed with a real shell");
     let id = result["id"].as_str().expect("id").to_string();
 
     let mut data = listen(&service, "onDynamicData", &id).await;
@@ -286,11 +170,8 @@ async fn write_reaches_the_shell_resize_reaches_the_pty_and_exit_fires_once() {
             Err(_) => panic!("the output subscription must close after the child exits"),
         }
     }
-    assert_eq!(
-        service.open_count(),
-        0,
-        "the exited terminal leaves the map"
-    );
+    // The terminal left the shared map (the exited child is reaped); do NOT assert a
+    // global count here — other tests may hold live terminals on the same service.
 
     let error = call(&service, "write", json!({ "id": &id, "data": "x" }))
         .await
@@ -303,8 +184,12 @@ async fn write_reaches_the_shell_resize_reaches_the_pty_and_exit_fires_once() {
 
 #[tokio::test]
 async fn dispose_kills_and_reaps_the_child_without_an_exit_event() {
-    let service = service();
-    let result = create(&service, 80, 20, None).await;
+    // Shared service, but the reap-count delta is measured per test run, so the
+    // assertion stays valid even when other tests hold terminals concurrently.
+    let service = shared_service().await;
+    let result = create(&service, 80, 20, None)
+        .await
+        .expect("create must succeed with a real shell");
     let id = result["id"].as_str().expect("id").to_string();
     let reaped_before = service.reaped_count();
 
@@ -336,7 +221,6 @@ async fn dispose_kills_and_reaps_the_child_without_an_exit_event() {
     call(&service, "dispose", json!({ "id": &id }))
         .await
         .expect("dispose");
-    assert_eq!(service.open_count(), 0);
     assert_eq!(service.terminal_process_id(&id), None);
 
     // The kill happened: the child is reaped off the OS thread, not left as a zombie.
@@ -366,10 +250,12 @@ async fn dispose_kills_and_reaps_the_child_without_an_exit_event() {
 
 #[tokio::test]
 async fn dispose_all_terminates_every_live_terminal() {
-    let service = service();
+    // Global-map assertion: needs its own service so concurrent tests cannot add
+    // terminals while `disposeAll` runs.
+    let service = fresh_service();
     let reaped_before = service.reaped_count();
-    let first = create(&service, 80, 20, None).await;
-    let second = create(&service, 80, 20, None).await;
+    let first = create(&service, 80, 20, None).await.expect("create first");
+    let second = create(&service, 80, 20, None).await.expect("create second");
     assert_eq!(first["id"], json!("0"));
     assert_eq!(second["id"], json!("1"));
     assert_eq!(service.open_count(), 2);
@@ -401,7 +287,12 @@ async fn dispose_all_terminates_every_live_terminal() {
     let _ = collect(&mut first_data, Duration::from_millis(500)).await;
     let drain_deadline = Instant::now() + Duration::from_millis(500);
     while Instant::now() < drain_deadline {
-        match timeout(drain_deadline.saturating_duration_since(Instant::now()), second_exit.next()).await {
+        match timeout(
+            drain_deadline.saturating_duration_since(Instant::now()),
+            second_exit.next(),
+        )
+        .await
+        {
             Ok(Some(_)) => continue,
             _ => break,
         }
@@ -420,9 +311,11 @@ async fn dispose_all_terminates_every_live_terminal() {
 
 #[tokio::test]
 async fn create_falls_back_when_the_requested_directory_is_gone() {
-    let service = service();
+    let service = shared_service().await;
     let stale = std::env::temp_dir().join("zcode-terminal-missing-dir-e2e");
-    let result = create(&service, 80, 24, stale.to_str()).await;
+    let result = create(&service, 80, 24, stale.to_str())
+        .await
+        .expect("create with stale cwd");
     let id = result["id"].as_str().expect("id").to_string();
     // The terminal must still be able to get up (return to HOME) when the directory is invalid, and the output must be truly usable.
     let mut data = listen(&service, "onDynamicData", &id).await;

@@ -7,7 +7,7 @@ import {
   testId,
 } from "@zcode/shared";
 import { cn } from "@/components/lib/utils.js";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card.js";
+import { Popover } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   buildConversationTurnNavigatorItems,
@@ -182,65 +182,17 @@ function ConversationTurnNavigatorImpl({
                 className="absolute left-0 top-0 h-2.5 w-9"
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
               >
-                <HoverCard closeDelay={80} openDelay={120}>
-                  <HoverCardTrigger asChild>
-                    <button
-                      type="button"
-                      aria-current={active ? "location" : undefined}
-                      aria-label={intl.formatMessage(
-                        { id: "chat.turnNavigator.jumpToQuery" },
-                        { index: String(itemIndex + 1) },
-                      )}
-                      aria-posinset={itemIndex + 1}
-                      aria-setsize={items.length}
-                      data-testid={testId(TID_V4_TURN_NAVIGATOR_ITEM, item.key)}
-                      data-item-index={itemIndex}
-                      data-unit-index={item.unitIndex}
-                      data-turn-id={item.turnId}
-                      data-query-row-id={item.rowId}
-                      data-active={active ? "true" : "false"}
-                      data-running={item.isRunning ? "true" : "false"}
-                      data-visual-color-tone={visualState.colorTone}
-                      data-visual-scale={String(visualState.scaleX)}
-                      data-visual-tone={visualState.tone}
-                      onBlur={() => setInteractionItemIndex(undefined)}
-                      onClick={() =>
-                        onJumpToQuery(
-                          { unitIndex: item.unitIndex, rowId: item.rowId },
-                          prefersReducedMotion ? "auto" : "smooth",
-                        )
-                      }
-                      onFocus={() => setInteractionItemIndex(itemIndex)}
-                      onPointerEnter={() => setInteractionItemIndex(itemIndex)}
-                      onPointerLeave={() => setInteractionItemIndex(undefined)}
-                      className="flex h-2.5 w-9 items-center justify-start rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                <Popover
+                  trigger={["hover", "focus"]}
+                  mouseEnterDelay={0.12}
+                  mouseLeaveDelay={0.08}
+                  placement="rightTop"
+                  arrow={false}
+                  content={
+                    <div
+                      data-testid={testId(TID_V4_TURN_NAVIGATOR_TOOLTIP, item.key)}
+                      className="space-y-2"
                     >
-                      <span
-                        className={cn(
-                          "block h-0.5 w-3 origin-left rounded-full transition-[height,opacity,transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                          visualState.colorTone === "focus" && "bg-foreground",
-                          visualState.colorTone === "muted" &&
-                            (showScrollActiveColor ? "bg-foreground" : "bg-foreground-subtlest"),
-                        )}
-                        style={{
-                          opacity: showScrollActiveColor
-                            ? 0.9
-                            : item.isRunning
-                              ? Math.max(visualState.opacity, 0.72)
-                              : visualState.opacity,
-                          transform: `scaleX(${visualState.scaleX})`,
-                        }}
-                      />
-                    </button>
-                  </HoverCardTrigger>
-                  <HoverCardContent
-                    align="start"
-                    side="right"
-                    sideOffset={8}
-                    data-testid={testId(TID_V4_TURN_NAVIGATOR_TOOLTIP, item.key)}
-                    className="w-80 max-w-[calc(100vw-2rem)] border border-popover-border bg-popover p-3 text-popover-foreground shadow-lg"
-                  >
-                    <div className="space-y-2">
                       <p className="line-clamp-2 whitespace-pre-line text-ui-base font-medium leading-5">
                         {item.userPreview}
                       </p>
@@ -255,8 +207,61 @@ function ConversationTurnNavigatorImpl({
                         {item.assistantPreview}
                       </p>
                     </div>
-                  </HoverCardContent>
-                </HoverCard>
+                  }
+                  classNames={{
+                    container:
+                      "w-80 max-w-[calc(100vw-2rem)] !rounded-xl !border !border-popover-border !bg-popover !p-3 !text-popover-foreground",
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-current={active ? "location" : undefined}
+                    aria-label={intl.formatMessage(
+                      { id: "chat.turnNavigator.jumpToQuery" },
+                      { index: String(itemIndex + 1) },
+                    )}
+                    aria-posinset={itemIndex + 1}
+                    aria-setsize={items.length}
+                    data-testid={testId(TID_V4_TURN_NAVIGATOR_ITEM, item.key)}
+                    data-item-index={itemIndex}
+                    data-unit-index={item.unitIndex}
+                    data-turn-id={item.turnId}
+                    data-query-row-id={item.rowId}
+                    data-active={active ? "true" : "false"}
+                    data-running={item.isRunning ? "true" : "false"}
+                    data-visual-color-tone={visualState.colorTone}
+                    data-visual-scale={String(visualState.scaleX)}
+                    data-visual-tone={visualState.tone}
+                    onBlur={() => setInteractionItemIndex(undefined)}
+                    onClick={() =>
+                      onJumpToQuery(
+                        { unitIndex: item.unitIndex, rowId: item.rowId },
+                        prefersReducedMotion ? "auto" : "smooth",
+                      )
+                    }
+                    onFocus={() => setInteractionItemIndex(itemIndex)}
+                    onPointerEnter={() => setInteractionItemIndex(itemIndex)}
+                    onPointerLeave={() => setInteractionItemIndex(undefined)}
+                    className="flex h-2.5 w-9 items-center justify-start rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  >
+                    <span
+                      className={cn(
+                        "block h-0.5 w-3 origin-left rounded-full transition-[height,opacity,transform,background-color] duration-150 ease-out motion-reduce:transition-none",
+                        visualState.colorTone === "focus" && "bg-foreground",
+                        visualState.colorTone === "muted" &&
+                          (showScrollActiveColor ? "bg-foreground" : "bg-foreground-subtlest"),
+                      )}
+                      style={{
+                        opacity: showScrollActiveColor
+                          ? 0.9
+                          : item.isRunning
+                            ? Math.max(visualState.opacity, 0.72)
+                            : visualState.opacity,
+                        transform: `scaleX(${visualState.scaleX})`,
+                      }}
+                    />
+                  </button>
+                </Popover>
               </div>
             );
           })}

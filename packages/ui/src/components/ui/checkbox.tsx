@@ -1,45 +1,32 @@
 import * as React from "react";
-import { Check, Minus } from "lucide-react";
-import { Checkbox as CheckboxPrimitive } from "radix-ui";
-import { cn } from "../lib/utils.js";
+import { Checkbox as AntdCheckbox } from "antd";
 
-type CheckboxProps = React.ComponentProps<typeof CheckboxPrimitive.Root> & {
-  checkIconStrokeWidth?: number;
+// 兼容层：保留旧 Radix Checkbox 的消费者 API（checked 接受 "indeterminate"、onCheckedChange），
+// 内部渲染切换到 antd Checkbox。antd 把半选拆成独立 indeterminate prop，
+// 这里做状态拆分；onChange 事件里的 target.checked 即用户点击后的新布尔值，
+// 与 Radix 从 indeterminate 点击给出 true 的语义一致。
+type CheckboxProps = Omit<
+  React.ComponentProps<typeof AntdCheckbox>,
+  "checked" | "indeterminate" | "onChange"
+> & {
+  checked?: boolean | "indeterminate";
+  onCheckedChange?: (checked: boolean | "indeterminate") => void;
 };
 
-function Checkbox({ className, checkIconStrokeWidth, ...props }: CheckboxProps) {
-  return (
-    <CheckboxPrimitive.Root
-      data-slot="checkbox"
-      className={cn(
-        "peer size-4 shrink-0 rounded-sm border border-input-border bg-input text-primary-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-input-border-focused/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary",
-        className,
-      )}
-      {...props}
-    >
-      <CheckboxPrimitive.Indicator
-        data-slot="checkbox-indicator"
-        className="flex items-center justify-center text-current [&[data-state=indeterminate]_[data-slot=checkbox-checked-icon]]:hidden [&[data-state=indeterminate]_[data-slot=checkbox-indeterminate-icon]]:block"
-      >
-        <Check
-          data-slot="checkbox-checked-icon"
-          className={cn(
-            "size-3",
-            checkIconStrokeWidth !== undefined && "[&_path]:[vector-effect:non-scaling-stroke]",
-          )}
-          strokeWidth={checkIconStrokeWidth}
-        />
-        <Minus
-          data-slot="checkbox-indeterminate-icon"
-          className={cn(
-            "hidden size-3",
-            checkIconStrokeWidth !== undefined && "[&_path]:[vector-effect:non-scaling-stroke]",
-          )}
-          strokeWidth={checkIconStrokeWidth}
-        />
-      </CheckboxPrimitive.Indicator>
-    </CheckboxPrimitive.Root>
-  );
-}
+const Checkbox = React.forwardRef<React.ElementRef<typeof AntdCheckbox>, CheckboxProps>(
+  function Checkbox({ checked, onCheckedChange, ...props }, ref) {
+    return (
+      <AntdCheckbox
+        ref={ref}
+        checked={checked === true}
+        indeterminate={checked === "indeterminate"}
+        onChange={(event) => {
+          onCheckedChange?.(event.target.checked);
+        }}
+        {...props}
+      />
+    );
+  },
+);
 
 export { Checkbox };

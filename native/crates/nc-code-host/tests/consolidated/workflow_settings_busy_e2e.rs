@@ -44,6 +44,8 @@ fn ctx(workspace: &std::path::Path) -> ToolContext {
         plan_mode: false,
         plan: None,
         background: None,
+        zvec: None,
+        kernel: None,
     }
 }
 async fn dispatch(
@@ -138,6 +140,7 @@ async fn an_amend_while_a_model_turn_is_in_flight_settles_and_lands_after_it() {
         Some(provider),
         true,
         vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
     )
     .expect("host");
     host.set_inline_responses(true);

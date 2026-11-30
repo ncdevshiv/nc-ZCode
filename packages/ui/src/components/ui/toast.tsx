@@ -3,6 +3,9 @@
  *
  * 不引入第三方库，用 React portal 渲染到 body，3 秒自动消失。
  * 调用方式：`import { toast } from "@/components/ui/toast.js"; toast("message");`
+ *
+ * antd 迁移说明：保留自定义实现。锚点堆叠、updateToast/dismissToast 与
+ * 四角位置是 antd message/notification 无法表达的形态。
  */
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";

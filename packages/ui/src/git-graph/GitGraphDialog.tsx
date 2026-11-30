@@ -1,21 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitCommitGraphCommit } from "@zcode/shared";
-import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { toast } from "@/components/ui/toast.js";
 import { GitGraphPane } from "@/git-graph/GitGraphPane.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { getErrorMessage } from "@/lib/errorMessage.js";
 import { logger } from "@/logger.js";
-import { AlertCircleIcon, LoaderIcon, XIcon } from "lucide-react";
+import { AlertCircleIcon, LoaderIcon } from "lucide-react";
 
 interface GitGraphDialogProps {
   open: boolean;
@@ -149,62 +141,46 @@ export function GitGraphDialog({ open, workspacePath, onOpenChange }: GitGraphDi
   }, [commits.length, gitService, hasMore, intl, loading, loadingMore, refreshing, workspacePath]);
 
   return (
-    <Dialog
+    <Modal
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          resetGraphState();
-        }
-        onOpenChange(nextOpen);
+      onCancel={() => {
+        resetGraphState();
+        onOpenChange(false);
       }}
+      // 原实现用 sr-only DialogHeader 只提供无障碍名称，图形区不显示标题栏；
+      // 这里保留 title 供读屏，同时用 sr-only 视觉隐藏，关闭按钮走 antd 默认右上角。
+      title={intl.formatMessage({ id: "gitGraph.title" })}
+      width={1024}
+      footer={null}
+      destroyOnHidden
+      classNames={{ title: "sr-only" }}
+      styles={{ body: { height: "min(78vh, 720px)", padding: 0 } }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="h-[min(78vh,720px)] max-w-5xl gap-0 overflow-hidden rounded-2xl p-0"
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{intl.formatMessage({ id: "gitGraph.title" })}</DialogTitle>
-          <DialogDescription>
-            {intl.formatMessage({ id: "gitGraph.dialogDescription" })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogClose asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={intl.formatMessage({ id: "common.close" })}
-            className="absolute right-2 top-2 z-30 bg-background/80 text-foreground-subtle hover:bg-hover hover:text-foreground [app-region:no-drag]"
-          >
-            <XIcon className="size-3.5" />
-          </Button>
-        </DialogClose>
-        {loading ? (
-          <div className="flex h-full items-center justify-center bg-background text-foreground-subtle">
-            <LoaderIcon className="size-5 animate-spin" />
-          </div>
-        ) : errorMessage ? (
-          <div className="flex h-full items-center justify-center bg-background p-6">
-            <div className="max-w-md rounded-xl border border-border bg-card p-4 text-ui-base text-foreground">
-              <div className="flex items-start gap-3">
-                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning" />
-                <p className="break-words text-foreground-subtle">{errorMessage}</p>
-              </div>
+      {loading ? (
+        <div className="flex h-full items-center justify-center bg-background text-foreground-subtle">
+          <LoaderIcon className="size-5 animate-spin" />
+        </div>
+      ) : errorMessage ? (
+        <div className="flex h-full items-center justify-center bg-background p-6">
+          <div className="max-w-md rounded-xl border border-border bg-card p-4 text-ui-base text-foreground">
+            <div className="flex items-start gap-3">
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+              <p className="break-words text-foreground-subtle">{errorMessage}</p>
             </div>
           </div>
-        ) : (
-          <GitGraphPane
-            commits={commits}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            refreshing={refreshing}
-            selectedCommitHash={selectedCommitHash}
-            onSelectCommit={setSelectedCommitHash}
-            onLoadMore={loadMoreCommits}
-            onRefresh={refreshCommits}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+        </div>
+      ) : (
+        <GitGraphPane
+          commits={commits}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          refreshing={refreshing}
+          selectedCommitHash={selectedCommitHash}
+          onSelectCommit={setSelectedCommitHash}
+          onLoadMore={loadMoreCommits}
+          onRefresh={refreshCommits}
+        />
+      )}
+    </Modal>
   );
 }

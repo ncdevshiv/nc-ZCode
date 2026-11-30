@@ -141,6 +141,37 @@ export function useModelProviders(target: {
     [commitProviderSettingsView, providerSettingsService],
   );
 
+  // Auto fetch 面板的批量导入/移除：与单模型编辑同一条 provider-settings 通道、
+  // 同一 store 变更路径（host 单事务），返回已刷新的权威 View 后立即提交，
+  // 让面板重开时 alreadyAdded/enabled 与列表即时一致。
+  const addRemoteModels = useCallback(
+    async (providerId: string, modelIds: readonly string[]) => {
+      const view = await providerSettingsService.addRemoteModels({ providerId, modelIds });
+      commitProviderSettingsView(view);
+      return view;
+    },
+    [commitProviderSettingsView, providerSettingsService],
+  );
+
+  const deletePersonalModels = useCallback(
+    async (providerId: string, modelIds: readonly string[]) => {
+      const view = await providerSettingsService.deletePersonalModels({ providerId, modelIds });
+      commitProviderSettingsView(view);
+      return view;
+    },
+    [commitProviderSettingsView, providerSettingsService],
+  );
+
+  // Auto fetch 全量同步：新增/更新上报模型并移除端点不再上报的非内置模型。
+  const syncRemoteModels = useCallback(
+    async (providerId: string) => {
+      const result = await providerSettingsService.syncRemoteModels({ providerId });
+      commitProviderSettingsView(result.view);
+      return result;
+    },
+    [commitProviderSettingsView, providerSettingsService],
+  );
+
   const deleteProvider = useCallback(
     async (id: string) => {
       const view = await persistPersonalProviderDeletion({
@@ -228,6 +259,9 @@ export function useModelProviders(target: {
     savePersonalModelDraft,
     setPersonalModelEnabled,
     deletePersonalModel,
+    addRemoteModels,
+    deletePersonalModels,
+    syncRemoteModels,
     deleteProvider,
     reorderProviderModels,
     saveDisplayOrder,

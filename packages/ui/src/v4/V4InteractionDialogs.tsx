@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ZCodeElicitationRequest, ZCodePermissionOption, ZCodeProvider } from "@zcode/shared";
 import type { ConversationSnapshot } from "@zcode/shared/zcode-protocol-v4";
@@ -16,6 +17,7 @@ import {
 } from "@/store/zcodeSessionStore.js";
 import type { ElicitationFormDraft } from "@/store/zcodeSessionStoreTypes.js";
 import { createCommandEnvelope } from "@/v4/commandFactory.js";
+import { useInteractionDesyncProbe } from "@/v4/useInteractionDesyncProbe.js";
 import { pendingCommandRegistry } from "@/v4/pendingCommandRegistry.js";
 import { sendInteractionAutoResolutionSnooze } from "@/v4/interactionAutoResolutionCommand.js";
 import {
@@ -35,6 +37,11 @@ interface V4InteractionDialogsProps {
   snapshot: ConversationSnapshot | null;
   onCommandSettled?: (commandId: string) => void;
   onPlanInteractionAccepted?: (interactionId: string) => void;
+  /**
+   * resolveInteraction ACK=accepted 后回调（传 interactionId）。SessionPane 用它把
+   * store 的幽灵收敛 watchdog 挂上；对话框本身不持 store，也不改 pendingInteractions。
+   */
+  onResolveAckAccepted?: (interactionId: string) => void;
 }
 
 function getCurrentSessionInteractionSnapshot(
@@ -48,6 +55,42 @@ function buildV4ElicitationProgressKey(request: ZCodeElicitationRequest): string
   return `${request.requestId}:${request.currentQuestionIndex ?? 0}:${JSON.stringify(request.answerDrafts ?? {})}`;
 }
 
+interface BoundedIdSet {
+  has(id: string): boolean;
+  add(id: string): void;
+  delete(id: string): boolean;
+  clear(): void;
+}
+
+/**
+ * 长会话里 interactionId 会持续累积；无界的 plain Set 会随会话时长线性增长。
+ * 这里用插入序 LRU 式的有界集合收口（缺陷：auto-resolution tracker / 日志去重 Set 无界）。
+ */
+const MAX_TRACKED_INTERACTION_IDS = 256;
+
+function createBoundedIdSet(limit = MAX_TRACKED_INTERACTION_IDS): BoundedIdSet {
+  const ids = new Set<string>();
+  return {
+    has(id) {
+      return ids.has(id);
+    },
+    add(id) {
+      if (ids.has(id)) return;
+      if (ids.size >= limit) {
+        const oldest = ids.values().next().value;
+        if (oldest !== undefined) ids.delete(oldest);
+      }
+      ids.add(id);
+    },
+    delete(id) {
+      return ids.delete(id);
+    },
+    clear() {
+      ids.clear();
+    },
+  };
+}
+
 interface InteractionAutoResolutionIntentTracker {
   markInteracted(interactionId: string): void;
   consumeSnooze(interactionId: string, autoResolutionReady: boolean): boolean;
@@ -55,8 +98,8 @@ interface InteractionAutoResolutionIntentTracker {
 }
 
 function createInteractionAutoResolutionIntentTracker(): InteractionAutoResolutionIntentTracker {
-  const interactedIds = new Set<string>();
-  const sentIds = new Set<string>();
+  const interactedIds = createBoundedIdSet();
+  const sentIds = createBoundedIdSet();
   return {
     markInteracted(interactionId) {
       interactedIds.add(interactionId);
@@ -87,6 +130,7 @@ export function V4InteractionDialogs({
   snapshot,
   onCommandSettled,
   onPlanInteractionAccepted,
+  onResolveAckAccepted,
 }: V4InteractionDialogsProps) {
   const { sendCommand } = useV4Conversation();
   const connectWorkspaceHookCommands = useWorkspaceHookReviewStore((state) => state.connect);
@@ -164,13 +208,29 @@ export function V4InteractionDialogs({
     workspacePath,
   ]);
   const autoResolutionIntentRef = useRef(createInteractionAutoResolutionIntentTracker());
-  const loggedSnoozeSourceIdsRef = useRef(new Set<string>());
-  const [permissionResponse, setPermissionResponse] = useState<{
+  const loggedSnoozeSourceIdsRef = useRef(createBoundedIdSet());
+  // 根因 A：单次提交守住到权威清场为止。ACK 不是清场，不能在这时释放 guard，
+  // 否则 ACK 与清场帧之间再次点击会重复提交。按 interactionId 记录，切换交互/session 才清。
+  const submittedInteractionIdsRef = useRef(createBoundedIdSet());
+  interface PermissionResponseState {
     interactionId: string;
     pending: boolean;
     failed: boolean;
-  } | null>(null);
-  const permissionResponseFlight = useRef<string | null>(null);
+    /** 单调钟 click 时刻，驱动 awaiting 卡片上的可见耗时计时器。 */
+    startedAt: number;
+  }
+  const [permissionResponse, setPermissionResponse] = useState<PermissionResponseState | null>(
+    null,
+  );
+  // ghost-confirm 失同步探针：resolve ack 与权威投影的对账追踪（含 click→ack→clear 耗时）。
+  const { noteResolveAck } = useInteractionDesyncProbe(sessionId, currentSnapshot);
+
+  // 缺陷 H：交互/session 切换时重置 renderer-local 等待态与提交 guard。
+  // 清场是权威 pendingInteractions 变化驱动的（pending.id 改变），不在这里伪造清场。
+  useEffect(() => {
+    submittedInteractionIdsRef.current.clear();
+    setPermissionResponse(null);
+  }, [sessionId, pending?.interactionId]);
 
   const resolveInteraction = useCallback(
     async (
@@ -182,6 +242,9 @@ export function V4InteractionDialogs({
         content?: Record<string, unknown>;
       },
     ) => {
+      // t0：与 UI 交互埋点同用 performance.now() 单调钟，可相减求 click→ack→dialog-clear 端到端耗时。
+      const t0Perf = performance.now();
+      const clickAt = Date.now();
       const envelope = createCommandEnvelope({
         type: "resolveInteraction",
         sessionId,
@@ -194,6 +257,20 @@ export function V4InteractionDialogs({
         pendingCommandRegistry.applyAck(envelope, ack);
         const accepted =
           ack.status === "accepted" || ack.status === "duplicate" || ack.status === "noop";
+        // probe：resolve-ack 阶段（ack 状态 + resolve 往返耗时 + 当时投影 pending 列表）。
+        noteResolveAck(
+          interactionId,
+          ack.status,
+          t0Perf,
+          performance.now() - t0Perf,
+          accepted,
+          clickAt,
+        );
+        if (accepted) {
+          // 幽灵收敛 watchdog：ack=accepted 即登记"该 id 必须从权威投影消失"；
+          // 宽限期后仍在（清场帧被 seq gap 吞掉且 resume 不重放），store 会强制 snapshot 收敛。
+          onResolveAckAccepted?.(interactionId);
+        }
         if (!accepted) {
           logger.warn("[v4-interaction] resolveInteraction 被拒绝", {
             interactionId,
@@ -204,12 +281,22 @@ export function V4InteractionDialogs({
         return accepted;
       } catch (error) {
         logger.error("[v4-interaction] resolveInteraction 失败", { interactionId, error });
+        // 缺陷 I：上行抛错时没有 ACK 来收口 sensitiveDigest，摘要会一直留在 localStorage 直到
+        // 24h TTL。这里显式清账，避免无谓的敏感摘要驻留；不影响 CLI 权威事实。
+        pendingCommandRegistry.settle(sessionId, envelope.commandId);
         return false;
       } finally {
         onCommandSettled?.(envelope.commandId);
       }
     },
-    [onCommandSettled, sendCommand, sessionId],
+    [
+      currentSnapshot,
+      noteResolveAck,
+      onCommandSettled,
+      onResolveAckAccepted,
+      sendCommand,
+      sessionId,
+    ],
   );
 
   const snoozeAutoResolution = useCallback(
@@ -320,18 +407,34 @@ export function V4InteractionDialogs({
             ? intl.formatMessage({ id: "chat.permission.responseFailed" })
             : undefined
         }
+        responseStartedAt={
+          permissionResponse?.interactionId === pending.interactionId && permissionResponse.pending
+            ? permissionResponse.startedAt
+            : undefined
+        }
         onRespond={(_requestId, option: ZCodePermissionOption, feedback?: string) => {
-          if (permissionResponseFlight.current === pending.interactionId) return;
           const interactionId = pending.interactionId;
-          permissionResponseFlight.current = interactionId;
-          setPermissionResponse({ interactionId, pending: true, failed: false });
+          // 根因 A：guard 只在权威清场（交互切换）时释放；ACK 不释放。
+          if (submittedInteractionIdsRef.current.has(interactionId)) return;
+          submittedInteractionIdsRef.current.add(interactionId);
+          setPermissionResponse({
+            interactionId,
+            pending: true,
+            failed: false,
+            startedAt: performance.now(),
+          });
           void resolveInteraction(interactionId, {
             optionId: option.optionId,
             ...(feedback ? { freeText: feedback } : {}),
           }).then((accepted) => {
-            if (permissionResponseFlight.current !== interactionId) return;
-            permissionResponseFlight.current = null;
-            setPermissionResponse({ interactionId, pending: false, failed: !accepted });
+            if (accepted) return; // 保持 awaiting + elapsed，直到权威清场把卡片移除
+            // 被拒/失败不会带来权威清场：释放 guard 允许重试并展示错误。
+            submittedInteractionIdsRef.current.delete(interactionId);
+            setPermissionResponse((current) =>
+              current?.interactionId === interactionId
+                ? { ...current, pending: false, failed: true }
+                : current,
+            );
           });
         }}
       />
@@ -370,11 +473,18 @@ export function V4InteractionDialogs({
             : undefined
         }
         onRespond={(_requestId, action, content) => {
-          void resolveInteraction(pending.interactionId, {
+          const interactionId = pending.interactionId;
+          // 根因 A：elicitation 同样需要单次提交 guard，直到权威清场才释放。
+          if (submittedInteractionIdsRef.current.has(interactionId)) return;
+          submittedInteractionIdsRef.current.add(interactionId);
+          void resolveInteraction(interactionId, {
             action,
             ...(content ? { content } : {}),
           }).then((accepted) => {
-            if (!accepted) return;
+            if (!accepted) {
+              submittedInteractionIdsRef.current.delete(interactionId);
+              return;
+            }
             removeElicitationDraft(pending.interactionId);
             if (isExitPlanMode) {
               // Plan 回执 ACK 与 replayable pending 清场是两条异步路径。
@@ -395,7 +505,13 @@ export function V4InteractionDialogs({
     <V4UserInputDialog
       model={model}
       onSubmit={(answer) => {
-        void resolveInteraction(pending.interactionId, answer);
+        const interactionId = pending.interactionId;
+        // 根因 A：userInput 同样需要单次提交 guard，直到权威清场才释放。
+        if (submittedInteractionIdsRef.current.has(interactionId)) return;
+        submittedInteractionIdsRef.current.add(interactionId);
+        void resolveInteraction(interactionId, answer).then((accepted) => {
+          if (!accepted) submittedInteractionIdsRef.current.delete(interactionId);
+        });
       }}
     />
   );

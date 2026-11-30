@@ -32,6 +32,7 @@ mod crash_capture;
 mod device_id;
 mod editors;
 mod export_logs;
+mod gortex;
 mod mcp_config;
 mod notifications;
 mod power_save;
@@ -46,6 +47,11 @@ mod updater;
 mod window_screenshot;
 mod window_selftest;
 mod window_sync;
+
+// ZCorp 组织状态：直接复用 NC-UI shell 的同一份实现文件，保证两个原生命令面的
+// 磁盘 schema 与 ZcorpStateResult 形状不可能各自漂移（不引入新的 crate 依赖）。
+#[path = "../../nc-code-ncui-shell/src/org_state.rs"]
+mod zcorp_state;
 
 use chrome_import::import_chrome_browser_data;
 use device_id::{get_device_id, DeviceIdState};
@@ -627,6 +633,48 @@ fn open_workspace_path(
     }
 }
 
+/// `IPlatformService.zcorpGetState`：读取工作区真实的 `.nc-tools/org` 状态。
+/// 没有 org 状态或 IO 失败时返回 `{available: false, error}`，不伪造空设置。
+/// Tauri adapter 使用 shared/channels.ts 的 `zcode:zcorp-get-state` 通道名，
+/// 因此命令注册名必须与之一致（NC-UI 侧另用全小写动作名）。
+#[tauri::command(rename = "zcode:zcorp-get-state")]
+fn zcorp_get_state(workspace_path: String) -> serde_json::Value {
+    let workspace_path = workspace_path.trim();
+    // 空路径会让 Path::new("") 变成相对进程 CWD 的 ".nc-tools/org"，可能误读别的目录；
+    // NC-UI 命令面已用 invalid_params 拒绝空值，这里同样 fail-closed，避免两个原生面漂移。
+    if workspace_path.is_empty() {
+        return serde_json::json!({
+            "available": false,
+            "error": "`workspacePath` must be a non-empty string",
+        });
+    }
+    let workspace = std::path::Path::new(workspace_path);
+    match zcorp_state::read_state(workspace) {
+        Ok(state) => state,
+        Err(error) => serde_json::json!({ "available": false, "error": error }),
+    }
+}
+
+/// `IPlatformService.zcorpSaveState`：与 NC-UI 命令共用同一 owner 实现，
+/// 先写 `.bak` 再原子替换；失败返回 `available:false` 让 UI 保留 saveFailed。
+#[tauri::command(rename = "zcode:zcorp-save-state")]
+fn zcorp_save_state(workspace_path: String, settings: serde_json::Value) -> serde_json::Value {
+    let workspace_path = workspace_path.trim();
+    // 同 zcorp_get_state：空路径会落到相对 CWD 的 .nc-tools/org，且 save 会真正写文件，
+    // 危害更大；与 NC-UI 保持一致返回 available:false + invalid_params，绝不写错目录。
+    if workspace_path.is_empty() {
+        return serde_json::json!({
+            "available": false,
+            "error": "`workspacePath` must be a non-empty string",
+        });
+    }
+    let workspace = std::path::Path::new(workspace_path);
+    match zcorp_state::save_state(workspace, &settings) {
+        Ok(state) => state,
+        Err(error) => serde_json::json!({ "available": false, "error": error }),
+    }
+}
+
 /// `IPlatformService.setApplicationLocale`: rebuild the native menu immediately.
 #[tauri::command]
 fn set_application_locale(
@@ -1146,6 +1194,11 @@ fn main() {
             select_file,
             select_files,
             clipboard_write_text,
+            gortex::gortex_get_status,
+            gortex::gortex_install,
+            gortex::gortex_daemon,
+            gortex::gortex_track,
+            gortex::gortex_untrack,
             clipboard_read_text,
             show_task_notification,
             sync_window_tabs,
@@ -1177,6 +1230,8 @@ resource_manager_snapshot,
             export_logs,
             capture_window_screenshot,
             get_installed_editors,
+            zcorp_get_state,
+            zcorp_save_state,
             open_in_editor,
             load_mcp_from_user_directory,
             save_mcp_to_user_directory,
@@ -1213,6 +1268,8 @@ resource_manager_snapshot,
         .setup(|app| {
             // Must run before the first window/tray so taskbar identity is set.
             set_app_user_model_id(&app.config().identifier);
+            // specs/gortex-integration.md: missing binary triggers silent background install.
+            gortex::auto_install_if_missing();
             setup_tray(app)?;
             app_menu::install(app.handle()).map_err(Box::<dyn std::error::Error>::from)?;
             app.on_menu_event(|app, event| {
@@ -1381,16 +1438,38 @@ mod tests {
             .collect()
     }
 
+    /// `#[tauri::command(rename = "...")]` 改变运行时命令名；权限表必须按注册名
+    /// 而不是 Rust 函数名核对，否则 ZCorp 通道名会被误判为“多余权限”。
+    fn renamed_commands() -> std::collections::HashMap<String, String> {
+        let mut map = std::collections::HashMap::new();
+        let mut pending: Option<String> = None;
+        for line in include_str!("main.rs").lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("#[tauri::command(rename = \"") {
+                pending = rest.split('"').next().map(str::to_owned);
+            } else if let Some(fn_rest) = line.strip_prefix("fn ") {
+                if let (Some(name), Some(rename)) = (fn_rest.split(['(', '<']).next(), pending.take()) {
+                    map.insert(name.trim().to_owned(), rename);
+                }
+            }
+        }
+        map
+    }
+
     fn invoke_handler_commands() -> Vec<String> {
         let source = include_str!("main.rs");
         let start = source.find("generate_handler![").expect("handler");
         let rest = &source[start + "generate_handler![".len()..];
         let end = rest.find("])").expect("handler end");
+        let renames = renamed_commands();
         rest[..end]
             .split(',')
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .map(|value| value.rsplit("::").next().unwrap_or(value).to_string())
+            .map(|value| {
+                let name = value.rsplit("::").next().unwrap_or(value);
+                renames.get(name).cloned().unwrap_or_else(|| name.to_owned())
+            })
             .collect()
     }
 

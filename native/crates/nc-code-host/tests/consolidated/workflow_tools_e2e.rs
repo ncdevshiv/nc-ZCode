@@ -98,6 +98,7 @@ impl Harness {
             Some(provider),
             true,
             vec![],
+            nc_code_host::nc_tools::NcToolset::Curated,
         )
         .expect("host");
         let session = host.open_session(SessionSeed::blank()).expect("session");
@@ -155,6 +156,8 @@ fn base_ctx(root: &std::path::Path) -> ToolContext {
         plan_mode: false,
         plan: None,
         background: None,
+        zvec: None,
+        kernel: None,
     }
 }
 fn parse(text: Result<String, nc_code_host::tools::ToolError>) -> Value {
@@ -408,9 +411,15 @@ async fn a_new_host_rebuilds_workflow_runs_from_the_journal() {
     assert_eq!(snapshot.status, SnapshotStatus::Completed);
     harness.close().await;
     let data_dir = harness.base.join("data");
-    let (host2, _outbox2) =
-        HostServer::new(harness.workspace.clone(), data_dir, None, true, vec![])
-            .expect("second host over the same data dir");
+    let (host2, _outbox2) = HostServer::new(
+        harness.workspace.clone(),
+        data_dir,
+        None,
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .expect("second host over the same data dir");
     let session = host2
         .load_session(&harness.ctx.session_id)
         .expect("session loads from disk");

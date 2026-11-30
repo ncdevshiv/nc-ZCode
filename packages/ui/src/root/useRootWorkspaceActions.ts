@@ -19,7 +19,11 @@ import { logger } from "@/logger.js";
 import { openFolderFromWorkspaceEntry } from "@/root/openWorkspaceFolderEntry.js";
 import { useConversationWorkspaceActions } from "@/root/useConversationWorkspaceActions.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
-import { isWorkspaceReadOnly, type TabStore, type TabStoreState } from "@/store/tabStore.js";
+import {
+  isWorkspaceReadOnly,
+  type TabStore,
+  type TabStoreState,
+} from "@/store/tabStore.js";
 import type { RootProps } from "@/root/types.js";
 import {
   hadPersistedPaneLayoutAtModuleLoad,
@@ -29,7 +33,10 @@ import {
 import { resolveWorkbenchNewTaskTarget } from "@/v4/workbenchNewTaskTarget.js";
 import type { WorkbenchNewTaskTarget } from "@/v4/workbenchNewTaskTarget.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
-import { persistV4ComposerDraft, V4_DRAFT_SCOPE_ROOT } from "@/v4/composer/composerDraftStore.js";
+import {
+  persistV4ComposerDraft,
+  V4_DRAFT_SCOPE_ROOT,
+} from "@/v4/composer/composerDraftStore.js";
 
 interface OpenRemoteConnectionPreference {
   preferredKind?: RemoteTarget["kind"];
@@ -51,7 +58,9 @@ function resolveNewTaskTargetFromRequest(
   resolveFallback: () => WorkbenchNewTaskTarget | null,
 ): NewTaskTargetResolution | null {
   const targetWorkspace =
-    typeof request === "string" || !request ? undefined : request.targetWorkspace;
+    typeof request === "string" || !request
+      ? undefined
+      : request.targetWorkspace;
   if (targetWorkspace) {
     return {
       workspacePath: targetWorkspace.workspacePath,
@@ -89,7 +98,9 @@ export function useRootWorkspaceActions({
   onOpenRemoteConnection,
   workbenchGroupClientMode = "desktop-continuous",
 }: {
-  intl: ReturnType<typeof import("@/i18n/IntlProvider.js").useZCodeIntl>["intl"];
+  intl: ReturnType<
+    typeof import("@/i18n/IntlProvider.js").useZCodeIntl
+  >["intl"];
   platform: IPlatformService;
   services: IServiceAccessor;
   tabStoreApi: TabStore;
@@ -106,10 +117,14 @@ export function useRootWorkspaceActions({
   setUser: (user: UserInfo | null) => void;
   onProviderFamilyDomainClearedAfterLogout?: () => void;
   userId?: string;
-  onOpenRemoteConnection?: (preference?: OpenRemoteConnectionPreference) => void;
+  onOpenRemoteConnection?: (
+    preference?: OpenRemoteConnectionPreference,
+  ) => void;
   workbenchGroupClientMode?: ZCodeTaskClientMode;
 }) {
-  const [workspaceActionError, setWorkspaceActionError] = useState<string | null>(null);
+  const [workspaceActionError, setWorkspaceActionError] = useState<
+    string | null
+  >(null);
   const requestConfirmation = useConfirmDialog();
   const {
     handleSelectConversationWorkspace,
@@ -123,8 +138,13 @@ export function useRootWorkspaceActions({
   });
 
   useEffect(() => {
-    useWorkbenchGroupStore.getState().configureClientMode(workbenchGroupClientMode);
-    if (workbenchGroupClientMode === "desktop-continuous" && !isRendererReloadNavigation()) {
+    useWorkbenchGroupStore
+      .getState()
+      .configureClientMode(workbenchGroupClientMode);
+    if (
+      workbenchGroupClientMode === "desktop-continuous" &&
+      !isRendererReloadNavigation()
+    ) {
       // group/pane 是 renderer-local 持久化 UI 状态。app 冷启动如果直接
       // 激活它们，即使 activeTaskId=null 也会把历史 session 显示出来，违背启动草稿语义。
       // renderer reload 则保留恢复资格，用于输出中刷新续流。
@@ -153,7 +173,9 @@ export function useRootWorkspaceActions({
         useWorkbenchGroupStore.getState().deactivateActiveGroup();
         usePaneLayoutStore.getState().resetToPrimaryPane();
       }
-      useZCodeSessionStore.getState().startDraft(workspacePath, undefined, workspaceIdentity);
+      useZCodeSessionStore
+        .getState()
+        .startDraft(workspacePath, undefined, workspaceIdentity);
     },
     [workbenchGroupClientMode],
   );
@@ -168,8 +190,10 @@ export function useRootWorkspaceActions({
       } = state;
       const workbenchGroupState = useWorkbenchGroupStore.getState();
       const activeGroup =
-        workbenchGroupClientMode === "desktop-continuous" && workbenchGroupState.activeGroupId
-          ? (workbenchGroupState.groups[workbenchGroupState.activeGroupId] ?? null)
+        workbenchGroupClientMode === "desktop-continuous" &&
+        workbenchGroupState.activeGroupId
+          ? (workbenchGroupState.groups[workbenchGroupState.activeGroupId] ??
+            null)
           : null;
       // 跨项目发起已保存工作流时，新任务必须落在工作流归属项目，而非活动项目
       // request 显式带 targetWorkspace 时采用它，
@@ -192,13 +216,16 @@ export function useRootWorkspaceActions({
         typeof request === "object" &&
         request.expectedWorkspaceKey &&
         request.expectedWorkspaceKey !==
-          (newTaskTarget?.workspaceIdentity?.trim() || newTaskTarget?.workspacePath)
+          (newTaskTarget?.workspaceIdentity?.trim() ||
+            newTaskTarget?.workspacePath)
       ) {
         return;
       }
       if (!newTaskTarget) {
         logger.error(`[Root] ${source} failed: no active workspace`);
-        setWorkspaceActionError(intl.formatMessage({ id: "workspace.noActiveForNewTask" }));
+        setWorkspaceActionError(
+          intl.formatMessage({ id: "workspace.noActiveForNewTask" }),
+        );
         return;
       }
 
@@ -231,16 +258,26 @@ export function useRootWorkspaceActions({
       }
 
       setWorkspaceActionError(null);
-      const provider = typeof request === "string" ? request : request?.provider;
+      const provider =
+        typeof request === "string" ? request : request?.provider;
       const groupedDraftPlacement =
-        typeof request === "string" ? undefined : request?.groupedDraftPlacement;
-      const rawInitialPrompt = typeof request === "string" ? undefined : request?.initialPrompt;
+        typeof request === "string"
+          ? undefined
+          : request?.groupedDraftPlacement;
+      const rawInitialPrompt =
+        typeof request === "string" ? undefined : request?.initialPrompt;
       // Skill mention 后的尾空格决定光标落在 chip 之后；直接 trim 后再保存
       // 会把结构化 mention 的可编辑间隔吞掉。这里只用 trim 判空，非空草稿保留调用方原文。
-      const initialPrompt = rawInitialPrompt?.trim() ? rawInitialPrompt : undefined;
+      const initialPrompt = rawInitialPrompt?.trim()
+        ? rawInitialPrompt
+        : undefined;
       const initialPromptMention =
         typeof request === "string" ? undefined : request?.initialPromptMention;
-      logger.info(`[Root] ${source}:`, newTaskTarget.workspacePath, provider ?? "default-provider");
+      logger.info(
+        `[Root] ${source}:`,
+        newTaskTarget.workspacePath,
+        provider ?? "default-provider",
+      );
       // Cmd/Ctrl+N 是创建新的单 panel 草稿，不是在当前 workbench
       // group / paneLayout 中继续拆一个 draft；目标 workspace 取 focused pane。
       useWorkbenchGroupStore.getState().deactivateActiveGroup();
@@ -253,7 +290,8 @@ export function useRootWorkspaceActions({
           newTaskTarget.workspaceIdentity ?? undefined,
           {
             groupedDraftPlacement,
-            createSource: typeof request === "string" ? undefined : request?.createSource,
+            createSource:
+              typeof request === "string" ? undefined : request?.createSource,
           },
         );
       if (initialPrompt) {
@@ -291,7 +329,9 @@ export function useRootWorkspaceActions({
           ? sessionActivity.runningAgentSessionCount
           : null;
     } catch (error) {
-      logger.warn("[Root] 查询桌面运行中会话数量失败，使用保守退出登录文案", { error });
+      logger.warn("[Root] 查询桌面运行中会话数量失败，使用保守退出登录文案", {
+        error,
+      });
     }
 
     const confirmed = await requestConfirmation({
@@ -327,9 +367,12 @@ export function useRootWorkspaceActions({
     const nextProviderFamilyDomain = resolveLogoutProviderFamilyDomain({
       currentDomain: settingsBeforeLogout.providerFamilyDomain,
     });
-    await services.oauthService.logout();
+    // OAuth channel is not registered by the Rust backend; there are no host-side
+    // credentials to clear. The local provider-family state is still reset so a
+    // stale domain cannot survive a logout.
     await updateAppSettings({
-      providerFamilyDomain: (nextProviderFamilyDomain ?? "") as AppSettings["providerFamilyDomain"],
+      providerFamilyDomain: (nextProviderFamilyDomain ??
+        "") as AppSettings["providerFamilyDomain"],
       providerFamilyDomainUpdatedAt: Date.now(),
       providerFamilyDomainMigrated: true,
     });
@@ -343,7 +386,9 @@ export function useRootWorkspaceActions({
     // 退出登录后刷新 Account Source 与 Registry，避免继续展示退出前的 Provider 状态。
     await refreshProviderState();
     // Coding Plan 官网 webview 使用独立持久 partition，App logout 必须同步清理。
-    await platform.executeDesktopCommand(DesktopCommandIds.ClearCodingPlanWebviewStorage);
+    await platform.executeDesktopCommand(
+      DesktopCommandIds.ClearCodingPlanWebviewStorage,
+    );
     await platform.executeDesktopCommand(DesktopCommandIds.RelaunchApp);
   }, [
     intl,
@@ -351,7 +396,6 @@ export function useRootWorkspaceActions({
     refreshProviderState,
     onProviderFamilyDomainClearedAfterLogout,
     platform,
-    services.oauthService,
     services.modelSelectionService,
     services.settingService,
     setOAuthError,
@@ -374,8 +418,12 @@ export function useRootWorkspaceActions({
                 path,
               },
             ),
-            confirmLabel: intl.formatMessage({ id: "workspace.wslUncPrompt.openWsl" }),
-            cancelLabel: intl.formatMessage({ id: "workspace.wslUncPrompt.continuePath" }),
+            confirmLabel: intl.formatMessage({
+              id: "workspace.wslUncPrompt.openWsl",
+            }),
+            cancelLabel: intl.formatMessage({
+              id: "workspace.wslUncPrompt.continuePath",
+            }),
           });
           if (shouldOpenWslConnection) {
             logger.info("[Root] 用户选择通过 WSL 远程连接打开 UNC 工作区", {
@@ -393,7 +441,9 @@ export function useRootWorkspaceActions({
         // 桌面端：检查是否已有其他窗口打开了该目录，如果是则激活该窗口对应 tab
         const result = await platform.activateOrSetWorkspace(path);
         if (result.activated) {
-          logger.info("[Root] 目录已在其他窗口打开，已激活该窗口对应 tab，跳过重复打开");
+          logger.info(
+            "[Root] 目录已在其他窗口打开，已激活该窗口对应 tab，跳过重复打开",
+          );
           return;
         }
 
@@ -413,7 +463,9 @@ export function useRootWorkspaceActions({
           const settings = await services.settingService.get();
           const updated = [
             path,
-            ...settings.recentProjects.filter((projectPath) => projectPath !== path),
+            ...settings.recentProjects.filter(
+              (projectPath) => projectPath !== path,
+            ),
           ].slice(0, 10);
           await services.settingService.update({ recentProjects: updated });
           // Dock/Jump List 的系统最近文档入口已经下线，这里只保留应用内 recentProjects，
@@ -535,7 +587,9 @@ export function useRootWorkspaceActions({
         return null;
       }
 
-      const result = await services.fileService.createScratchWorkspace({ name });
+      const result = await services.fileService.createScratchWorkspace({
+        name,
+      });
       await handleSelectProject(result.path);
       return result.path;
     },
@@ -560,7 +614,9 @@ export function useRootWorkspaceActions({
       .getState()
       .activateTabByPath(
         activeWorkspacePath,
-        activeWorkspaceIdentity ? { workspaceIdentity: activeWorkspaceIdentity } : undefined,
+        activeWorkspaceIdentity
+          ? { workspaceIdentity: activeWorkspaceIdentity }
+          : undefined,
       );
   }, [activeWorkspaceIdentity, activeWorkspacePath, tabStoreApi]);
 

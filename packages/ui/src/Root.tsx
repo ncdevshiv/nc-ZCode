@@ -7,17 +7,15 @@ import {
   appRuntimePreferencesChangedBroadcastPayloadSchema,
   type RemoteTarget,
 } from "@zcode/shared";
-import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { Button } from "@/components/ui/button.js";
 import { PlatformProvider } from "@/hooks/usePlatform.js";
+import { useAppKeyboard } from "@/hooks/useAppKeyboard.js";
 import { ServiceProvider } from "@/hooks/useServices.js";
 import { useDynamicWorkflowAvailabilityLoader } from "@/hooks/useDynamicWorkflowAvailability.js";
 import { DirectoryBrowser } from "@/DirectoryBrowser.js";
 import { useTabPersistence } from "@/hooks/useTabPersistence.js";
-import { useTokenRefresh } from "@/hooks/useTokenRefresh.js";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import { SSHDialog } from "@/SSHDialog.js";
 import { SettingsPage } from "@/SettingsPage.js";
 // import { CodingPlanUpgradeDialogProvider } from "@/settings/CodingPlanUpgradeDialogProvider.js"; // disabled - ZCode services removed
 import { WelcomeScreen, type LoginCompleteReason } from "@/WelcomeScreen.js";
@@ -32,6 +30,7 @@ import {
   shouldOpenFallbackWorkspaceAfterCreate,
 } from "@/lib/rootStartupGate.js";
 import { StoreProvider, useZCodeStore } from "@/store/StoreProvider.js";
+import { ZCodeXProvider } from "@/x/ZCodeXProvider.js";
 import { setMcpStorePlatform } from "@/store/mcpStore.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { TabStoreProvider, useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
@@ -56,7 +55,7 @@ import { useRootProviderSettingsSnapshot } from "@/root/useRootProviderSettingsS
 import { useDesktopNativeThemeSync } from "@/root/useDesktopNativeThemeSync.js";
 import { useRootPlatformEffects } from "@/root/useRootPlatformEffects.js";
 import { useRootWorkspaceActions } from "@/root/useRootWorkspaceActions.js";
-import { registerBaseWorkspaceServices } from "@/store/remoteWorkspaceSessionStore.js";
+import { registerBaseWorkspaceServices } from "@/store/baseWorkspaceServicesStore.js";
 import type { RootProps } from "@/root/types.js";
 import { DiffsWorkerPoolProvider } from "@/root/DiffsWorkerPoolProvider.js";
 import { ScopedErrorBoundary } from "@/ErrorBoundary.js";
@@ -111,17 +110,13 @@ export function Root(props: RootProps) {
        * 导致同一套 size class 下视觉显得更粗、更挤。这里改用官方 LucideProvider 保持默认值，
        * 同时保留个别图标显式传入 strokeWidth 时的覆盖能力。
        */}
-      <TooltipProvider>
-        {/*
-         * 大会话消息动作里会出现大量 tooltip。Provider 如果跟随每个 tooltip 实例创建，
-         * React 点击切换任务时会同步构造数量级相同的 Radix 上下文树；根层共享一次即可保留零延迟配置。
-         */}
-        <ServiceProvider services={props.services}>
-          <PlatformProvider platform={props.platform}>
-            <StoreProvider
-              broadcastService={props.services.broadcastService}
-              initialIsRestoringOAuthSession={ZCODE_ACCOUNT_SERVICES_AVAILABLE}
-            >
+      <ServiceProvider services={props.services}>
+        <PlatformProvider platform={props.platform}>
+          <StoreProvider
+            broadcastService={props.services.broadcastService}
+            initialIsRestoringOAuthSession={ZCODE_ACCOUNT_SERVICES_AVAILABLE}
+          >
+            <ZCodeXProvider>
               <TabStoreProvider>
                 <DiffsWorkerPoolProvider>
                   <AssistantCodeCommentFeatureProvider
@@ -131,10 +126,10 @@ export function Root(props: RootProps) {
                   </AssistantCodeCommentFeatureProvider>
                 </DiffsWorkerPoolProvider>
               </TabStoreProvider>
-            </StoreProvider>
-          </PlatformProvider>
-        </ServiceProvider>
-      </TooltipProvider>
+            </ZCodeXProvider>
+          </StoreProvider>
+        </PlatformProvider>
+      </ServiceProvider>
     </LucideProvider>
   );
 }
@@ -581,9 +576,6 @@ function RootInner({
     );
   }, [hasCompletedFullRestore, isDesktop, windowWorkspaceTabs]);
 
-  const { tryRefresh, clearCredentials } = useTokenRefresh();
-  void tryRefresh;
-  void clearCredentials;
   // 启动阻塞是桌面窗口保护期，手机 Web 远控在进入 Root 前已有配对/加载页。
   // Web 端继续使用该 gate 会在 workspace tab 注入前渲染空 RootShell，露出浏览器白底。
   const isStartupRenderBlocked = shouldShowRootStartupLoading({
@@ -667,7 +659,9 @@ function RootInner({
     }
 
     return platform.onCloseActiveContextRequest(() => {
-      const event = new Event(CLOSE_ACTIVE_CONTEXT_REQUEST_EVENT, { cancelable: true });
+      const event = new Event(CLOSE_ACTIVE_CONTEXT_REQUEST_EVENT, {
+        cancelable: true,
+      });
       window.dispatchEvent(event);
       if (event.defaultPrevented) {
         return;
@@ -678,6 +672,41 @@ function RootInner({
       void platform.executeDesktopCommand(DesktopCommandIds.CloseWindow);
     });
   }, [platform]);
+
+  // Windows/Linux 桌面端不再安装原生菜单栏，原菜单 accelerator 的这组命令
+  // （shortcutCommands 已切到 window 通道）改由渲染层键盘分发；macOS 原生菜单
+  // accelerator 仍先于 webview 消费按键，不会与本监听重复触发。Web 端继续走
+  // useRootPlatformEffects 的固定键回退，这里不注册，避免同键双动作。
+  useAppKeyboard(
+    isDesktop
+      ? {
+          newTask: () => handleCreateTask(),
+          openWorkspace: () => handleOpenWorkspace(),
+          closeActiveContext: () => {
+            const event = new Event(CLOSE_ACTIVE_CONTEXT_REQUEST_EVENT, {
+              cancelable: true,
+            });
+            window.dispatchEvent(event);
+            if (event.defaultPrevented) {
+              return;
+            }
+
+            // 与 platform.onCloseActiveContextRequest 同一条回落语义：
+            // 没有可关闭的上下文时才关窗口。
+            void platform.executeDesktopCommand(DesktopCommandIds.CloseWindow);
+          },
+          zoomIn: () => {
+            void platform.executeDesktopCommand(DesktopCommandIds.ZoomIn);
+          },
+          zoomOut: () => {
+            void platform.executeDesktopCommand(DesktopCommandIds.ZoomOut);
+          },
+          resetZoom: () => {
+            void platform.executeDesktopCommand(DesktopCommandIds.ResetZoom);
+          },
+        }
+      : {},
+  );
 
   // OAuth effects disabled - ZCode services removed
 
@@ -884,23 +913,6 @@ function RootInner({
     }
   }, []);
 
-  const remoteConnectionDialog = allowRemoteWorkspace ? (
-    <SSHDialog
-      onConnect={handleConnectRemote}
-      onSelectProject={handleSelectRemoteProject}
-      onCancelSession={handleCancelRemoteProject}
-      localWorkspacePath={localWorkspacePathForRemoteConnection}
-      isWindowsDesktop={isWindowsDesktop}
-      remoteWorkspaceSessions={remoteWorkspaceSessions}
-      open={remoteConnectionDialogOpen}
-      onOpenChange={handleRemoteConnectionDialogOpenChange}
-      onFlowActiveChange={setRemoteConnectionInProgress}
-      onFlowRequestIdChange={setRemoteConnectionRequestId}
-      preferredKind={remoteConnectionOpenPreference?.preferredKind}
-      preferredWslDistro={remoteConnectionOpenPreference?.preferredWslDistro}
-      hideTriggerWhenClosed
-    />
-  ) : null;
   const directoryBrowserDialog = directoryBrowserOpen ? (
     <ScopedErrorBoundary
       scope="directory-browser"
@@ -945,7 +957,6 @@ function RootInner({
     return (
       <RootShell>
         {rootModelSelectionErrorNode}
-        {remoteConnectionDialog}
         {directoryBrowserDialog}
         {/* HTML 启动壳已经展示 ZCode SVG，但 React 接管 root 后旧壳会被整棵替换。
             之前阻塞恢复 tab / 初始 workspace 注入时重新渲染纯文字“加载中...”，所以启动被拆成两套 loading。
@@ -959,7 +970,6 @@ function RootInner({
     return (
       <RootShell>
         {rootModelSelectionErrorNode}
-        {remoteConnectionDialog}
         {directoryBrowserDialog}
         <WelcomeScreen onComplete={handleWelcomeScreenComplete} />
       </RootShell>
@@ -986,7 +996,6 @@ function RootInner({
   return (
     <RootShell>
       {rootModelSelectionErrorNode}
-      {remoteConnectionDialog}
       {directoryBrowserDialog}
       <ProviderSetupDialog
         open={providerSetupOpen}

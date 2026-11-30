@@ -29,6 +29,31 @@ impl ModelSelectionService {
         let snapshot = self.store.snapshot().await?;
         Ok(build_view(&snapshot, requested))
     }
+
+    /// Persisted fallback selection (used when the main model fails at request time).
+    /// `None` = no fallback configured.
+    pub async fn fallback(&self) -> Result<Option<Value>, ServiceError> {
+        let snapshot = self.store.snapshot().await?;
+        Ok(snapshot.model_fallback_selection)
+    }
+
+    /// Persist the fallback selection (`None` clears it) and publish the new view so
+    /// subscribers (the settings picker, the request-time fallback path) re-read it.
+    pub async fn set_fallback(
+        &self,
+        selection: Option<Value>,
+    ) -> Result<Option<Value>, ServiceError> {
+        let snapshot = self
+            .store
+            .mutate(|snapshot| {
+                snapshot.model_fallback_selection = selection;
+                Ok(())
+            })
+            .await?;
+        self.events
+            .send(WireValue::Json(build_view(&snapshot, None)));
+        Ok(snapshot.model_fallback_selection)
+    }
 }
 
 #[async_trait]
@@ -49,6 +74,21 @@ impl Channel for ModelSelectionService {
                     .and_then(|value| value.get("selection"))
                     .filter(|value| !value.is_null());
                 Ok(WireValue::Json(self.view(requested).await?))
+            }
+            "getFallback" => Ok(match self.fallback().await? {
+                Some(selection) => WireValue::Json(selection),
+                None => WireValue::Undefined,
+            }),
+            "setFallback" => {
+                // `undefined` / `null` / absent arg clears the fallback; otherwise a ModelSelection object.
+                let selection = args.json(0)?;
+                let applied = self
+                    .set_fallback(selection.filter(|value| !value.is_null()))
+                    .await?;
+                match applied {
+                    Some(selection) => Ok(WireValue::Json(selection)),
+                    None => Ok(WireValue::Undefined),
+                }
             }
             other => Err(ChannelFailure::method_not_found(other)),
         }
@@ -306,5 +346,61 @@ mod tests {
             "config": {"optionSpecs": {"reasoningLevel": {"values": ["low", "high"], "default": "high"}}}
         });
         assert_eq!(default_reasoning_level(&model), Some("high".to_string()));
+    }
+
+    fn fallback_store() -> Arc<ProviderStore> {
+        let root = std::env::temp_dir().join(format!(
+            "nc-code-selection-fallback-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        ProviderStore::new(nc_code_service_core::AppPaths::new(
+            root.join("home"),
+            root.join("data"),
+        ))
+    }
+
+    #[tokio::test]
+    async fn fallback_is_none_until_set_and_persists_across_reads() {
+        let store = fallback_store();
+        let service = ModelSelectionService::new(
+            Arc::clone(&store),
+            nc_code_channels::EventBus::default(),
+        );
+        // No fallback configured yet → `None`, surfaced over the channel as Null.
+        assert_eq!(service.fallback().await.expect("fallback"), None);
+        let selection = json!({"providerId": "personal:1", "modelId": "m1", "options": {"reasoningLevel": "low"}});
+        let applied = service
+            .set_fallback(Some(selection.clone()))
+            .await
+            .expect("set_fallback");
+        assert_eq!(applied.as_ref(), Some(&selection));
+        // Read back from a fresh snapshot (not the in-memory return value).
+        assert_eq!(service.fallback().await.expect("fallback").as_ref(), Some(&selection));
+    }
+
+    #[tokio::test]
+    async fn clearing_fallback_returns_none_and_broadcasts_new_view() {
+        let store = fallback_store();
+        let events = nc_code_channels::EventBus::default();
+        let service = ModelSelectionService::new(Arc::clone(&store), events.clone());
+        service
+            .set_fallback(Some(json!({"providerId": "p", "modelId": "m"})))
+            .await
+            .expect("seed");
+        let mut subscribe = events.subscribe();
+        let cleared = service.set_fallback(None).await.expect("clear");
+        assert_eq!(cleared, None);
+        assert_eq!(service.fallback().await.expect("fallback"), None);
+        // The settings picker relies on the post-write broadcast to re-read the
+        // persisted result instead of keeping local optimistic state.
+        let broadcast = subscribe.try_recv().expect("onDidChange broadcast");
+        let WireValue::Json(view) = broadcast else {
+            panic!("expected a JSON view broadcast, got {broadcast:?}");
+        };
+        assert!(view.get("revision").is_some());
     }
 }

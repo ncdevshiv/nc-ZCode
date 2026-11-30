@@ -310,6 +310,8 @@ impl PersonalConfigRepository {
             .create(true)
             .read(true)
             .write(true)
+            // 锁文件只要求「存在」，绝不能截断已有内容（clippy truncate_not_defined）
+            .truncate(false)
             .open(path)?)
     }
 }

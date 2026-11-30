@@ -793,7 +793,7 @@ mod tests {
         assert_eq!(row["status"], "failed");
         assert_eq!(row["transport"], "stdio");
         assert_eq!(row["failureKind"], "process_start_failed");
-        assert!(row["error"].as_str().unwrap_or_default().len() > 0);
+        assert!(!row["error"].as_str().unwrap_or_default().is_empty());
     }
 
     #[test]

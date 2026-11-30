@@ -46,6 +46,7 @@ pub const V4_METHODS_ALL: &[&str] = &[
     "v4/conversation/workflowRunWorkspace",
     "v4/conversation/workflowRuns",
     "v4/usage/stats",
+    "v4/telemetry/spans",
 ];
 
 /// å°šæœªæŽ¥çº¿çš„ v4 æ–¹æ³• â€”â€” æ¯æ¡å†™æ˜Ž**ç¼ºå“ªä¸ªå­ç³»ç»Ÿ**ã€‚å’Œå‘½ä»¤æ¸…å•ä¸€æ ·ï¼Œè¿™å¼ è¡¨ä¸æ˜¯æ³¨é‡Šï¼š
@@ -74,6 +75,7 @@ pub const METHOD_CONVERSATION_ATTACHMENT_STAT: &str = "v4/conversation/attachmen
 
 pub const NOTIFICATION_CONVERSATION_FRAME: &str = "v4/conversation/frame";
 pub const NOTIFICATION_CONTROLLER_FRAME: &str = "v4/controller/frame";
+pub const METHOD_TELEMETRY_SPANS: &str = "v4/telemetry/spans";
 pub const NOTIFICATION_CONVERSATION_TELEMETRY_FACT: &str = "v4/telemetry/event";
 pub const NOTIFICATION_LOCAL_TTFT_FACTS: &str = "v4/telemetry/local-ttft";
 pub const NOTIFICATION_CUA_PERMISSION_OBSERVATION: &str = "v4/cua/permission-observation";

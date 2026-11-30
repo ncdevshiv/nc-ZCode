@@ -9,10 +9,9 @@ import type {
 } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TID_CHAT_SEND_BUTTON } from "@zcode/shared";
+import { Button } from "antd";
 import { ArrowUpIcon, Hand, XIcon } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
-import { Button } from "@/components/ui/button.js";
-import { Spinner } from "@/components/ui/spinner.js";
 import { cn } from "@/components/lib/utils.js";
 import {
   LexicalChatInput,
@@ -344,7 +343,9 @@ export function ChatPromptEditor({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-input-border bg-input p-3 transition-colors hover:border-input-border-hover focus-within:!border-input-border-focused focus-within:bg-input-focused",
+          // 聚焦时不切换边框色：input-border-focused 在深色主题下接近白色，
+          // 点击输入区会出现突兀的白框（对齐参考实现，焦点反馈由 bg-input-focused 承担）。
+          "relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-input-border bg-input p-3 transition-colors hover:border-input-border-hover focus-within:bg-input-focused",
           (isWorkspaceFileDropActive || isExternalFileDropActive) &&
             "border-brand bg-input-focused ring-1 ring-brand/30",
           shellClassName,
@@ -417,33 +418,29 @@ export function ChatPromptEditor({
             {onCancel && cancelLabel ? (
               <ControlHintTooltip title={cancelLabel} shortcut="Esc">
                 <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-lg"
+                  type="text"
+                  shape="circle"
+                  icon={<XIcon className="size-4" />}
                   onClick={onCancel}
                   disabled={submitting}
                   data-testid={cancelTestId}
                   aria-label={cancelLabel}
-                >
-                  <XIcon className="size-4" />
-                  <span className="sr-only">{cancelLabel}</span>
-                </Button>
+                />
               </ControlHintTooltip>
             ) : null}
             {betweenCancelAndSubmitAction}
             {submitControl ?? (
               <ControlHintTooltip title={submitLabel} shortcut={enterSubmits ? "Enter" : undefined}>
                 <Button
-                  type="submit"
-                  size="icon-md"
+                  type="primary"
+                  shape="circle"
+                  htmlType="submit"
+                  loading={submitting}
+                  icon={<ArrowUpIcon className="size-4" />}
                   disabled={submitDisabled}
                   data-testid={submitTestId ?? TID_CHAT_SEND_BUTTON}
                   aria-label={submitLabel}
-                  className="gap-1 rounded-lg bg-brand text-ui-base text-foreground-inverse hover:bg-brand/80"
-                >
-                  {submitting ? <Spinner className="size-4" /> : <ArrowUpIcon className="size-4" />}
-                  <span className="sr-only">{submitLabel}</span>
-                </Button>
+                />
               </ControlHintTooltip>
             )}
           </div>

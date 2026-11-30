@@ -1,8 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { XIcon } from "lucide-react";
 import type { IFeedbackService } from "@zcode/services";
+import { Modal } from "antd";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
 import { Input } from "@/components/ui/input.js";
 import { Textarea } from "@/components/ui/textarea.js";
 import { FeedbackErrorTip } from "@/feedback/feedbackBadges.js";
@@ -168,86 +167,33 @@ export const FeatureRequestDialog = memo(function FeatureRequestDialogComponent(
   }, [contact, copy, description, feedbackService, formatMessage, locale, openTickets, solution]);
 
   return (
-    <Dialog
+    <Modal
       open={open}
-      onOpenChange={(next) => {
-        if (!next) handleClose();
+      // ESC/遮罩/关闭按钮统一走 handleClose：submitting 期间先尝试取消任务，否则禁止关闭。
+      onCancel={handleClose}
+      title={formatMessage("feedback.featureRequest.title")}
+      width="min(34rem, calc(100vw - 2rem))"
+      destroyOnHidden
+      classNames={{ title: "text-ui-lg font-medium text-foreground", body: "!p-0" }}
+      styles={{
+        body: {
+          // 原 DialogContent 固定 h-[min(38rem,100vh-2rem)]；减去 antd 标题栏后让 body
+          // 维持近似总高，ScrollFadeViewport 继续负责内部滚动。
+          height: "min(34rem, calc(100vh - 8rem))",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        },
       }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        className="grid h-[min(38rem,calc(100vh-2rem))] w-[min(34rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-2xl border border-popover-border bg-popover p-0 text-foreground shadow-md backdrop-blur-2xl max-sm:h-[calc(100vh-1rem)] max-sm:w-[calc(100vw-1rem)]"
-      >
-        <DialogHeader className="flex-row items-center justify-between gap-2 p-6 pb-0">
-          <DialogTitle className="min-w-0 truncate text-ui-lg font-medium text-foreground">
-            {formatMessage("feedback.featureRequest.title")}
-          </DialogTitle>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-lg"
-            className="shrink-0 rounded-xl"
-            aria-label={formatMessage("common.close")}
-            onClick={handleClose}
-          >
-            <XIcon className="size-4" />
-          </Button>
-        </DialogHeader>
-
-        <ScrollFadeViewport className="px-6 pb-4 pt-3">
-          <div className="mx-auto flex max-w-[720px] flex-col gap-3">
-            <FeatureRequestTextarea
-              autoFocus
-              required
-              title={formatMessage("feedback.featureRequest.descriptionLabel")}
-              value={description}
-              max={FEATURE_TEXT_MAX}
-              placeholder={formatMessage("feedback.featureRequest.descriptionPlaceholder")}
-              onChange={setDescription}
-            />
-            <FeatureRequestTextarea
-              required
-              title={formatMessage("feedback.featureRequest.solutionLabel")}
-              value={solution}
-              max={FEATURE_TEXT_MAX}
-              placeholder={formatMessage("feedback.featureRequest.solutionPlaceholder")}
-              onChange={setSolution}
-            />
-            <section className="space-y-2">
-              <h3 className="text-ui-base font-semibold text-foreground">
-                {formatMessage("feedback.featureRequest.contactLabel")}
-              </h3>
-              <Input
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                value={contact}
-                onChange={(event) => {
-                  setContact(rememberFeedbackContactInput(event.target.value));
-                }}
-                maxLength={CONTACT_MAX}
-                placeholder={formatMessage("feedback.submit.contact.placeholder")}
-                className="h-10 rounded-xl border-input-border bg-input px-3 text-ui-base text-foreground placeholder:text-foreground-subtlest hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused"
-              />
-            </section>
-            {error ? <FeedbackErrorTip message={error} /> : null}
-          </div>
-        </ScrollFadeViewport>
-
-        <div className="shrink-0 px-6 pb-6 pt-2">
+      footer={
+        <div className="flex flex-col gap-2.5">
           {submitting && submitProgress ? (
             <SubmitProgressView
               progress={submitProgress}
               processingLabel={formatMessage("feedback.submit.processing")}
             />
           ) : null}
-          <div
-            className={
-              submitting && submitProgress
-                ? "mt-2.5 flex items-center justify-between gap-3"
-                : "flex items-center justify-between gap-3"
-            }
-          >
+          <div className="flex items-center justify-between gap-3">
             <Button
               type="button"
               variant="link"
@@ -280,8 +226,48 @@ export const FeatureRequestDialog = memo(function FeatureRequestDialogComponent(
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <ScrollFadeViewport className="min-h-0 flex-1 px-6 pb-4 pt-3">
+        <div className="mx-auto flex max-w-[720px] flex-col gap-3">
+          <FeatureRequestTextarea
+            autoFocus
+            required
+            title={formatMessage("feedback.featureRequest.descriptionLabel")}
+            value={description}
+            max={FEATURE_TEXT_MAX}
+            placeholder={formatMessage("feedback.featureRequest.descriptionPlaceholder")}
+            onChange={setDescription}
+          />
+          <FeatureRequestTextarea
+            required
+            title={formatMessage("feedback.featureRequest.solutionLabel")}
+            value={solution}
+            max={FEATURE_TEXT_MAX}
+            placeholder={formatMessage("feedback.featureRequest.solutionPlaceholder")}
+            onChange={setSolution}
+          />
+          <section className="space-y-2">
+            <h3 className="text-ui-base font-semibold text-foreground">
+              {formatMessage("feedback.featureRequest.contactLabel")}
+            </h3>
+            <Input
+              type="text"
+              inputMode="email"
+              autoComplete="email"
+              value={contact}
+              onChange={(event) => {
+                setContact(rememberFeedbackContactInput(event.target.value));
+              }}
+              maxLength={CONTACT_MAX}
+              placeholder={formatMessage("feedback.submit.contact.placeholder")}
+              className="h-10 rounded-xl border-input-border bg-input px-3 text-ui-base text-foreground placeholder:text-foreground-subtlest hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused"
+            />
+          </section>
+          {error ? <FeedbackErrorTip message={error} /> : null}
+        </div>
+      </ScrollFadeViewport>
+    </Modal>
   );
 });
 

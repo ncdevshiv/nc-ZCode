@@ -20,13 +20,7 @@ import {
 import type { ModelSelectionView } from "@zcode/services";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import { SettingsSearchInput } from "@/settings/SettingsSearchInput.js";
 import { SettingsFormActions } from "@/settings/SettingsFormActions.js";
@@ -1160,23 +1154,22 @@ function SubagentForm({
           {intl.formatMessage({ id: "settings.subagents.form.tools.label" })}
         </FormFieldLabel>
         <div className="flex min-w-0 items-center gap-2">
-          <Select value={inheritAllTools ? "all" : "custom"} onValueChange={handleToolsModeChange}>
-            <SelectTrigger size="lg" className="w-fit justify-between">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {intl.formatMessage({
-                  id: "settings.subagents.form.tools.mode.all",
-                })}
-              </SelectItem>
-              <SelectItem value="custom">
-                {intl.formatMessage({
-                  id: "settings.subagents.form.tools.mode.custom",
-                })}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <Select
+            size="middle"
+            className="w-fit"
+            value={inheritAllTools ? "all" : "custom"}
+            onChange={handleToolsModeChange}
+            options={[
+              {
+                value: "all",
+                label: intl.formatMessage({ id: "settings.subagents.form.tools.mode.all" }),
+              },
+              {
+                value: "custom",
+                label: intl.formatMessage({ id: "settings.subagents.form.tools.mode.custom" }),
+              },
+            ]}
+          />
           <span className="min-w-0 text-ui-base font-normal text-foreground-subtle">
             {intl.formatMessage({
               id: "settings.subagents.form.tools.card.title",

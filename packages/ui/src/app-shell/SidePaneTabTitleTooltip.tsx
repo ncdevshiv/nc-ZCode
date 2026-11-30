@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
-import { TooltipProvider } from "@/components/ui/tooltip.js";
 
 const SIDE_PANE_TAB_TOOLTIP_DELAY_MS = 1_500;
 
@@ -23,17 +22,18 @@ export function SidePaneTabTitleTooltip({
   }, [isDragging]);
 
   return (
-    <TooltipProvider delayDuration={SIDE_PANE_TAB_TOOLTIP_DELAY_MS} skipDelayDuration={0}>
-      <ControlHintTooltip
-        title={title}
-        side="bottom"
-        // ControlHintTooltip 默认给普通按钮加 shrink-0；side tab 必须保留等宽收缩能力。
-        triggerClassName="shrink"
-        open={isOpen && !isDragging}
-        onOpenChange={(open) => setIsOpen(isDragging ? false : open)}
-      >
-        {children}
-      </ControlHintTooltip>
-    </TooltipProvider>
+    <ControlHintTooltip
+      title={title}
+      side="bottom"
+      // 旧 Radix TooltipProvider delayDuration=1500 迁移到 antd mouseEnterDelay：
+      // tab 条扫过时不闪提示，停留 1.5s 才展开。
+      delayDurationMs={SIDE_PANE_TAB_TOOLTIP_DELAY_MS}
+      // ControlHintTooltip 默认给普通按钮加 shrink-0；side tab 必须保留等宽收缩能力。
+      triggerClassName="shrink"
+      open={isOpen && !isDragging}
+      onOpenChange={(open) => setIsOpen(isDragging ? false : open)}
+    >
+      {children}
+    </ControlHintTooltip>
   );
 }

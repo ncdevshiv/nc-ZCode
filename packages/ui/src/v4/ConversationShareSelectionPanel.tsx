@@ -168,9 +168,6 @@ function ConversationShareSelectionPanelImpl({
                               onCheckedChange={() => {
                                 if (!item.isRunning) onToggle(item.rowId);
                               }}
-                              // 共享 Checkbox 会继承全局图标线宽，局部分享设计稿的勾选路径明确要求 1.33。
-                              checkIconStrokeWidth={1.33}
-                              className="size-3.5 border-foreground bg-transparent data-[state=checked]:border-foreground data-[state=checked]:bg-foreground data-[state=checked]:text-background"
                             />
                           </label>
                         </div>

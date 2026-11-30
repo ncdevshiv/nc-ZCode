@@ -1,8 +1,15 @@
-import type { BackgroundBashOutputResult, SessionDebugSnapshot } from "@zcode/shared";
+import type {
+  BackgroundBashOutputResult,
+  SessionDebugSnapshot,
+} from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode agent service 接口集中声明 protocol/session/workspace 方法，拆分会增加 service descriptor 迁移成本。 */
 import type { Event, IDisposable } from "@zcode/rpc";
 import { ServiceChannels } from "@zcode/shared";
-import type { AppUsageRange, AppUsageSnapshot, ZCodeTaskTokenUsageResult } from "@zcode/shared";
+import type {
+  AppUsageRange,
+  AppUsageSnapshot,
+  ZCodeTaskTokenUsageResult,
+} from "@zcode/shared";
 import type { ZCodeAutomation, ZCodeAutomationRun } from "@zcode/shared";
 import type {
   ZCodeStorageStartupState,
@@ -98,6 +105,8 @@ import type {
   V4ConversationResyncResult,
   V4ConversationSubscribeResult,
   V4SessionsIndexSubscribeResult,
+  V4TelemetrySpansParams,
+  V4TelemetrySpansResult,
   V4WorkspaceConfigSubscribeResult,
   WorkspaceConfigTopicWireCandidate,
 } from "@zcode/shared/zcode-protocol-v4";
@@ -175,7 +184,8 @@ export interface ZCodeAgentWorkspaceRuntimeIdentity {
   workspaceKey: string;
 }
 
-export const ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE = "ZCODE_AGENT_RUNTIME_UNAVAILABLE";
+export const ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE =
+  "ZCODE_AGENT_RUNTIME_UNAVAILABLE";
 
 export type ZCodeAgentRuntimePolicy = "start-if-needed" | "existing-only";
 
@@ -243,7 +253,8 @@ export interface ZCodeAgentReadSessionEventsParams extends ZCodeAgentSessionTarg
   limit?: number;
 }
 
-export type ZCodeAgentReadWorkspacePresentationParams = ZCodeAgentWorkspaceTarget;
+export type ZCodeAgentReadWorkspacePresentationParams =
+  ZCodeAgentWorkspaceTarget;
 
 export interface ZCodeAgentGrantWorkspaceHookTrustParams extends ZCodeAgentWorkspaceTarget {
   bundleDigest: string;
@@ -572,28 +583,46 @@ export interface IZCodeAgentService {
   onDynamicStorageStartupState(
     params: ZCodeAgentWorkspaceTarget,
   ): Event<ZCodeAgentStorageStartupSnapshot>;
-  initialize(params: ZCodeAgentWorkspaceTarget): Promise<ZCodeAgentInitializeResult>;
+  initialize(
+    params: ZCodeAgentWorkspaceTarget,
+  ): Promise<ZCodeAgentInitializeResult>;
   /**
    * 同步 App 全局运行时偏好到所有已活动 workspace；不得为此启动空闲 Agent。
    */
-  syncAppRuntimePreferences(preferences: ZCodeAgentAppRuntimePreferences): Promise<void>;
+  syncAppRuntimePreferences(
+    preferences: ZCodeAgentAppRuntimePreferences,
+  ): Promise<void>;
   getWorkspaceRuntimeIdentity(
     params: ZCodeAgentWorkspaceTarget,
   ): Promise<ZCodeAgentWorkspaceRuntimeIdentity>;
-  createSession(params: ZCodeAgentCreateSessionParams): Promise<ZCodeSessionStateSnapshot>;
-  resumeSession(params: ZCodeAgentResumeSessionParams): Promise<ZCodeSessionStateSnapshot>;
-  listSessions(params: ZCodeAgentListSessionsParams): Promise<ZCodeSessionInfo[]>;
+  createSession(
+    params: ZCodeAgentCreateSessionParams,
+  ): Promise<ZCodeSessionStateSnapshot>;
+  resumeSession(
+    params: ZCodeAgentResumeSessionParams,
+  ): Promise<ZCodeSessionStateSnapshot>;
+  listSessions(
+    params: ZCodeAgentListSessionsParams,
+  ): Promise<ZCodeSessionInfo[]>;
   listSessionSubagents(
     params: ZCodeAgentListSessionSubagentsParams,
   ): Promise<ZCodeSessionSubagentsResult>;
   getAppUsageStats(params: ZCodeAgentAppUsageParams): Promise<AppUsageSnapshot>;
-  getTaskTokenUsage(params: ZCodeAgentTaskTokenUsageParams): Promise<ZCodeTaskTokenUsageResult>;
-  readSession(params: ZCodeAgentReadSessionParams): Promise<ZCodeSessionStateSnapshot>;
+  getTaskTokenUsage(
+    params: ZCodeAgentTaskTokenUsageParams,
+  ): Promise<ZCodeTaskTokenUsageResult>;
+  readSession(
+    params: ZCodeAgentReadSessionParams,
+  ): Promise<ZCodeSessionStateSnapshot>;
   readSessionMessages(
     params: ZCodeAgentReadSessionMessagesParams,
   ): Promise<ZCodeMessageWithParts[]>;
-  readSessionDebug(params: ZCodeAgentSessionTarget): Promise<SessionDebugSnapshot>;
-  readSessionEvents(params: ZCodeAgentReadSessionEventsParams): Promise<ZCodeSessionEvent[]>;
+  readSessionDebug(
+    params: ZCodeAgentSessionTarget,
+  ): Promise<SessionDebugSnapshot>;
+  readSessionEvents(
+    params: ZCodeAgentReadSessionEventsParams,
+  ): Promise<ZCodeSessionEvent[]>;
   readWorkspacePresentation(
     params: ZCodeAgentReadWorkspacePresentationParams,
   ): Promise<ZCodeWorkspacePresentation>;
@@ -601,8 +630,12 @@ export interface IZCodeAgentService {
   grantWorkspaceHookTrust(
     params: ZCodeAgentGrantWorkspaceHookTrustParams,
   ): Promise<ZCodeWorkspaceHookTrustGrantResult>;
-  listMcpServerStatuses(params: ZCodeAgentListMcpServerStatusesParams): Promise<ZCodeMcpListResult>;
-  listPlugins(params: ZCodeAgentPluginViewParams): Promise<ZCodePluginsListResult>;
+  listMcpServerStatuses(
+    params: ZCodeAgentListMcpServerStatusesParams,
+  ): Promise<ZCodeMcpListResult>;
+  listPlugins(
+    params: ZCodeAgentPluginViewParams,
+  ): Promise<ZCodePluginsListResult>;
   /**
    * Plugin 对话引用 catalog：session-scoped 只读投影。
    * 走 workspace 级 agent client（session 记录只存在于该进程），不走独立插件管理进程。
@@ -616,8 +649,12 @@ export interface IZCodeAgentService {
   ): Promise<ZCodeSkillsReferenceCatalogResult>;
   // 已保存工作流的 GUI 中枢：workspace 级、无会话，每次调用现扫 `<cwd>/.zcode/workflows/`。
   // 全局档传 `scope: "global"`：带 workspace 就用它当载体，不带则由 services 层自选本机载体运行时。
-  listSavedWorkflows(params: ZCodeAgentListSavedWorkflowsParams): Promise<ZCodeWorkflowsListResult>;
-  getSavedWorkflow(params: ZCodeAgentGetSavedWorkflowParams): Promise<ZCodeWorkflowsGetResult>;
+  listSavedWorkflows(
+    params: ZCodeAgentListSavedWorkflowsParams,
+  ): Promise<ZCodeWorkflowsListResult>;
+  getSavedWorkflow(
+    params: ZCodeAgentGetSavedWorkflowParams,
+  ): Promise<ZCodeWorkflowsGetResult>;
   updateSavedWorkflowMeta(
     params: ZCodeAgentUpdateSavedWorkflowMetaParams,
   ): Promise<ZCodeWorkflowsUpdateMetaResult>;
@@ -629,15 +666,21 @@ export interface IZCodeAgentService {
   ): Promise<ZCodeWorkflowsRunsResult>;
   // 在项目档 / 全局档之间移动同名文件：
   // `workspace` 是载体（移到项目传目标项目、移到全局传源项目），`to` 是落点档；不覆盖已存在的目标。
-  moveSavedWorkflow(params: ZCodeAgentMoveSavedWorkflowParams): Promise<ZCodeWorkflowsMoveResult>;
+  moveSavedWorkflow(
+    params: ZCodeAgentMoveSavedWorkflowParams,
+  ): Promise<ZCodeWorkflowsMoveResult>;
   resolveSuggestedPluginReference(
     params: ZCodeAgentResolveSuggestedPluginReferenceParams,
-  ): Promise<import("@zcode/shared").ZCodePluginsResolveSuggestedReferenceResult>;
+  ): Promise<
+    import("@zcode/shared").ZCodePluginsResolveSuggestedReferenceResult
+  >;
   /** 推荐项 Plugin 首次本地检查缺失后的 operation-scoped 刷新进度。 */
   onDynamicPluginOperationProgress(
     operationId: string,
   ): Event<ZCodePluginOperationProgressNotification>;
-  getPluginsOverview(params: ZCodeAgentPluginViewParams): Promise<ZCodePluginsOverviewResult>;
+  getPluginsOverview(
+    params: ZCodeAgentPluginViewParams,
+  ): Promise<ZCodePluginsOverviewResult>;
   /**
    * 资源管理器：枚举本 Host 内全部本地 Agent 进程（含 plugin / mcp-status 泳道），
    * 并向每个存活 runtime 请求 `process/childProcesses`；单个 runtime 失败只让它的 children 为空。
@@ -654,33 +697,61 @@ export interface IZCodeAgentService {
   updatePluginMarketplace(
     params: ZCodeAgentUpdatePluginMarketplaceParams,
   ): Promise<ZCodePluginsMarketplaceMutationResult>;
-  installPlugin(params: ZCodeAgentInstallPluginParams): Promise<ZCodePluginsInstallResult>;
+  installPlugin(
+    params: ZCodeAgentInstallPluginParams,
+  ): Promise<ZCodePluginsInstallResult>;
   cancelPluginOperation(
     params: ZCodeAgentCancelPluginOperationParams,
   ): Promise<ZCodePluginsCancelOperationResult>;
-  uninstallPlugin(params: ZCodeAgentUninstallPluginParams): Promise<ZCodePluginsUninstallResult>;
-  updatePlugin(params: ZCodeAgentUpdatePluginParams): Promise<ZCodePluginsInstallResult>;
+  uninstallPlugin(
+    params: ZCodeAgentUninstallPluginParams,
+  ): Promise<ZCodePluginsUninstallResult>;
+  updatePlugin(
+    params: ZCodeAgentUpdatePluginParams,
+  ): Promise<ZCodePluginsInstallResult>;
   restoreBuiltinPlugin(
     params: ZCodeAgentRestoreBuiltinPluginParams,
   ): Promise<ZCodePluginsRestoreBuiltinResult>;
-  configurePlugin(params: ZCodeAgentConfigurePluginParams): Promise<ZCodePluginsConfigureResult>;
+  configurePlugin(
+    params: ZCodeAgentConfigurePluginParams,
+  ): Promise<ZCodePluginsConfigureResult>;
   resetPluginConfig(
     params: ZCodeAgentResetPluginConfigParams,
   ): Promise<ZCodePluginsConfigureResult>;
-  validatePlugin(params: ZCodeAgentValidatePluginParams): Promise<ZCodePluginsValidateResult>;
-  describePlugin(params: ZCodeAgentDescribePluginParams): Promise<ZCodePluginsDescribeResult>;
-  setPluginEnabled(params: ZCodeAgentSetPluginEnabledParams): Promise<ZCodePluginsSetEnabledResult>;
+  validatePlugin(
+    params: ZCodeAgentValidatePluginParams,
+  ): Promise<ZCodePluginsValidateResult>;
+  describePlugin(
+    params: ZCodeAgentDescribePluginParams,
+  ): Promise<ZCodePluginsDescribeResult>;
+  setPluginEnabled(
+    params: ZCodeAgentSetPluginEnabledParams,
+  ): Promise<ZCodePluginsSetEnabledResult>;
   // ---- 定时任务(automation)管理 ----
-  listAutomations(params: ZCodeAgentWorkspaceTarget): Promise<ZCodeAutomation[]>;
+  listAutomations(
+    params: ZCodeAgentWorkspaceTarget,
+  ): Promise<ZCodeAutomation[]>;
   listAllAutomations(): Promise<ZCodeAutomation[]>;
-  createAutomation(params: ZCodeAgentCreateAutomationParams): Promise<ZCodeAutomation>;
-  updateAutomation(params: ZCodeAgentUpdateAutomationParams): Promise<ZCodeAutomation | null>;
+  createAutomation(
+    params: ZCodeAgentCreateAutomationParams,
+  ): Promise<ZCodeAutomation>;
+  updateAutomation(
+    params: ZCodeAgentUpdateAutomationParams,
+  ): Promise<ZCodeAutomation | null>;
   deleteAutomation(params: ZCodeAgentAutomationIdParams): Promise<void>;
-  setAutomationEnabled(params: ZCodeAgentSetAutomationEnabledParams): Promise<void>;
+  setAutomationEnabled(
+    params: ZCodeAgentSetAutomationEnabledParams,
+  ): Promise<void>;
   restartAutomation(params: ZCodeAgentAutomationIdParams): Promise<void>;
-  runAutomationNow(params: ZCodeAgentAutomationIdParams): Promise<ZCodeAgentRunAutomationNowResult>;
-  listAutomationRuns(params: ZCodeAgentAutomationIdParams): Promise<ZCodeAutomationRun[]>;
-  deleteAutomationRun(params: ZCodeAgentDeleteAutomationRunParams): Promise<void>;
+  runAutomationNow(
+    params: ZCodeAgentAutomationIdParams,
+  ): Promise<ZCodeAgentRunAutomationNowResult>;
+  listAutomationRuns(
+    params: ZCodeAgentAutomationIdParams,
+  ): Promise<ZCodeAutomationRun[]>;
+  deleteAutomationRun(
+    params: ZCodeAgentDeleteAutomationRunParams,
+  ): Promise<void>;
   generateWorkspaceText(
     params: ZCodeAgentGenerateWorkspaceTextParams,
   ): Promise<ZCodeWorkspaceGenerateTextResult>;
@@ -692,14 +763,24 @@ export interface IZCodeAgentService {
    * adapter 带附件输入回退（待附件命令面落地后移除）与 zcodeSessionService
    * pass-through；新代码禁止回用。
    */
-  sendPrompt(params: ZCodeAgentSendPromptParams): Promise<ZCodeSessionSendResult>;
-  compactSession(params: ZCodeAgentCompactParams): Promise<ZCodeSessionCompactResult>;
+  sendPrompt(
+    params: ZCodeAgentSendPromptParams,
+  ): Promise<ZCodeSessionSendResult>;
+  compactSession(
+    params: ZCodeAgentCompactParams,
+  ): Promise<ZCodeSessionCompactResult>;
   goalSession(params: ZCodeAgentGoalParams): Promise<ZCodeSessionGoalResult>;
   closeSession(
-    params: ZCodeAgentSessionTarget & { expectedPersistence?: "deferred" | "immediate" },
+    params: ZCodeAgentSessionTarget & {
+      expectedPersistence?: "deferred" | "immediate";
+    },
   ): Promise<boolean>;
-  setModel(params: ZCodeAgentSetModelParams): Promise<ZCodeSessionStateSnapshot>;
-  setThoughtLevel(params: ZCodeAgentSetThoughtLevelParams): Promise<ZCodeSessionStateSnapshot>;
+  setModel(
+    params: ZCodeAgentSetModelParams,
+  ): Promise<ZCodeSessionStateSnapshot>;
+  setThoughtLevel(
+    params: ZCodeAgentSetThoughtLevelParams,
+  ): Promise<ZCodeSessionStateSnapshot>;
   setMode(params: ZCodeAgentSetModeParams): Promise<ZCodeSessionStateSnapshot>;
   respondSessionRuntimePreferences(
     params: ZCodeAgentRespondSessionRuntimePreferencesParams,
@@ -723,21 +804,27 @@ export interface IZCodeAgentService {
    * 仅剩 zcodeTaskServiceAdapter.onDynamicTaskEvent（replayable 读路径）消费。
    * 写路径已收敛 v4 命令面；本订阅是读路径投影源。
    */
-  onDynamicSessionEvent(params: ZCodeAgentSessionSubscribeParams): Event<ZCodeAgentServiceEvent>;
+  onDynamicSessionEvent(
+    params: ZCodeAgentSessionSubscribeParams,
+  ): Event<ZCodeAgentServiceEvent>;
   // ── v4 conversation 通道（竖切）──
   /** RPC attachment 建立后先读取 host 可信 hello。 */
   helloConversationV4(): Promise<HelloMessage>;
   /** hello 校验后回送 clientHello；metadata 不能覆盖 connection mode/profile。 */
   initializeConversationV4(clientHello: ClientHello): Promise<void>;
   /** 仅供 trusted host relay/facade；terminal RPC caller 必须被 connection scope 拒绝。 */
-  setConnectionFlowStateV4(params: ZCodeAgentConnectionFlowParams): Promise<void>;
+  setConnectionFlowStateV4(
+    params: ZCodeAgentConnectionFlowParams,
+  ): Promise<void>;
   subscribeConversationV4(
     params: ZCodeAgentConversationSubscribeParams,
   ): Promise<V4ConversationSubscribeResult>;
   resyncConversationV4(
     params: ZCodeAgentConversationResyncParams,
   ): Promise<V4ConversationResyncResult>;
-  unsubscribeConversationV4(params: ZCodeAgentConversationUnsubscribeParams): Promise<void>;
+  unsubscribeConversationV4(
+    params: ZCodeAgentConversationUnsubscribeParams,
+  ): Promise<void>;
   /** rows/range 行分页 query（loadOlder 游标向上补历史）。 */
   conversationRowsRangeV4(
     params: ZCodeAgentConversationRowsRangeParams,
@@ -782,18 +869,38 @@ export interface IZCodeAgentService {
   conversationFileRewindPreviewV4(
     params: ZCodeAgentConversationFileRewindPreviewParams,
   ): Promise<V4ConversationFileRewindPreviewResult>;
-  sendConversationCommandV4(params: ZCodeAgentConversationCommandParams): Promise<CommandAck>;
-  queryConversationCommandsV4(params: ZCodeAgentCommandsQueryParams): Promise<CommandsQueryResult>;
-  attachmentBeginV4(params: ZCodeAgentAttachmentBeginParams): Promise<V4AttachmentBeginResult>;
-  attachmentChunkV4(params: ZCodeAgentAttachmentChunkParams): Promise<V4AttachmentChunkResult>;
-  attachmentCommitV4(params: ZCodeAgentAttachmentTerminalParams): Promise<V4AttachmentCommitResult>;
+  sendConversationCommandV4(
+    params: ZCodeAgentConversationCommandParams,
+  ): Promise<CommandAck>;
+  queryConversationCommandsV4(
+    params: ZCodeAgentCommandsQueryParams,
+  ): Promise<CommandsQueryResult>;
+  /**
+   * Span/alert telemetry (plan W4): the host's bounded span ring plus realtime
+   * failure/slow-span alerts. Read-only, stateless, safe to retry; pass
+   * `traceId` to narrow to one click→result chain.
+   */
+  queryTelemetrySpans(
+    params: V4TelemetrySpansParams,
+  ): Promise<V4TelemetrySpansResult>;
+  attachmentBeginV4(
+    params: ZCodeAgentAttachmentBeginParams,
+  ): Promise<V4AttachmentBeginResult>;
+  attachmentChunkV4(
+    params: ZCodeAgentAttachmentChunkParams,
+  ): Promise<V4AttachmentChunkResult>;
+  attachmentCommitV4(
+    params: ZCodeAgentAttachmentTerminalParams,
+  ): Promise<V4AttachmentCommitResult>;
   attachmentAbortV4(params: ZCodeAgentAttachmentTerminalParams): Promise<void>;
   /** Desktop local 已发送视频 source query；远端与 Web 返回 chunked。 */
   attachmentPreviewSourceV4(
     params: ZCodeAgentAttachmentPreviewSourceParams,
   ): Promise<V4AttachmentPreviewSourceResult>;
   /** 已发送 image/video 只读分块查询；connection scope 注入可信 workspace 连接。 */
-  attachmentReadV4(params: ZCodeAgentAttachmentReadParams): Promise<V4AttachmentReadResult>;
+  attachmentReadV4(
+    params: ZCodeAgentAttachmentReadParams,
+  ): Promise<V4AttachmentReadResult>;
   /** Share 读取 userInput 附件，允许 text/plain 等非媒体类型。 */
   conversationAttachmentReadV4(
     params: ZCodeAgentConversationAttachmentReadParams,
@@ -822,7 +929,9 @@ export interface IZCodeAgentService {
   resyncSessionsIndexV4(
     params: ZCodeAgentConversationResyncParams,
   ): Promise<V4ConversationResyncResult>;
-  unsubscribeSessionsIndexV4(params: ZCodeAgentConversationUnsubscribeParams): Promise<void>;
+  unsubscribeSessionsIndexV4(
+    params: ZCodeAgentConversationUnsubscribeParams,
+  ): Promise<void>;
   /** workspace 级 sessions-index 下行帧流（与 conversation 同一通知，按 topic 前缀分流）。 */
   onDynamicSessionsIndexFrame(
     params: ZCodeAgentWorkspaceTarget,
@@ -834,7 +943,9 @@ export interface IZCodeAgentService {
   resyncWorkspaceConfigV4(
     params: ZCodeAgentConversationResyncParams,
   ): Promise<V4ConversationResyncResult>;
-  unsubscribeWorkspaceConfigV4(params: ZCodeAgentConversationUnsubscribeParams): Promise<void>;
+  unsubscribeWorkspaceConfigV4(
+    params: ZCodeAgentConversationUnsubscribeParams,
+  ): Promise<void>;
   /** workspace 级 workspace-config 下行帧流（与 conversation 同一通知，按 topic 前缀分流）。 */
   onDynamicWorkspaceConfigFrame(
     params: ZCodeAgentWorkspaceTarget,
@@ -844,7 +955,9 @@ export interface IZCodeAgentService {
    * v4 订阅活在 CLI 进程内存，进程换代即失效；订阅方（task-index syncer 等）
    * 收到后必须对该 workspaceKey 重发 subscribe，否则帧流静默中断。
    */
-  onAgentRuntimeRestarted(listener: (event: { workspaceKey: string }) => void): IDisposable;
+  onAgentRuntimeRestarted(
+    listener: (event: { workspaceKey: string }) => void,
+  ): IDisposable;
   /**
    * Agent client 在 service 内完成登记后发布 available，当前 client 关闭后发布 unavailable。
    * 这是被动 observer attach/detach 的唯一生命周期信号，不表达用户使用租约。
@@ -852,10 +965,16 @@ export interface IZCodeAgentService {
   onAgentRuntimeLifecycle?: (
     listener: (event: ZCodeAgentRuntimeLifecycleEvent) => void,
   ) => IDisposable;
-  /** 当前 desktop-local CUA turn 是否仍在执行，用于 Helper recovery 避免中途回收 Agent。 */
-  hasActiveCuaOperationTurn(): boolean;
+  /**
+   * 当前 desktop-local CUA turn 是否仍在执行，用于 Helper recovery 避免中途回收 Agent。
+   * RPC 代理层面所有调用都是异步的；历史上声明成同步 boolean 会让调用方拿到
+   * 永远为真的 Promise（CONFIRMED by RPC parity audit 2026-11-16）。无本地调用方，
+   * 修正为真实的 Promise 契约。
+   */
+  hasActiveCuaOperationTurn(): Promise<boolean>;
   disposeWorkspace(params: ZCodeAgentWorkspaceTarget): Promise<void>;
-  disposeAll(): void;
+  /** 与 hasActiveCuaOperationTurn 同因：RPC 调用必然返回 Promise。 */
+  disposeAll(): Promise<void>;
 }
 
 export const IZCodeAgentService = createServiceDescriptor<IZCodeAgentService>(

@@ -42,6 +42,8 @@ fn ctx(workspace: &std::path::Path) -> ToolContext {
         plan_mode: false,
         plan: None,
         background: None,
+        zvec: None,
+        kernel: None,
     }
 }
 async fn dispatch(
@@ -119,8 +121,15 @@ async fn settings_amend_reuses_the_script_file_and_records_the_change() {
     std::fs::create_dir_all(&workspace).expect("workspace");
     std::fs::create_dir_all(&data_dir).expect("data dir");
     std::fs::write(workspace.join("README.md"), "# settings e2e\n").expect("readme");
-    let (host, _outbox) =
-        HostServer::new(workspace.clone(), data_dir.clone(), None, true, vec![]).expect("host");
+    let (host, _outbox) = HostServer::new(
+        workspace.clone(),
+        data_dir.clone(),
+        None,
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .expect("host");
     host.set_inline_responses(true);
     let session = host.open_session(SessionSeed::blank()).expect("session");
     let workflow_port = Arc::new(HostWorkflowPort::new(data_dir.clone(), workspace.clone()));

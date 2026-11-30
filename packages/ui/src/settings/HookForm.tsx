@@ -4,13 +4,7 @@ import { ChevronRight, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { Label } from "@/components/ui/label.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import type { Hook, HookConfig, HookEvent, HookType } from "@zcode/shared";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -190,34 +184,32 @@ export function HookForm({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2 md:w-auto">
             <Field label={intl.formatMessage({ id: "settings.hooks.event" })} htmlFor="hook-event">
-              <Select value={event} onValueChange={(value) => setEvent(value as HookEvent)}>
-                <SelectTrigger id="hook-event" size="lg" className="w-full md:w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {HOOK_EVENTS.map((hookEvent) => (
-                    <SelectItem key={hookEvent} value={hookEvent}>
-                      {hookEvent}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Select
+                id="hook-event"
+                size="middle"
+                className="w-full md:w-48"
+                value={event}
+                onChange={(value) => setEvent(value as HookEvent)}
+                options={HOOK_EVENTS.map((hookEvent) => ({
+                  value: hookEvent,
+                  label: hookEvent,
+                }))}
+              />
             </Field>
             <Field label={intl.formatMessage({ id: "settings.hooks.type" })} htmlFor="hook-runner">
-              <Select value={type} onValueChange={(value) => setType(value as HookType)}>
-                <SelectTrigger id="hook-runner" size="lg" className="w-full md:w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(["process", "command"] as const).map((hookType) => (
-                    <SelectItem key={hookType} value={hookType}>
-                      {intl.formatMessage({
-                        id: `settings.hooks.type.${hookType}`,
-                      })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Select
+                id="hook-runner"
+                size="middle"
+                className="w-full md:w-48"
+                value={type}
+                onChange={(value) => setType(value as HookType)}
+                options={(["process", "command"] as const).map((hookType) => ({
+                  value: hookType,
+                  label: intl.formatMessage({
+                    id: `settings.hooks.type.${hookType}`,
+                  }),
+                }))}
+              />
             </Field>
           </div>
           <HookScopeMenu

@@ -9,7 +9,8 @@
     hold our ports and stopping them. Every stop is scoped to this repository - a
     process is ours only when its name is a zcode-* binary, its command line references
     this checkout, or its image lives under native\target. Foreign listeners are
-    reported and left running instead of being killed.
+    reported with their image path, command line and the ports they hold, and left
+    running instead of being killed.
 #>
 
 Set-StrictMode -Version 3.0
@@ -38,14 +39,21 @@ function Get-ZCodeRequiredCommand {
     return $command.Source
 }
 
-function Get-ZCodePortOwnerPids {
+function Get-ZCodePortOwnerRows {
     param([int[]]$Ports)
-    $owners = @()
+    $rows = @()
     foreach ($port in $Ports) {
         $connections = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
-        foreach ($connection in $connections) { $owners += [int]$connection.OwningProcess }
+        foreach ($connection in $connections) {
+            $rows += [pscustomobject]@{ Port = [int]$port; ProcessId = [int]$connection.OwningProcess }
+        }
     }
-    return @($owners | Sort-Object -Unique)
+    return @($rows)
+}
+
+function Get-ZCodePortOwnerPids {
+    param([int[]]$Ports)
+    return @((Get-ZCodePortOwnerRows -Ports $Ports | ForEach-Object { $_.ProcessId }) | Sort-Object -Unique)
 }
 
 function Resolve-ZCodeProcessOwnership {
@@ -64,10 +72,11 @@ function Resolve-ZCodeProcessOwnership {
             if ($commandLine -and $commandLine -match $pattern) { $ownedByCommandLine = $true; break }
         }
         $rows += [pscustomobject]@{
-            ProcessId   = $processId
-            Name        = [string]$info.Name
-            CommandLine = $commandLine
-            Mine        = (($script:ZCodeOwnedProcessNames -contains $name) -or $ownedByCommandLine)
+            ProcessId      = $processId
+            Name           = [string]$info.Name
+            ExecutablePath = [string]$info.ExecutablePath
+            CommandLine    = $commandLine
+            Mine           = (($script:ZCodeOwnedProcessNames -contains $name) -or $ownedByCommandLine)
         }
     }
     return $rows
@@ -107,6 +116,15 @@ function Stop-ZCodeProcessTree {
     Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
 }
 
+function Describe-ZCodeForeignProcess {
+    param([pscustomobject]$Row, [int[]]$HeldPorts = @())
+    $details = @("pid $($Row.ProcessId) $($Row.Name)")
+    if ($Row.ExecutablePath) { $details += "path: $($Row.ExecutablePath)" }
+    if ($Row.CommandLine) { $details += "command line: $($Row.CommandLine)" }
+    if ($HeldPorts.Count -gt 0) { $details += "listening on port(s) $($HeldPorts -join ', ')" }
+    return ($details -join '; ')
+}
+
 function Stop-ZCodeStaleProcesses {
     param([string]$RepoRoot, [int[]]$Ports)
     $rows = @(Get-ZCodeStalePids -RepoRoot $RepoRoot -Ports $Ports)
@@ -114,11 +132,28 @@ function Stop-ZCodeStaleProcesses {
         Write-ZCodeStep "ports $($Ports -join ', ') are free"
         return
     }
+    # 修复说明：此前对外部占用进程只报 pid 和进程名，既不说出被占的是哪个端口，
+    # 也不给可执行文件路径与命令行，运维无法判断该停哪个服务还是换端口。
+    # 现按 pid 汇总其监听端口，并把路径/命令行一并写进提示与最终报错。
+    $portsByPid = @{}
+    foreach ($owner in @(Get-ZCodePortOwnerRows -Ports $Ports)) {
+        if (-not $portsByPid.ContainsKey($owner.ProcessId)) { $portsByPid[$owner.ProcessId] = @() }
+        $portsByPid[$owner.ProcessId] += $owner.Port
+    }
     $foreign = @()
+    $foreignDescriptions = @()
     foreach ($row in $rows) {
+        # 注意：PowerShell 的 if 表达式赋值会把单元素数组展开成标量（@() 包裹也会被
+        # 语句输出枚举拆开），StrictMode 下再取 .Count 就会抛错，因此这里用普通语句组装。
+        $held = $portsByPid[[int]$row.ProcessId]
+        $heldPorts = @()
+        if ($held) { $heldPorts = @($held | Sort-Object -Unique) }
         if (-not $row.Mine) {
             $foreign += $row
-            Write-ZCodeStep "port held by a process outside this repository: pid $($row.ProcessId) $($row.Name)"
+            $description = Describe-ZCodeForeignProcess -Row $row -HeldPorts $heldPorts
+            $foreignDescriptions += $description
+            $portNote = if ($heldPorts.Count -gt 0) { "port(s) $($heldPorts -join ', ') " } else { '' }
+            Write-ZCodeStep "${portNote}held by a process outside this repository: $description"
             continue
         }
         Write-ZCodeStep "stopping previous ZCode process pid $($row.ProcessId) ($($row.Name))"
@@ -126,7 +161,7 @@ function Stop-ZCodeStaleProcesses {
     }
     if ($foreign.Count -gt 0) {
         Stop-ZCodeFail ('Refusing to kill processes that do not belong to this repository: ' +
-            (($foreign | ForEach-Object { "pid $($_.ProcessId) $($_.Name)" }) -join '; ') +
+            ($foreignDescriptions -join '; ') +
             '. Stop them yourself or pass a different -ApiPort/-WebPort/-Port.')
     }
     foreach ($port in $Ports) {

@@ -17,13 +17,7 @@ import { AnchorIcon, CopyIcon, InfoIcon, RocketIcon, SettingsIcon, X } from "luc
 import { useZCodeIntl } from "./i18n/IntlProvider.js";
 import type { IntlInstance } from "./i18n/IntlProvider.js";
 import { Button } from "./components/ui/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "./components/ui/dialog.js";
+import { Modal } from "antd";
 import { cn } from "./components/lib/utils.js";
 import { toast } from "./components/ui/toast.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
@@ -257,19 +251,22 @@ export function ChatErrorBanner({
             >
               {intl.formatMessage({ id: "chat.error.expandDetails" })}
             </Button>
-            <Dialog open={detailsDialogOpen} onOpenChange={setDetailsDialogOpen}>
-              <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                  <DialogTitle className="whitespace-pre-wrap">{localizedErrorMessage}</DialogTitle>
-                  <DialogDescription>
-                    {intl.formatMessage({ id: "chat.error.expandDetails" })}
-                  </DialogDescription>
-                </DialogHeader>
-                <pre className="max-h-[60vh] overflow-auto rounded-xl border border-border bg-surface px-3 py-2 text-ui-base whitespace-pre-wrap text-foreground-subtle">
-                  {error.detail}
-                </pre>
-              </DialogContent>
-            </Dialog>
+            <Modal
+              open={detailsDialogOpen}
+              onCancel={() => setDetailsDialogOpen(false)}
+              title={localizedErrorMessage}
+              width={672}
+              footer={null}
+              destroyOnHidden
+              classNames={{ title: "whitespace-pre-wrap" }}
+            >
+              <p className="mb-3 text-ui-base text-foreground-subtle">
+                {intl.formatMessage({ id: "chat.error.expandDetails" })}
+              </p>
+              <pre className="max-h-[60vh] overflow-auto rounded-xl border border-border bg-surface px-3 py-2 text-ui-base whitespace-pre-wrap text-foreground-subtle">
+                {error.detail}
+              </pre>
+            </Modal>
           </>
         ) : null}
 

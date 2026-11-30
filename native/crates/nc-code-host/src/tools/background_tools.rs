@@ -355,6 +355,8 @@ mod tests {
             plan_mode: false,
             plan: None,
             background,
+            zvec: None,
+            kernel: None,
         }
     }
     fn temp_dir(name: &str) -> PathBuf {

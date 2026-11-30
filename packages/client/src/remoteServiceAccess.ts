@@ -36,6 +36,9 @@ import {
   IHooksService,
   IMemoryService,
   ISettingsSyncService,
+  IZvecService,
+  ISourceServerManagementService,
+  ISourceServerWorkspaceService,
   IFeedbackService,
   IPromptAttachmentTransferService,
   IWindowControllerService,
@@ -88,6 +91,9 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
   readonly settingsSyncService: ISettingsSyncService;
+  readonly zvecService: IZvecService;
+  readonly sourceServerManagementService: ISourceServerManagementService;
+  readonly sourceServerWorkspaceService: ISourceServerWorkspaceService;
   readonly feedbackService: IFeedbackService;
   readonly promptAttachmentTransferService: IPromptAttachmentTransferService;
 
@@ -208,6 +214,17 @@ export class RemoteServiceAccess implements IServiceAccessor {
     this.settingsSyncService = ProxyChannel.toService<ISettingsSyncService>(
       channelClient.getChannel(ISettingsSyncService.channelName),
     );
+    this.zvecService = ProxyChannel.toService<IZvecService>(
+      channelClient.getChannel(IZvecService.channelName),
+    );
+    this.sourceServerManagementService =
+      ProxyChannel.toService<ISourceServerManagementService>(
+        channelClient.getChannel(ISourceServerManagementService.channelName),
+      );
+    this.sourceServerWorkspaceService =
+      ProxyChannel.toService<ISourceServerWorkspaceService>(
+        channelClient.getChannel(ISourceServerWorkspaceService.channelName),
+      );
     this.feedbackService = ProxyChannel.toService<IFeedbackService>(
       channelClient.getChannel(IFeedbackService.channelName),
     );

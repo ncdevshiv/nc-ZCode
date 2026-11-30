@@ -1,4 +1,5 @@
 import { logger } from "@/logger.js";
+import { recordCommandLatency } from "@/diagnostics/commandLatencyDiagnostics.js";
 import type { ConversationTransport } from "@/v4/transport.js";
 
 type FrameListener = Parameters<ConversationTransport["onFrame"]>[0];
@@ -118,7 +119,9 @@ export class ReplaceableConversationTransport implements ConversationTransport {
   sendCommand(
     envelope: Parameters<ConversationTransport["sendCommand"]>[0],
   ): ReturnType<ConversationTransport["sendCommand"]> {
-    return this.current.sendCommand(envelope);
+    // 命令延迟/卡死采集：稳定身份是全 workspace 命令的唯一收口，在这里统一计时；
+    // rejected 时采集器脱敏记因后原样 rethrow，绝不吞掉命令失败。
+    return recordCommandLatency(envelope, () => this.current.sendCommand(envelope));
   }
 
   queryCommands(

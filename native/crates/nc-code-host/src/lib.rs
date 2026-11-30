@@ -75,6 +75,7 @@ pub mod store;
 pub mod subagent;
 pub mod subagent_profiles;
 pub mod telemetry_runtime;
+pub mod telemetry_spans;
 pub mod tools;
 pub mod tui_runtime;
 pub mod turn;
@@ -141,13 +142,27 @@ pub(crate) fn parse_mcp_spec(spec: &str) -> Option<McpSpec> {
             url: rest.to_string(),
         });
     }
-    let mut parts = rest.splitn(2, ':');
-    let command = parts.next()?.trim().to_string();
+    // Windows 绝对路径（C:\…）的盘符冒号不能当作参数分隔符：从字节索引 2 起
+    // 才寻找分隔冒号，盘符场景下索引 1 处的冒号属于命令路径本身。
+    let search_from = if rest.len() >= 3
+        && rest.as_bytes()[0].is_ascii_alphabetic()
+        && rest.as_bytes()[1] == b':'
+        && (rest.as_bytes()[2] == b'\\' || rest.as_bytes()[2] == b'/')
+    {
+        2
+    } else {
+        0
+    };
+    let sep = rest[search_from..].find(':').map(|i| i + search_from);
+    let (command_raw, args_raw) = match sep {
+        Some(i) => (&rest[..i], Some(&rest[i + 1..])),
+        None => (rest, None),
+    };
+    let command = command_raw.trim().to_string();
     if command.is_empty() {
         return None;
     }
-    let args = parts
-        .next()
+    let args = args_raw
         .map(|raw| {
             raw.split(',')
                 .map(str::trim)
@@ -199,6 +214,8 @@ pub struct HostServer {
     /// Computer-use port injected by the composition root. Absent = `Computer`
     /// tool fails closed with `computer_unavailable`.
     computer_port: Mutex<Option<Arc<dyn tools::computer::ComputerControlPort>>>,
+    /// Local vector store (zvec); injected by the composition root on desktop.
+    zvec_service: Mutex<Option<Arc<nc_code_services_zvec::ZvecService>>>,
     /// Local time-to-first-token recorder (per host instance).
     pub(crate) ttft: Mutex<crate::session_ttft::TtftRecorder>,
     /// In-flight `generateWorkspaceText` cancellations, keyed by operationId.
@@ -213,6 +230,11 @@ pub struct HostServer {
     subagent_runs: Mutex<crate::subagent::SubagentRegistry>,
     /// Window-controller stdio projection (v4/controller/*, spec §1).
     pub(crate) controller: Mutex<crate::controller::ControllerState>,
+    /// Sessions-index projection（v4 侧栏任务列表，spec §4.6）。每 workspace 一份，
+    /// 由本 host 独占写；Session 仍是会话状态的唯一所有者，这里只是派生视图。
+    pub(crate) sessions_index: Mutex<crate::sessions_index::SessionsIndex>,
+    /// sessions-index 刷新 ticker 只允许启动一次（首个会话注册时拉起）。
+    sessions_index_ticker_started: std::sync::atomic::AtomicBool,
     /// 自引用弱指针：flush ticker 只持有 Weak，server 释放即退出（stdout writer 收尾的前提）。
     self_weak: std::sync::OnceLock<std::sync::Weak<HostServer>>,
     /// Runtime handle captured at construction: background workers are plain OS
@@ -228,7 +250,10 @@ impl HostServer {
         provider: Option<ProviderConfig>,
         full_access: bool,
         mcp_servers: Vec<String>,
+        nc_toolset: nc_tools::NcToolset,
     ) -> Result<(Arc<Self>, UnboundedReceiver<String>), tools::ToolError> {
+        // Full-path tracing (plan W4): install the span recorder for this process.
+        crate::telemetry_spans::install_default();
         let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
         let workspace_identity = identity_key(None, &workspace.to_string_lossy());
         let memory_root = data_dir.join("memory");
@@ -270,22 +295,38 @@ impl HostServer {
         }
 
         let nc_kernel = nc_tools::build_kernel(&workspace)?;
+        let registry = Arc::new(
+            ToolRegistry::with_defaults()
+                .with_tool(Arc::new(tools::web_search::WebSearchTool::new(Some(
+                    Arc::clone(&nc_kernel),
+                ))))
+                .with_nc_tools(nc_tools::tools_from_kernel_with_toolset(
+                    Arc::clone(&nc_kernel),
+                    nc_toolset,
+                ))
+                // Local vector store; fails closed when the composition root
+                // does not inject the service (web/remote runtimes).
+                .with_async_tool(Arc::new(tools::zvec::ZvecTool::new()))
+                .with_mcp_tools(mcp_tools::proxies_for(&mcp_pool)),
+        );
+        // 工具披露（specs「Tool disclosure」）：目录来自注册表契约（core 之外全部
+        // 入目录）；ToolSearch 是只读元工具，命中即激活。能力不减，负载按需。
+        let tool_search =
+            tools::tool_search::ToolSearchTool::new(nc_tools::build_disclosure_catalog(&registry));
+        let registry = Arc::new(Arc::unwrap_or_clone(registry).with_tool(tool_search.clone()));
         let turn_deps = TurnDeps {
-            registry: Arc::new(
-                ToolRegistry::with_defaults()
-                    .with_tool(Arc::new(tools::web_search::WebSearchTool::new(Some(
-                        Arc::clone(&nc_kernel),
-                    ))))
-                    .with_nc_tools(nc_tools::tools_from_kernel(nc_kernel))
-                    .with_mcp_tools(mcp_tools::proxies_for(&mcp_pool)),
-            ),
+            registry,
             context: turn_context::assemble_context_with_memory(&workspace, Some(&memory_root)),
             full_access,
             provider_config: provider.clone().map(Arc::new),
             host: std::sync::OnceLock::new(),
             max_tool_rounds: None,
+            // kernel 注入 TurnDeps：第一方工具吸收 kernel 能力的统一入口。
+            kernel: Some(nc_kernel),
+            tool_search: Some(tool_search),
         };
         let instance_id = next_instance_id();
+        let sessions_index = crate::sessions_index::SessionsIndex::new(workspace_identity.clone());
         let server = Arc::new(Self {
             workspace,
             workspace_identity,
@@ -305,6 +346,7 @@ impl HostServer {
             automation_port: Mutex::new(None),
             browser_port: Mutex::new(None),
             computer_port: Mutex::new(None),
+            zvec_service: Mutex::new(None),
             ttft: Mutex::new(crate::session_ttft::TtftRecorder::new(instance_id.clone())),
             generate_operations: Mutex::new(HashMap::new()),
             upload_registry: Mutex::new(crate::attachment::UploadRegistry::new()),
@@ -315,6 +357,8 @@ impl HostServer {
                 format!("controller-tasks-{instance_id}"),
                 format!("controller-workspaces-{instance_id}"),
             )),
+            sessions_index: Mutex::new(sessions_index),
+            sessions_index_ticker_started: std::sync::atomic::AtomicBool::new(false),
             self_weak: std::sync::OnceLock::new(),
             runtime: std::sync::OnceLock::new(),
         });
@@ -372,6 +416,36 @@ impl HostServer {
 
     pub(crate) fn browser_port(&self) -> Option<Arc<dyn tools::browser::BrowserControlPort>> {
         self.browser_port
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    /// Inject the local vector store service (desktop composition root only).
+    /// Starts the background workspace auto-index when enabled by settings.
+    pub fn set_zvec_service(&self, service: Arc<nc_code_services_zvec::ZvecService>) {
+        if let Ok(mut guard) = self.zvec_service.lock() {
+            *guard = Some(service.clone());
+        }
+        let config = service.config();
+        if config.enabled && config.auto_index_workspace_files && service.is_desktop_runtime() {
+            let workspace = self.workspace.clone();
+            tokio::spawn(async move {
+                match nc_code_services_zvec::indexer::index_workspace(&service, &workspace).await {
+                    Ok(stats) => eprintln!(
+                        "[zcode-host] zvec workspace index: {} files, {} chunks upserted, {} unchanged",
+                        stats.files_seen, stats.chunks_upserted, stats.skipped_unchanged
+                    ),
+                    Err(error) => {
+                        eprintln!("[zcode-host] zvec workspace index failed: {}", error.message)
+                    }
+                }
+            });
+        }
+    }
+
+    pub(crate) fn zvec_service(&self) -> Option<Arc<nc_code_services_zvec::ZvecService>> {
+        self.zvec_service
             .lock()
             .ok()
             .and_then(|guard| guard.clone())
@@ -528,6 +602,7 @@ impl HostServer {
             model: meta.model,
             thought: meta.thought,
             goal: meta.goal,
+            full_access_granted: meta.full_access_granted,
             hooks,
             store: self.store.clone(),
         });
@@ -908,6 +983,8 @@ impl HostServer {
         let view = self.session_view_of(&session);
         self.controller_notify_session(&view);
         self.spawn_flush_ticker(&session);
+        // 侧栏任务列表投影的 liveness：首个会话注册时拉起，之后随状态变化周期刷新。
+        self.spawn_sessions_index_ticker_once();
     }
 
     /// 每会话 flush ticker：窗口到期即发出滞留 delta（无新事件也要推进窗口）。
@@ -962,17 +1039,74 @@ impl HostServer {
         self.handle_request(request).await
     }
 
+    /// Query recent spans (plan W4): the click→result chain and the drop
+    /// counters. `traceId` narrows to one chain; otherwise the most recent
+    /// `limit` spans are returned.
+    pub fn telemetry_spans(&self, params: &Value) -> Result<Value, RpcError> {
+        let limit = params
+            .get("limit")
+            .and_then(Value::as_u64)
+            .unwrap_or(200)
+            .clamp(1, 2_000) as usize;
+        let alert_limit = params
+            .get("alertLimit")
+            .and_then(Value::as_u64)
+            .unwrap_or(100)
+            .clamp(1, 1_000) as usize;
+        let trace_id = params.get("traceId").and_then(Value::as_str);
+        let recorder = crate::telemetry_spans::global();
+        let spans = match (recorder.as_ref(), trace_id) {
+            (Some(rec), Some(tid)) => rec.trace(tid),
+            (Some(rec), None) => rec.recent(limit),
+            (None, _) => Vec::new(),
+        };
+        let (dropped, alerts_dropped) = recorder
+            .as_ref()
+            .map(|rec| (rec.dropped(), rec.alerts_dropped()))
+            .unwrap_or((0, 0));
+        let (alerts, alert_ring_dropped) = recorder
+            .as_ref()
+            .map(|rec| (rec.recent_alerts(alert_limit), rec.alert_ring_dropped()))
+            .unwrap_or((Vec::new(), 0));
+        Ok(serde_json::json!({
+            "spans": spans,
+            "count": spans.len(),
+            "dropped": dropped,
+            "alerts": alerts,
+            "alertsDropped": alerts_dropped,
+            "alertRingDropped": alert_ring_dropped,
+            "enabled": crate::telemetry_spans::is_enabled(),
+        }))
+    }
+
     pub async fn handle_request(
         self: &Arc<Self>,
         request: RpcRequest,
     ) -> (Option<String>, Vec<String>) {
         let id = request.id.clone();
+        // Span for this RPC method. The UI may pass `traceId` to chain a click
+        // to everything the request causes; otherwise a fresh trace is started.
+        let trace_id = request
+            .params
+            .get("traceId")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(crate::telemetry_spans::new_trace_id);
+        let rpc_span = crate::telemetry_spans::SpanGuard::start(
+            &trace_id,
+            None,
+            &format!("rpc/{}", request.method),
+            "rpc",
+        );
         let result = match request.method.as_str() {
             METHOD_CONNECTION_FLOW => Ok(RequestOutcome::empty(json!({}))),
             METHOD_CONVERSATION_SUBSCRIBE => self.subscribe(&request.params),
             METHOD_CONVERSATION_RESYNC => self.resync(&request.params),
             METHOD_CONVERSATION_UNSUBSCRIBE => self.unsubscribe(&request.params),
             METHOD_CONVERSATION_ROWS_RANGE => self.rows_range(&request.params),
+            crate::rpc::METHOD_TELEMETRY_SPANS => self
+                .telemetry_spans(&request.params)
+                .map(RequestOutcome::empty),
             crate::rpc::METHOD_CONTROLLER_SUBSCRIBE => self.controller_subscribe(&request.params),
             crate::rpc::METHOD_CONTROLLER_RESYNC => self.controller_resync(&request.params),
             crate::rpc::METHOD_CONTROLLER_UNSUBSCRIBE => {
@@ -1121,6 +1255,10 @@ impl HostServer {
                 Err(RpcError::new(CODE_METHOD_NOT_FOUND, message))
             }
         };
+        match &result {
+            Ok(_) => rpc_span.finish("ok"),
+            Err(error) => rpc_span.fail(&error.message),
+        }
         let session = request
             .params
             .get("sessionId")
@@ -1164,7 +1302,163 @@ impl HostServer {
 
     // ── 订阅面 ──
 
+    // ── sessions-index 订阅面（spec rust-backend-replacement §4.6）──
+
+    /// `params.topic` 指向 sessions-index 主题时走专用投影，而不是要求 sessionId 的
+    /// conversation 订阅（2026-11-14 缺陷：该面此前必然失败）。
+    fn is_sessions_index_request(&self, params: &Value) -> bool {
+        params
+            .get("topic")
+            .and_then(Value::as_str)
+            .is_some_and(|topic| topic.starts_with(crate::sessions_index::SESSIONS_INDEX_PREFIX))
+    }
+
+    /// 主题必须等于本 host identity 派生的唯一主题；不一致 fail-closed，防跨 workspace 串台。
+    fn ensure_sessions_index_topic(&self, params: &Value) -> Result<(), RpcError> {
+        let requested = params.get("topic").and_then(Value::as_str).unwrap_or("");
+        let expected = crate::sessions_index::topic_for(&self.workspace_identity);
+        if requested == expected {
+            Ok(())
+        } else {
+            Err(RpcError::new(
+                CODE_INVALID_PARAMS,
+                format!("params.topic: expected {expected}, got {requested}"),
+            ))
+        }
+    }
+
+    /// 从 base 对象提取 (logEpoch, seq)；缺任一字段视为无 base。
+    fn sessions_index_base(params: &Value) -> Option<(&str, u64)> {
+        let base = params.get("base").filter(|value| value.is_object())?;
+        let epoch = base.get("logEpoch").and_then(Value::as_str)?;
+        let seq = base.get("seq").and_then(Value::as_u64)?;
+        Some((epoch, seq))
+    }
+
+    fn subscribe_sessions_index(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        self.ensure_sessions_index_topic(params)?;
+        let connection_id = require_str(params, "connectionId")?;
+        let base = Self::sessions_index_base(params);
+        // 应答前同步刷新，快照不携带陈旧空窗；ticker 只负责后续 liveness。
+        self.refresh_sessions_index();
+        let mut index = self
+            .sessions_index
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let (ack, frames) = index.subscribe(connection_id, base)?;
+        Ok(RequestOutcome {
+            response: ack,
+            post_frames: frames,
+        })
+    }
+
+    fn resync_sessions_index(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        self.ensure_sessions_index_topic(params)?;
+        let subscription_id = require_str(params, "subscriptionId")?;
+        let connection_id = require_str(params, "connectionId")?;
+        let force_snapshot = params
+            .get("forceSnapshot")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let base = Self::sessions_index_base(params);
+        self.refresh_sessions_index();
+        let mut index = self
+            .sessions_index
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        // 所有权校验与 conversation resync 的 notOwned 语义一致：订阅必须由本连接持有。
+        if !index.owns_subscription(subscription_id, connection_id) {
+            return Err(
+                RpcError::new(CODE_INVALID_PARAMS, "fault.subscription.notOwned")
+                    .with_data(json!({"reasonCode": "fault.subscription.notOwned"})),
+            );
+        }
+        let (ack, frames) = index.resync(subscription_id, base, force_snapshot)?;
+        Ok(RequestOutcome {
+            response: ack,
+            post_frames: frames,
+        })
+    }
+
+    fn unsubscribe_sessions_index(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        self.ensure_sessions_index_topic(params)?;
+        let subscription_id = require_str(params, "subscriptionId")?;
+        let connection_id = require_str(params, "connectionId")?;
+        let mut index = self
+            .sessions_index
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        index.unsubscribe(subscription_id, connection_id);
+        Ok(RequestOutcome::empty(json!({})))
+    }
+
+    /// 收集全部会话的当前摘要并刷新 sessions-index 投影；产出的帧写入 outbox。
+    /// 空闲时 `refresh` 不产帧，因此 ticker 常驻也无流量。
+    fn refresh_sessions_index(&self) {
+        let mut summaries = Vec::new();
+        if let Ok(sessions) = self.sessions.lock() {
+            for (session_id, session) in sessions.iter() {
+                let view = self.session_view_of(session);
+                let summary = crate::sessions_index::derive_summary(
+                    &self.workspace_identity,
+                    session_id,
+                    view.get("title").and_then(Value::as_str).unwrap_or(""),
+                    view.get("titleSource")
+                        .and_then(Value::as_str)
+                        .unwrap_or("default"),
+                    view.get("phase").and_then(Value::as_str).unwrap_or("idle"),
+                    view.get("goalStatus").and_then(Value::as_str),
+                    // lastAssistantPreview 留白：schema 可选，行级读取另开增量。
+                    None,
+                    view.get("pendingInteractions").unwrap_or(&Value::Null),
+                    view.get("createdAt").and_then(Value::as_i64).unwrap_or(0),
+                    view.get("parentSessionId").and_then(Value::as_str),
+                );
+                let activity = view.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+                summaries.push((session_id.clone(), summary, activity));
+            }
+        }
+        let lines = {
+            let mut index = self
+                .sessions_index
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            index.refresh(summaries)
+        };
+        for line in lines {
+            let _ = self.send_line(line);
+        }
+    }
+
+    /// sessions-index 刷新 ticker：首个会话注册时启动一次；server 释放即退出
+    /// （与 flush ticker 相同的 Weak 模式）。
+    fn spawn_sessions_index_ticker_once(&self) {
+        if self
+            .sessions_index_ticker_started
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let Some(weak) = self.self_weak.get().cloned() else {
+            return;
+        };
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(500));
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                let Some(server) = weak.upgrade() else {
+                    return;
+                };
+                server.refresh_sessions_index();
+            }
+        });
+    }
+
     fn subscribe(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        if self.is_sessions_index_request(params) {
+            return self.subscribe_sessions_index(params);
+        }
         let session_id = require_str(params, "sessionId")?;
         let connection_id = require_str(params, "connectionId")?;
         let client_mode = require_str(params, "clientMode")?;
@@ -1234,6 +1528,9 @@ impl HostServer {
     }
 
     fn resync(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        if self.is_sessions_index_request(params) {
+            return self.resync_sessions_index(params);
+        }
         let session_id = require_str(params, "sessionId")?;
         let connection_id = require_str(params, "connectionId")?;
         let session = self
@@ -1309,6 +1606,9 @@ impl HostServer {
     }
 
     fn unsubscribe(&self, params: &Value) -> Result<RequestOutcome, RpcError> {
+        if self.is_sessions_index_request(params) {
+            return self.unsubscribe_sessions_index(params);
+        }
         let session_id = require_str(params, "sessionId")?;
         let connection_id = require_str(params, "connectionId")?;
         let subscription_id = format!("{connection_id}:conversation/{session_id}");
@@ -1767,6 +2067,7 @@ impl HostServer {
             parent_session_id: session.parent_session_id(),
             followup_mode: session.followup_mode(),
             collaboration_mode: session.collaboration_mode(),
+            full_access_granted: session.full_access_flag(),
             provider: session.provider(),
             model: session.model(),
             thought: session.thought(),
@@ -1862,11 +2163,23 @@ impl HostServer {
                 model: meta.model,
                 thought: meta.thought,
                 goal: meta.goal,
+                full_access_granted: meta.full_access_granted,
                 hooks,
                 store: self.store.clone(),
             });
             if !meta.plan_previous_mode.is_empty() {
                 session.set_plan_previous_mode(&meta.plan_previous_mode);
+            }
+            // 冷恢复收口（permission 冻结修复）：进程重启会丢掉内存中的交互登记表，
+            // 但转录里的 toolCall 仍停在 pendingApproval/running，UI 会一直显示一个点不动的
+            // 审批弹窗（确认只是对不存在的 interaction 做幂等空应答）。在注册会话、接受
+            // 任何订阅之前，把这些悬挂行写成终态 cancelled：重启后 resume_log 为空，
+            // 重连客户端必然走 snapshot，从而拿到已收口的权威终态。
+            let settled_on_resume = session.settle_interrupted_rows_on_resume();
+            if settled_on_resume > 0 {
+                eprintln!(
+                    "[zcode-host] cold resume settled {settled_on_resume} interrupted row(s) for session {session_id}"
+                );
             }
             session.ensure_hook_review(now_ms());
             session.run_session_start_hooks("resume");
@@ -1977,6 +2290,39 @@ mod mcp_spec_tests {
         match parse_mcp_spec("local=http://127.0.0.1:9000/sse").expect("spec") {
             McpSpec::Http { url, .. } => assert_eq!(url, "http://127.0.0.1:9000/sse"),
             _ => panic!("expected http"),
+        }
+    }
+
+    #[test]
+    fn windows_drive_letter_paths_keep_their_colon() {
+        // Windows 绝对路径（C:\…）的盘符冒号属于命令本身；旧实现 splitn 在
+        // 第一个冒号切断，会把 command 解析成裸盘符 "C"，导致注入的 stdio
+        // 服务器永远无法启动。
+        let spec = parse_mcp_spec(r"gortex=C:\Users\x\gortex.exe:mcp").expect("parse");
+        match spec {
+            McpSpec::Stdio { command, args, .. } => {
+                assert_eq!(command, r"C:\Users\x\gortex.exe");
+                assert_eq!(args, vec!["mcp".to_string()]);
+            }
+            _ => panic!("expected stdio"),
+        }
+        // 无参数形式同样保留完整路径。
+        let bare = parse_mcp_spec(r"gortex=C:\tools\gortex.exe").expect("parse");
+        match bare {
+            McpSpec::Stdio { command, args, .. } => {
+                assert_eq!(command, r"C:\tools\gortex.exe");
+                assert!(args.is_empty());
+            }
+            _ => panic!("expected stdio"),
+        }
+        // unix 路径行为不变。
+        let unix = parse_mcp_spec("gortex=/usr/local/bin/gortex:mcp").expect("parse");
+        match unix {
+            McpSpec::Stdio { command, args, .. } => {
+                assert_eq!(command, "/usr/local/bin/gortex");
+                assert_eq!(args, vec!["mcp".to_string()]);
+            }
+            _ => panic!("expected stdio"),
         }
     }
 

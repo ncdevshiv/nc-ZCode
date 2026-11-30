@@ -5,6 +5,9 @@ import { cn } from "@/components/lib/utils.js";
 
 type MarkdownListNodeProp = {
   node?: unknown;
+  // @ant-design/x-markdown 注入的 DOM 节点与流式状态，不透传到原生元素。
+  domNode?: unknown;
+  streamStatus?: unknown;
 };
 
 export type MarkdownUnorderedListProps = ComponentProps<"ul"> & MarkdownListNodeProp;
@@ -12,6 +15,8 @@ export type MarkdownUnorderedListProps = ComponentProps<"ul"> & MarkdownListNode
 export function MarkdownUnorderedList({
   className,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   ...props
 }: MarkdownUnorderedListProps) {
   return (
@@ -33,6 +38,8 @@ export type MarkdownOrderedListProps = ComponentProps<"ol"> & MarkdownListNodePr
 export function MarkdownOrderedList({
   className,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   ...props
 }: MarkdownOrderedListProps) {
   return (
@@ -53,7 +60,13 @@ export function MarkdownOrderedList({
 
 export type MarkdownListItemProps = ComponentProps<"li"> & MarkdownListNodeProp;
 
-export function MarkdownListItem({ className, node: _node, ...props }: MarkdownListItemProps) {
+export function MarkdownListItem({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownListItemProps) {
   return (
     <li
       className={cn("pl-1 [&>p]:my-0 [&>p]:inline", className)}

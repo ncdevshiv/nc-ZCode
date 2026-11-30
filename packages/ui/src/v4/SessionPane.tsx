@@ -4597,6 +4597,11 @@ export function SessionPane({
           remoteSessionId={remoteSessionId ?? undefined}
           provider={provider}
           snapshot={snapshot}
+          onResolveAckAccepted={
+            lease
+              ? (interactionId) => lease.store.expectInteractionResolution(interactionId)
+              : undefined
+          }
         />
       ) : null}
       {composerNode}
@@ -4766,6 +4771,10 @@ export function SessionPane({
           </div>
         ) : null}
 
+        {/* 修复说明：订阅故障 fail-closed 时投影里通常仍保有最后一致的内容
+            （failRecovery 只改 status，从不清空 snapshot）。此前 errored 会把整条
+            时间线替换成错误面板，任何瞬时帧故障都会把已有会话打成全空白；
+            现在只有"从未有过投影"才整屏替换，否则在保留的时间线上方显示错误条。 */}
         {errored ? (
           <SessionSubscriptionErrorPanel
             error={state.lastError ?? intl.formatMessage({ id: "chat.error.connectionLost" })}
@@ -4773,7 +4782,8 @@ export function SessionPane({
             workspacePath={workspacePath}
             onReconnect={handleRetrySubscribe}
           />
-        ) : (
+        ) : null}
+        {!errored || Boolean(timelineSnapshot && timelineSnapshot.rows.window.length > 0) ? (
           <SessionPluginReferenceIconBoundary
             enabled={pluginReferenceIconsEnabled}
             remoteSessionId={remoteSessionId}
@@ -4835,7 +4845,7 @@ export function SessionPane({
               emptyState={
                 isDraft ? (
                   <div data-testid={TID_CHAT_EMPTY} className="w-full">
-                    <ConversationDraftEmptyState />
+                    <ConversationDraftEmptyState workspacePath={workspacePath} />
                   </div>
                 ) : null
               }
@@ -4876,7 +4886,7 @@ export function SessionPane({
               }
             />
           </SessionPluginReferenceIconBoundary>
-        )}
+        ) : null}
       </div>
     </div>
   );

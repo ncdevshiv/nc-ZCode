@@ -1,6 +1,6 @@
 {
-  "desktopUsesTypeScript": true,
-  "rustOnProductionPath": false,
+  "desktopUsesTypeScript": false,
+  "rustOnProductionPath": true,
   "tsDependencies": [
     "@zcode/server",
     "@zcode/services",
@@ -10,12 +10,18 @@
     "@zcode/provider",
     "@zcode/provider-node"
   ],
-  "rustAvailable": ["zcode-server", "zcode-app", "zcode-host", "zcode-provider"],
+  "rustAvailable": [
+    "zcode-server",
+    "zcode-app",
+    "zcode-host",
+    "zcode-provider"
+  ],
   "missingInRustProduction": [
     "desktop host process wiring",
     "database ownership transfer",
     "session ownership transfer",
     "event routing transfer",
     "background worker integration"
-  ]
+  ],
+  "note": "Updated 2026-11-19 (W7 audit, RUST-PORT-LOG ENTRY 168): the Electron desktop and TypeScript server were archived to legacy/ in ce47da7 (2026-11-14); the shipping desktop is Tauri-only (nc-code-shell + embedded nc-code-server). The live TypeScript packages are frontend/protocol only (ui/web/client/rpc/services/shared/provider/model-option-map/formal-proof/zcode-cua). tsDependencies below are the archived pre-cutover snapshot kept for audit history."
 }

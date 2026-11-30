@@ -47,7 +47,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible.js";
-import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { ToolLayout } from "@/ToolCallBlocks/ToolLayout.js";
 import { ConversationUserInputBody } from "@/v4/ConversationUserInputBody.js";
 import { ConversationUserInputContent } from "@/v4/ConversationUserInputContent.js";
@@ -75,7 +74,9 @@ import {
   type CodePreviewSettings,
 } from "@/lib/codePreviewSettings.js";
 import { ZCodeIntlProvider, useZCodeIntl } from "@/i18n/IntlProvider.js";
-import type { Theme } from "@/useTheme.js";
+import { ConfigProvider } from "antd";
+import { resolveTheme, type Theme } from "@/useTheme.js";
+import { buildZCodeAntdTheme } from "@/x/antdTheme.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import { formatAttachmentSize } from "@/lib/chatAttachmentMetadata.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
@@ -1160,8 +1161,12 @@ export function ConversationShareReadonlyTimeline({
     workspacePath,
     workspaceRemoteSessionId,
   ]);
+  // 分享落地页是独立入口，不在应用 Root/ZCodeXProvider 之下；
+  // 子树里的 antd 组件（如 ToolLayout 失败提示 Tooltip）需要一个
+  // 作用域内的 ConfigProvider 才能拿到与页面主题一致的明暗 token。
+  const antdTheme = useMemo(() => buildZCodeAntdTheme(resolveTheme(theme)), [theme]);
   return (
-    <TooltipProvider delayDuration={0}>
+    <ConfigProvider theme={antdTheme}>
       <ZCodeIntlProvider initialLocale={locale}>
         <PluginReferenceIconProvider value={null}>
           <ArtifactOpenContext.Provider value={artifactOpenContext}>
@@ -1193,6 +1198,6 @@ export function ConversationShareReadonlyTimeline({
           </ArtifactOpenContext.Provider>
         </PluginReferenceIconProvider>
       </ZCodeIntlProvider>
-    </TooltipProvider>
+    </ConfigProvider>
   );
 }

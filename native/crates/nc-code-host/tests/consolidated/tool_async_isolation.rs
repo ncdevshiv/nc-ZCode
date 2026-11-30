@@ -60,6 +60,8 @@ fn ctx() -> ToolContext {
         browser: None,
         computer: None,
         offpeak: None,
+        zvec: None,
+        kernel: None,
     }
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

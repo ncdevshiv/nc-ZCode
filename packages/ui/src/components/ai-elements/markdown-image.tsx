@@ -27,6 +27,9 @@ export { clampImagePreviewOffset as clampMarkdownImagePreviewOffset } from "@/co
 
 export type MarkdownImageProps = ComponentProps<"img"> & {
   node?: unknown;
+  // @ant-design/x-markdown 注入的 DOM 节点与流式状态，不透传到原生元素。
+  domNode?: unknown;
+  streamStatus?: unknown;
   workspacePath?: string;
   workspaceHomePath?: string;
   sessionId?: string;
@@ -97,21 +100,38 @@ export function normalizeConsecutiveMarkdownImageBlocks(markdown: string): strin
  * Streamdown 的 harden 会过滤 rehype 自定义属性，因此在 React component mapping
  * 层识别纯图片段落，确保画廊标记和响应式 class 不会被安全层剥离。
  */
+type MarkdownImageParagraphProps = ComponentProps<"p"> & {
+  node?: unknown;
+  domNode?: unknown;
+  streamStatus?: unknown;
+};
+
+// Streamdown 传 hast node（tagName），@ant-design/x-markdown 传 domhandler node（name/tagName）。
+function isMarkdownImageChild(child: unknown): boolean {
+  if (!isValidElement(child)) return false;
+  const props = child.props as {
+    node?: { tagName?: string };
+    domNode?: { name?: string; tagName?: string };
+  };
+  return (
+    props.node?.tagName === "img" ||
+    props.domNode?.name === "img" ||
+    props.domNode?.tagName === "img"
+  );
+}
+
 export function MarkdownImageParagraph({
   children,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   ...props
-}: ComponentProps<"p"> & { node?: unknown }) {
+}: MarkdownImageParagraphProps) {
   const meaningfulChildren = Children.toArray(children).filter(
     (child) => typeof child !== "string" || child.trim().length > 0,
   );
   const isImageGallery =
-    meaningfulChildren.length >= 2 &&
-    meaningfulChildren.every(
-      (child) =>
-        isValidElement(child) &&
-        (child.props as { node?: { tagName?: string } }).node?.tagName === "img",
-    );
+    meaningfulChildren.length >= 2 && meaningfulChildren.every(isMarkdownImageChild);
 
   if (isImageGallery) {
     return (
@@ -143,6 +163,8 @@ export function MarkdownImage({
   alt,
   className,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   onError,
   onLoad,
   readAttachment,

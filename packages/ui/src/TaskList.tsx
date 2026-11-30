@@ -4,7 +4,7 @@ import { Settings2 } from "lucide-react";
 import type { ZCodeTaskMeta } from "@zcode/shared";
 import { TID_TASK_LIST, TID_TASK_EMPTY, TID_TASK_SETTINGS_BUTTON } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { toast } from "@/components/ui/toast.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
@@ -439,32 +439,35 @@ export const TaskList = memo(function TaskList({
               </div>
             ) : null
           ) : (
-            <ContextMenu
+            <Dropdown
+              trigger={["contextMenu"]}
+              open={contextMenuTaskId !== null}
               onOpenChange={(open) => {
                 if (!open) {
                   setContextMenuTaskId(null);
                 }
               }}
+              popupRender={() =>
+                contextMenuTask ? (
+                  <TaskListItemContextMenuContent
+                    workspacePath={workspacePath}
+                    remoteSessionId={remoteSessionId}
+                    task={contextMenuTask}
+                    isPinned={pinnedTaskIdSet.has(contextMenuTask.taskId)}
+                    intl={intl}
+                    onTogglePinTask={handleTogglePinTask}
+                    onStartRenameTask={handleStartRenameTask}
+                    onArchiveTask={handleArchiveTask}
+                    onMarkTaskAsUnread={handleMarkTaskAsUnread}
+                    disableTaskActions={Boolean(readOnlyReason)}
+                    disabledReason={readOnlyReason}
+                  />
+                ) : null
+              }
+              destroyOnHidden
             >
-              <ContextMenuTrigger asChild>
-                <ul className="space-y-0.5">{visibleSourceTasks.map(renderTaskItem)}</ul>
-              </ContextMenuTrigger>
-              {contextMenuTask ? (
-                <TaskListItemContextMenuContent
-                  workspacePath={workspacePath}
-                  remoteSessionId={remoteSessionId}
-                  task={contextMenuTask}
-                  isPinned={pinnedTaskIdSet.has(contextMenuTask.taskId)}
-                  intl={intl}
-                  onTogglePinTask={handleTogglePinTask}
-                  onStartRenameTask={handleStartRenameTask}
-                  onArchiveTask={handleArchiveTask}
-                  onMarkTaskAsUnread={handleMarkTaskAsUnread}
-                  disableTaskActions={Boolean(readOnlyReason)}
-                  disabledReason={readOnlyReason}
-                />
-              ) : null}
-            </ContextMenu>
+              <ul className="space-y-0.5">{visibleSourceTasks.map(renderTaskItem)}</ul>
+            </Dropdown>
           )}
         </div>
         {hasMore && onShowMore ? (

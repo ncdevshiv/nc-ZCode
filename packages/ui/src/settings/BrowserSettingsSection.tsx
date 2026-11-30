@@ -3,16 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { ChromeBrowserDataImportResult } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog.js";
+import { Modal } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import { toast } from "@/components/ui/toast.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -380,42 +371,30 @@ export function BrowserSettingsSection({
         </SettingsGroupCard>
       </section>
 
-      <AlertDialog open={confirmClearAll} onOpenChange={setConfirmClearAll}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {intl.formatMessage({
-                id: "settings.browser.clearAll.confirmTitle",
-              })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {intl.formatMessage({
-                id: "settings.browser.clearAll.confirmDescription",
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pendingOperation !== null}>
-              {intl.formatMessage({ id: "common.cancel" })}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={pendingOperation !== null}
-              onClick={(event) => {
-                event.preventDefault();
-                void handleClear("all");
-              }}
-            >
-              {pendingOperation === "clear-all" ? (
-                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-              ) : null}
-              {intl.formatMessage({
-                id: "settings.browser.clearAll.confirmAction",
-              })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <Modal
+        open={confirmClearAll}
+        onCancel={() => setConfirmClearAll(false)}
+        title={intl.formatMessage({
+          id: "settings.browser.clearAll.confirmTitle",
+        })}
+        width={448}
+        closable={false}
+        okText={intl.formatMessage({
+          id: "settings.browser.clearAll.confirmAction",
+        })}
+        cancelText={intl.formatMessage({ id: "common.cancel" })}
+        onOk={() => void handleClear("all")}
+        confirmLoading={pendingOperation === "clear-all"}
+        okButtonProps={{
+          danger: true,
+          disabled: pendingOperation !== null,
+        }}
+        cancelButtonProps={{ disabled: pendingOperation !== null }}
+      >
+        {intl.formatMessage({
+          id: "settings.browser.clearAll.confirmDescription",
+        })}
+      </Modal>
     </div>
   );
 }

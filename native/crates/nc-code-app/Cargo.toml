@@ -18,11 +18,15 @@ nc-code-service-core = { path = "../nc-code-service-core" }
 nc-code-services-agent = { path = "../nc-code-services-agent" }
 nc-code-services-config = { path = "../nc-code-services-config" }
 nc-code-services-client = { path = "../nc-code-services-client" }
+nc-code-services-coding-plan-subscription = { path = "../nc-code-services-coding-plan-subscription" }
+nc-code-services-data-sync = { path = "../nc-code-services-data-sync" }
+nc-code-services-source-server = { path = "../nc-code-services-source-server" }
+nc-code-services-source-server-workspace = { path = "../nc-code-services-source-server-workspace" }
+nc-code-services-user-config-sync = { path = "../nc-code-services-user-config-sync" }
 nc-code-services-extensions = { path = "../nc-code-services-extensions" }
 nc-code-services-git = { path = "../nc-code-services-git" }
 nc-code-services-git-checkpoint = { path = "../nc-code-services-git-checkpoint" }
 nc-code-services-offpeak = { path = "../nc-code-services-offpeak" }
-nc-code-services-oauth = { path = "../nc-code-services-oauth" }
 nc-code-services-plugins = { path = "../nc-code-services-plugins" }
 nc-code-services-provider = { path = "../nc-code-services-provider" }
 nc-code-services-terminal = { path = "../nc-code-services-terminal" }
@@ -35,6 +39,7 @@ nc-code-services-usage-stats = { path = "../nc-code-services-usage-stats" }
 nc-code-services-mcp-sync = { path = "../nc-code-services-mcp-sync" }
 nc-code-services-plugin-sync = { path = "../nc-code-services-plugin-sync" }
 nc-code-services-skill-sync = { path = "../nc-code-services-skill-sync" }
+nc-code-services-zvec = { path = "../nc-code-services-zvec" }
 
 [dev-dependencies]
 nc-code-rpc = { path = "../nc-code-rpc" }

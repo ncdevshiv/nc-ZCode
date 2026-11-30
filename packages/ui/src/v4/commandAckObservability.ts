@@ -11,18 +11,11 @@ interface V4CommandAckSummary {
   at: number;
 }
 
+import { pushToRing } from "@/diagnostics/ringBuffer.js";
+
 const MAX_ACK_ENTRIES = 50;
 
-type V4AckDebugWindow = Window & {
-  __zcodeV4CommandAcksE2E?: V4CommandAckSummary[];
-};
-
 export function recordV4CommandAck(summary: V4CommandAckSummary): void {
-  if (typeof window === "undefined") return;
-  const host = window as V4AckDebugWindow;
-  const buffer = (host.__zcodeV4CommandAcksE2E ??= []);
-  buffer.push(summary);
-  if (buffer.length > MAX_ACK_ENTRIES) {
-    buffer.splice(0, buffer.length - MAX_ACK_ENTRIES);
-  }
+  // 环形裁剪口径收口到共享 helper（DRY）：上限/裁剪逻辑唯一，杜绝各 probe 漂移。
+  pushToRing(() => window, "__zcodeV4CommandAcksE2E", summary, MAX_ACK_ENTRIES);
 }

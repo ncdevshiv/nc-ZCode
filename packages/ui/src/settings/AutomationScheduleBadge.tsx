@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tooltip } from "antd";
 import { cn } from "@/components/lib/utils.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
 
 export function AutomationScheduleBadge({
   dimmed = false,
@@ -42,32 +37,31 @@ export function AutomationScheduleBadge({
     return () => resizeObserver.disconnect();
   }, [text]);
 
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            className={cn(
-              "inline-flex w-fit min-w-0 max-w-full items-center gap-0.5 overflow-hidden rounded-lg bg-success/10 py-0.5 pl-1 pr-2 font-normal text-success",
-              dimmed && "opacity-40",
-            )}
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>
-            <span
-              ref={textRef}
-              data-testid="automation-schedule-text"
-              className="min-w-0 truncate whitespace-nowrap"
-            >
-              {text}
-            </span>
-          </span>
-        </TooltipTrigger>
-        {isOverflowing ? (
-          <TooltipContent side="top" sideOffset={6}>
-            {text}
-          </TooltipContent>
-        ) : null}
-      </Tooltip>
-    </TooltipProvider>
+  const badge = (
+    <span
+      className={cn(
+        "inline-flex w-fit min-w-0 max-w-full items-center gap-0.5 overflow-hidden rounded-lg bg-success/10 py-0.5 pl-1 pr-2 font-normal text-success",
+        dimmed && "opacity-40",
+      )}
+    >
+      <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>
+      <span
+        ref={textRef}
+        data-testid="automation-schedule-text"
+        className="min-w-0 truncate whitespace-nowrap"
+      >
+        {text}
+      </span>
+    </span>
+  );
+
+  // 只有文本真实省略号生效时才挂 tooltip；antd Tooltip 直接包裹触发元素，
+  // 无需 TooltipTrigger/Content 组合，短文本不再产生重复提示。
+  return isOverflowing ? (
+    <Tooltip title={text} placement="top" color="var(--color-tooltip)">
+      {badge}
+    </Tooltip>
+  ) : (
+    badge
   );
 }

@@ -16,6 +16,8 @@
 //   bun scripts/native-cache.mjs status
 //   bun scripts/native-cache.mjs sweep [--max-age-days N] [--keep-per-crate N] [--dry-run]
 //   bun scripts/native-cache.mjs gc    [--dry-run]     # sweep + orphan pdb purge
+//   bun scripts/native-cache.mjs prune-pdb [--dry-run] # orphan .pdb purge only
+//   bun scripts/native-cache.mjs prune-deps [--apply]  # orphan deps/ artifacts (dry-run unless --apply)
 //   bun scripts/native-cache.mjs clean                     # cargo clean (full)
 //   bun scripts/native-cache.mjs budget                    # compare against the recorded baseline
 
@@ -232,6 +234,95 @@ function commandPrunePdb({ dryRun }) {
   return { removed, reclaimed };
 }
 
+// A compiled artifact under target/debug/deps is reachable only while cargo
+// still holds the fingerprint of the unit that produced it. When a crate is
+// rebuilt (feature flags, dependency graph, toolchain, or source change) cargo
+// writes NEW hash-suffixed artifacts and a NEW fingerprint, but never deletes
+// the old ones — so deps/ accumulates objects no future build can ever link
+// against. Same orphan logic as commandPrunePdb, generalized to deps/.
+//
+// Artifact naming (all under deps/, `<crate_name>` has `-` escaped as `_`):
+//   lib<crate_name>-<hash>.rlib
+//   lib<crate_name>-<hash>.rmeta
+//   <crate_name>-<hash>.dta                     (test/bench executables)
+//   <crate_name>.<crate_object>-<hash>.o        (object files)
+//   <crate_name>.<crate_object>-<hash>.d        (dep-info sidecars)
+//   <crate_name>-<hash>.exe / .pdb              (Windows)
+// Fingerprints live under debug/.fingerprint/<crate_name>-<hash>/.
+// An artifact is orphaned when its (crate_name, hash) has no fingerprint dir.
+//
+// DEFAULTS TO DRY-RUN: deleting a reachable .rlib forces a full rebuild of that
+// crate, and a bug here is expensive. Pass --apply to actually remove.
+function commandPruneDeps({ apply }) {
+  const depsDir = join(debugDir, "deps");
+  const fingerprintDir = join(debugDir, ".fingerprint");
+  if (!existsSync(depsDir)) {
+    console.log("no deps directory; nothing to prune");
+    return { removed: 0, reclaimed: 0 };
+  }
+
+  // Set of "<crate_name>-<hash>" stems that still have a live fingerprint.
+  const liveFingerprints = new Set();
+  if (existsSync(fingerprintDir)) {
+    for (const entry of readdirSync(fingerprintDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) liveFingerprints.add(entry.name);
+    }
+  }
+
+  // Object files (`<crate>.<obj>-<hash>.o/.d`) are pieces of a crate unit, not
+  // whole units. Deleting them individually would leave a half-pruned unit that
+  // cargo may still try to link. We only prune whole-unit artifacts (rlib,
+  // rmeta, dta, exe, pdb) whose owning fingerprint is gone.
+  const wholeUnitExtensions = new Set([".rlib", ".rmeta", ".dta", ".exe", ".pdb"]);
+
+  const artifacts = listFilesRecursive(depsDir, (file) => {
+    const extension = file.slice(file.lastIndexOf("."));
+    return wholeUnitExtensions.has(extension);
+  });
+
+  let removed = 0;
+  let reclaimed = 0;
+  for (const artifact of artifacts) {
+    const base = basename(artifact);
+    // Strip the extension first. Whole-unit artifacts are `lib<crate>-<hash>.rlib`
+    // or `<crate>-<hash>.{exe,pdb,dta}` — the ONLY dot is the extension, and the
+    // crate name itself has `-` escaped to `_` (never a `.`). Splitting on the
+    // first dot (as for object files) would land on the extension and extract an
+    // empty hash, silently skipping every file.
+    const lastDot = base.lastIndexOf(".");
+    if (lastDot <= 0) continue;
+    const stem = base.slice(0, lastDot).replace(/^lib/, "");
+    // crate/hash split on the LAST dash: the hash is the trailing segment and
+    // cannot contain a dash, while an escaped crate name has no trailing dash.
+    const dash = stem.lastIndexOf("-");
+    if (dash === -1) continue;
+    const crateName = stem.slice(0, dash).replace(/_/g, "-");
+    const hash = stem.slice(dash + 1);
+    if (!hash) continue;
+    if (liveFingerprints.has(`${crateName}-${hash}`)) continue;
+
+    let size = 0;
+    try {
+      size = statSync(artifact).size;
+    } catch {
+      continue;
+    }
+    console.log(`  orphan ${basename(artifact)} (${formatBytes(size)})`);
+    // removePath asserts the path is inside the repo before deleting.
+    if (removePath(artifact, !apply)) {
+      removed += 1;
+      reclaimed += size;
+    }
+  }
+  console.log(
+    `${apply ? "" : "[dry-run] "}pruned ${removed} orphan deps artifact(s), reclaiming ${formatBytes(reclaimed)}`,
+  );
+  if (!apply) {
+    console.log("  dry-run only; pass --apply to remove these files");
+  }
+  return { removed, reclaimed };
+}
+
 function commandClean() {
   console.log("==> cargo clean (full target/ rebuild on next build)");
   const result = spawnSync("cargo", ["clean", "--manifest-path", join(nativeRoot, "Cargo.toml")], {
@@ -258,8 +349,21 @@ const BUDGET = {
   "target/debug/incremental": 4 * 1024 * 1024 * 1024,
 };
 
-function commandBudget() {
+// The pre-push gate uses a separate, higher ceiling than the aspirational BUDGET
+// above. Rationale: the residual `target/debug/deps` cache is only fully
+// reclaimable via a full `cargo clean` (cold rebuild), so gating the push hook at
+// 20 GB would block every push until someone eats that rebuild. The gate ceiling
+// is set just above the measured post-cleanup state (62.31 GB on 2026-11-21) and
+// is meant to be RATCHETED DOWN toward BUDGET["target/"] as deps is brought under
+// control — not raised. Override per-invocation with --gate-gb <n>.
+const GATE_DEFAULT_GB = 65;
+
+function commandBudget({ gateGb } = {}) {
   const status = commandStatus();
+  // Fall back to the ratchet-down default when no explicit ceiling is passed,
+  // so `budget` and the pre-push gate share one source of truth.
+  const gateLimit =
+    (gateGb ?? GATE_DEFAULT_GB) * 1024 * 1024 * 1024;
   console.log("budget check (thresholds from docs/engineering/resource-budget.md)");
   let overBudget = false;
   for (const [label, limit] of Object.entries(BUDGET)) {
@@ -269,8 +373,13 @@ function commandBudget() {
     const ratio = bytes / limit;
     const flag = ratio > 1 ? "OVER" : ratio > 0.8 ? "near" : "ok";
     if (ratio > 1) overBudget = true;
+    // When a push-gate ceiling applies to target/, surface it on the same line.
+    const gateNote =
+      gateLimit !== null && label === "target/"
+        ? `  (push gate ${formatBytes(gateLimit)})`
+        : "";
     console.log(
-      `  ${flag.padEnd(4)} ${label.padEnd(26)} ${formatBytes(bytes).padStart(12)} / ${formatBytes(limit)}`,
+      `  ${flag.padEnd(4)} ${label.padEnd(26)} ${formatBytes(bytes).padStart(12)} / ${formatBytes(limit)}${gateNote}`,
     );
   }
   console.log(`  ${"".padEnd(4)} ${".pdb files".padEnd(26)} ${status[".pdb files"].padStart(12)}`);
@@ -278,7 +387,25 @@ function commandBudget() {
     `  ${"".padEnd(4)} ${"incremental sessions".padEnd(26)} ${status["incremental sessions"].padStart(12)}`,
   );
   if (overBudget) {
-    console.log("\nover budget: run `bun scripts/native-cache.mjs gc`");
+    console.log("\nover budget: run `bun scripts/native-cache.mjs gc` (and `prune-deps --apply`)");
+  }
+  // Push-gate verdict: only the total target/ ceiling blocks a push. The
+  // aspirational BUDGET breaches above are reported but do not gate, because
+  // deps/ growth is bounded only by a full rebuild.
+  if (gateLimit !== null) {
+    const totalBytes = directorySize(targetDir);
+    if (totalBytes > gateLimit) {
+      console.error(
+        `\npush gate: target/ ${formatBytes(totalBytes)} exceeds ${formatBytes(gateLimit)}. ` +
+          `Run \`bun scripts/native-cache.mjs gc\`, then \`prune-deps --apply\`, then re-measure. ` +
+          `If still over, run \`clean\` (full rebuild) or lower the ceiling deliberately.`,
+      );
+      process.exitCode = 1;
+    } else {
+      console.log(`  push gate ok: target/ ${formatBytes(totalBytes)} <= ${formatBytes(gateLimit)}`);
+    }
+  } else if (overBudget) {
+    // No gate requested: keep the historical advisory non-zero exit.
     process.exitCode = 1;
   }
 }
@@ -299,6 +426,11 @@ switch (command) {
   case "prune-pdb":
     commandPrunePdb({ dryRun });
     break;
+  case "prune-deps":
+    // deps/ is the highest-risk target, so prune-deps defaults to dry-run and
+    // only deletes when --apply is passed (inverted from the other commands).
+    commandPruneDeps({ apply: Boolean(flags["apply"]) });
+    break;
   case "gc":
     commandSweep({ dryRun, maxAgeDays, keepPerCrate });
     commandPrunePdb({ dryRun });
@@ -307,11 +439,11 @@ switch (command) {
     commandClean();
     break;
   case "budget":
-    commandBudget();
+    commandBudget({ gateGb: flags["gate-gb"] ? Number(flags["gate-gb"]) : GATE_DEFAULT_GB });
     break;
   default:
     console.error(
-      "usage: bun scripts/native-cache.mjs <status|sweep|gc|clean|budget|prune-pdb> [--dry-run] [--max-age-days N] [--keep-per-crate N]",
+      "usage: bun scripts/native-cache.mjs <status|sweep|gc|clean|budget|prune-pdb|prune-deps> [--dry-run] [--apply] [--max-age-days N] [--keep-per-crate N]",
     );
     process.exitCode = 1;
 }

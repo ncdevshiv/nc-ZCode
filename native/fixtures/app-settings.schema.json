@@ -269,6 +269,14 @@
       "default": false,
       "type": "boolean"
     },
+    "dynamicWorkflowMode": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "onDemand",
+        "alwaysOn"
+      ]
+    },
     "startPlanRecommendationDismissed": {
       "default": false,
       "type": "boolean"
@@ -446,6 +454,23 @@
     },
     "memoryEnabled": {
       "default": false,
+      "type": "boolean"
+    },
+    "zvecEnabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "zvecEmbeddingModel": {
+      "default": "embeddinggemma-300m",
+      "type": "string",
+      "minLength": 1
+    },
+    "zvecAutoIndexWorkspaceFiles": {
+      "default": true,
+      "type": "boolean"
+    },
+    "zvecAutoIndexSessions": {
+      "default": true,
       "type": "boolean"
     },
     "lastWorkspaceSession": {

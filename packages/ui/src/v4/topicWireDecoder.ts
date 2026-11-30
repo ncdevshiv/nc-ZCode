@@ -84,7 +84,25 @@ export function createTopicWireDecoder<F extends { topic: string; subscriptionId
         // resync 在途时迟到旧 online 残片仍可能 fault 并关闭 route；
         // 真正 recovery 随后会被旧 gate 永久吞掉。deliveryKind 是 publisher
         // 权威信封事实，因此只有 exact recovery 可原子解 gate，绝不按 RPC 时序猜测。
-        if (wire.deliveryKind !== "recovery") return;
+        if (wire.deliveryKind !== "recovery") {
+          // 根因 D：此前这里直接 return，把携权威清场的 online 帧静默吞掉，幽灵对话框永存。
+          // 现在改为面向 store 抛 typed fault（store 复用既有 same-sub recovery 升级为
+          // 强制 snapshot），仍然 fail-closed——不把未校验帧直接投给 projection。
+          onFault?.({
+            deliveryKind:
+              wire.deliveryKind === "online" ||
+              wire.deliveryKind === "initial" ||
+              wire.deliveryKind === "recovery"
+                ? wire.deliveryKind
+                : undefined,
+            reasonCode: "proto.interactionsFrameDroppedOnFaultedRoute",
+            logicalFrameId: wire.logicalFrameId,
+            logicalFrameOrdinal: wire.logicalFrameOrdinal,
+            topic: wire.topic,
+            subscriptionId: wire.subscriptionId,
+          });
+          return;
+        }
         faultedRoutes.delete(key);
         assembler.abort(wire.topic, wire.subscriptionId);
       }

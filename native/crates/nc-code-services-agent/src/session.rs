@@ -91,6 +91,8 @@ impl Channel for SessionService {
                         "ZCodeWorkspaceRuntimeNotFound",
                         format!("workspace runtime is not running: {key}"),
                     )
+                    // 与 service.rs existing_runtime 同因：UI 依赖该 code 进入 dormant 等待。
+                    .with_code("ZCODE_AGENT_RUNTIME_UNAVAILABLE")
                     .into());
                 }
                 Ok(WireValue::Json(json!({

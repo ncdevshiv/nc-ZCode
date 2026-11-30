@@ -47,6 +47,31 @@ impl HostServer {
         self.ttft_mark_execution(&ttft_command_id, &admitted.envelope.command_id);
         // 目标记账（TS startTargetTurnAccounting）：目标 active 时把本轮计入其运行时长。
         let accounted = self.start_goal_turn_accounting(&session);
+        // 修复（specs/permission-mode-gate.md）：submission 携带的协作模式此前从不落地——
+        // 客户端把模式冻结进每次提交的 payload.mode，但入站路径只有从未被客户端发送的
+        // switchCollaborationMode 命令会应用它，会话永远停在 build，yolo 闸门形同虚设。
+        // 这里是最合适的唯一应用点：直接 admission 与队列 drain 都经 execute_with 汇聚到
+        // 本轮执行入口；队列 envelope 完整保留 payload，模式随消息本身冻结、随消息生效。
+        // payload 不带 mode = 不改动（协议注释：缺省不能误覆盖既有模式）。
+        if matches!(kind, TurnKind::Text) {
+            if let Some(requested) = admitted
+                .envelope
+                .payload
+                .get("mode")
+                .and_then(serde_json::Value::as_str)
+            {
+                let validated = crate::commands::config::validated_collaboration_mode(requested);
+                if validated != session.collaboration_mode() {
+                    session.set_collaboration_mode(validated);
+                    // 与 config 命令同语义：投影 config 更新让 UI 同步，且模式要持久化——
+                    // 重启/恢复后仍保持，而不是只剩内存里的一次性生效。
+                    for line in session.project_config_update() {
+                        let _ = self.outbox.send(line);
+                    }
+                    self.persist_meta(&session);
+                }
+            }
+        }
         let lines = match kind {
             TurnKind::Text => {
                 turn::run_turn(

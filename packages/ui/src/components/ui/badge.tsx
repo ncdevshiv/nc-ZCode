@@ -1,3 +1,5 @@
+// antd 迁移说明：保留。antd Badge 是通知角标语义，与本组件的 cva 标签片
+// （variant/size/asChild）不是同一组件。
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";

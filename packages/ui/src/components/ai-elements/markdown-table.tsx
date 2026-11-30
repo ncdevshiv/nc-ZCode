@@ -17,19 +17,16 @@ import {
 } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { toast } from "@/components/ui/toast.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 type MarkdownTableNodeProp = {
   node?: unknown;
+  // @ant-design/x-markdown 注入的 DOM 节点与流式状态，不透传到原生元素。
+  domNode?: unknown;
+  streamStatus?: unknown;
 };
 
 type MarkdownTableEdgeShadowState = "none" | "left" | "right" | "both";
@@ -396,7 +393,14 @@ export function resolveMarkdownTableVirtualScrollMax({
 
 export type MarkdownTableProps = ComponentProps<"table"> & MarkdownTableNodeProp;
 
-export function MarkdownTable({ className, children, node: _node, ...props }: MarkdownTableProps) {
+export function MarkdownTable({
+  className,
+  children,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownTableProps) {
   const { intl } = useZCodeIntl();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [expandedScrollEnabled, setExpandedScrollEnabled] = useState(false);
@@ -1296,26 +1300,41 @@ export function MarkdownTable({ className, children, node: _node, ...props }: Ma
           </div>
         </div>
       </div>
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="flex max-h-[calc(100vh-2rem)] w-max max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-hidden rounded-2xl p-4 sm:max-h-[calc(100vh-8rem)] sm:max-w-[calc(100vw-8rem)] md:min-w-[640px] lg:min-w-[720px]">
-          <DialogHeader className="pr-8">
-            <DialogTitle>{previewTitle}</DialogTitle>
-            <DialogDescription>{previewDescription}</DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 overflow-auto rounded-xl border border-border bg-background">
-            <table
-              className={cn(
-                "w-max min-w-full border-separate border-spacing-0 text-ui-base [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-background",
-                className,
-              )}
-              {...props}
-              data-streamdown="table-preview"
-            >
-              {children}
-            </table>
+      <Modal
+        open={previewOpen}
+        onCancel={() => setPreviewOpen(false)}
+        title={
+          <div className="flex flex-col gap-1">
+            <span>{previewTitle}</span>
+            <span className="text-ui-base/relaxed font-normal text-foreground-subtle">
+              {previewDescription}
+            </span>
           </div>
-        </DialogContent>
-      </Dialog>
+        }
+        centered
+        // 表格预览宽度由内容决定：.ant-modal 撑满视口，container 用 w-max 收缩包裹并居中。
+        width="100%"
+        classNames={{
+          title: "pr-8",
+          // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+          container:
+            "mx-auto flex max-h-[calc(100vh-2rem)] w-max max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-hidden !rounded-2xl !bg-popover !p-4 sm:max-h-[calc(100vh-8rem)] sm:max-w-[calc(100vw-8rem)] md:min-w-[640px] lg:min-w-[720px]",
+          body: "flex min-h-0 flex-1 flex-col !p-0",
+        }}
+      >
+        <div className="min-h-0 overflow-auto rounded-xl border border-border bg-background">
+          <table
+            className={cn(
+              "w-max min-w-full border-separate border-spacing-0 text-ui-base [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-background",
+              className,
+            )}
+            {...props}
+            data-streamdown="table-preview"
+          >
+            {children}
+          </table>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -1369,6 +1388,8 @@ export type MarkdownTableHeaderProps = ComponentProps<"thead"> & MarkdownTableNo
 export function MarkdownTableHeader({
   className,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   ...props
 }: MarkdownTableHeaderProps) {
   return <thead className={cn("", className)} {...props} />;
@@ -1376,13 +1397,25 @@ export function MarkdownTableHeader({
 
 export type MarkdownTableBodyProps = ComponentProps<"tbody"> & MarkdownTableNodeProp;
 
-export function MarkdownTableBody({ className, node: _node, ...props }: MarkdownTableBodyProps) {
+export function MarkdownTableBody({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownTableBodyProps) {
   return <tbody className={cn("", className)} {...props} />;
 }
 
 export type MarkdownTableRowProps = ComponentProps<"tr"> & MarkdownTableNodeProp;
 
-export function MarkdownTableRow({ className, node: _node, ...props }: MarkdownTableRowProps) {
+export function MarkdownTableRow({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownTableRowProps) {
   return (
     <tr
       className={cn("transition-colors last:[&>td]:border-b-0 hover:bg-hover/20", className)}
@@ -1393,7 +1426,13 @@ export function MarkdownTableRow({ className, node: _node, ...props }: MarkdownT
 
 export type MarkdownTableHeadProps = ComponentProps<"th"> & MarkdownTableNodeProp;
 
-export function MarkdownTableHead({ className, node: _node, ...props }: MarkdownTableHeadProps) {
+export function MarkdownTableHead({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownTableHeadProps) {
   return (
     <th
       className={cn(
@@ -1407,7 +1446,13 @@ export function MarkdownTableHead({ className, node: _node, ...props }: Markdown
 
 export type MarkdownTableCellProps = ComponentProps<"td"> & MarkdownTableNodeProp;
 
-export function MarkdownTableCell({ className, node: _node, ...props }: MarkdownTableCellProps) {
+export function MarkdownTableCell({
+  className,
+  node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
+  ...props
+}: MarkdownTableCellProps) {
   return (
     <td
       className={cn(

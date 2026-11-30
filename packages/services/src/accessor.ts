@@ -38,6 +38,9 @@ import type { IPromptAttachmentTransferService } from "./prompt-attachment-trans
 import type { IWindowControllerService } from "./window-controller/windowController.js";
 import type { IOnboardingRecordService } from "./onboarding/onboardingRecord.js";
 import type { IConversationShareService } from "./conversation-share/conversationShare.js";
+import type { IZvecService } from "./zvec/zvec.js";
+import type { ISourceServerManagementService } from "./source-server/sourceServer.js";
+import type { ISourceServerWorkspaceService } from "./source-server-workspace/sourceServerWorkspace.js";
 
 /** UI å±‚æ¶ˆè´¹çš„ç»Ÿä¸€æœåŠ¡æŽ¥å£ */
 export interface IServiceAccessor {
@@ -82,6 +85,12 @@ export interface IServiceAccessor {
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
   readonly settingsSyncService: ISettingsSyncService;
+  /** 本地向量库（zvec + 自托管 EmbeddingGemma）。 */
+  readonly zvecService: IZvecService;
+  /** SSH 远程源服务器 + 连接配置档案的本地存储（getSnapshot + CRUD；无 SSH 传输层）。 */
+  readonly sourceServerManagementService: ISourceServerManagementService;
+  /** 远程工作区身份解析 + 迁移报告/retry/abandon（route-independent identity）。 */
+  readonly sourceServerWorkspaceService: ISourceServerWorkspaceService;
   readonly feedbackService: IFeedbackService;
   readonly promptAttachmentTransferService: IPromptAttachmentTransferService;
 }

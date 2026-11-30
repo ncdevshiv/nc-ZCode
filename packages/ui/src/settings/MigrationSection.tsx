@@ -9,15 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card.js";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert.js";
+import { Alert, Select } from "antd";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
 import { useClaudeSessionMigration } from "@/hooks/useClaudeSessionMigration.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { MigrationCandidatesCard } from "@/settings/MigrationCandidatesCard.js";
@@ -109,13 +102,13 @@ export function MigrationSection({
         </CardHeader>
         <CardContent className="space-y-4 px-4 py-4">
           {!supportState.supported ? (
-            <Alert>
-              <TriangleAlert className="size-4" />
-              <AlertTitle>
-                {intl.formatMessage({ id: "settings.migration.unsupported.title" })}
-              </AlertTitle>
-              <AlertDescription>{unsupportedDescription}</AlertDescription>
-            </Alert>
+            <Alert
+              type="warning"
+              showIcon
+              icon={<TriangleAlert className="size-4" />}
+              message={intl.formatMessage({ id: "settings.migration.unsupported.title" })}
+              description={unsupportedDescription}
+            />
           ) : null}
 
           <div className="grid gap-4 xl:grid-cols-3">
@@ -124,26 +117,30 @@ export function MigrationSection({
                 {intl.formatMessage({ id: "settings.migration.workspaceFilterLabel" })}
               </div>
               <Select
-                value={workspaceFilterMode}
+                size="middle"
+                className="w-full"
                 disabled={!supportState.supported || isScanning || isImporting}
-                onValueChange={(value) =>
+                value={workspaceFilterMode}
+                onChange={(value) =>
                   setWorkspaceFilterMode(value as (typeof WORKSPACE_FILTER_OPTIONS)[number])
                 }
-              >
-                <SelectTrigger size="lg" className="w-full justify-between">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {intl.formatMessage({ id: "settings.migration.workspaceFilter.all" })}
-                  </SelectItem>
-                  {hasCurrentWorkspaceFilter ? (
-                    <SelectItem value="current">
-                      {intl.formatMessage({ id: "settings.migration.workspaceFilter.current" })}
-                    </SelectItem>
-                  ) : null}
-                </SelectContent>
-              </Select>
+                options={[
+                  {
+                    value: "all",
+                    label: intl.formatMessage({ id: "settings.migration.workspaceFilter.all" }),
+                  },
+                  ...(hasCurrentWorkspaceFilter
+                    ? [
+                        {
+                          value: "current",
+                          label: intl.formatMessage({
+                            id: "settings.migration.workspaceFilter.current",
+                          }),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
 
             <div className="space-y-2">
@@ -151,21 +148,16 @@ export function MigrationSection({
                 {intl.formatMessage({ id: "settings.migration.rangeLabel" })}
               </div>
               <Select
-                value={range}
+                size="middle"
+                className="w-full"
                 disabled={!supportState.supported || isScanning || isImporting}
-                onValueChange={(value) => setRange(value as (typeof RANGE_OPTIONS)[number])}
-              >
-                <SelectTrigger size="lg" className="w-full justify-between">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {RANGE_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {intl.formatMessage({ id: `settings.migration.range.${option}` })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                value={range}
+                onChange={(value) => setRange(value as (typeof RANGE_OPTIONS)[number])}
+                options={RANGE_OPTIONS.map((option) => ({
+                  value: option,
+                  label: intl.formatMessage({ id: `settings.migration.range.${option}` }),
+                }))}
+              />
             </div>
 
             <div className="space-y-2">
@@ -190,18 +182,16 @@ export function MigrationSection({
           </div>
 
           {scanError ? (
-            <Alert>
-              <TriangleAlert className="size-4" />
-              <AlertTitle>
-                {intl.formatMessage({ id: "settings.migration.scanFailedTitle" })}
-              </AlertTitle>
-              <AlertDescription>
-                {intl.formatMessage(
-                  { id: "settings.migration.scanFailedDescription" },
-                  { error: scanError },
-                )}
-              </AlertDescription>
-            </Alert>
+            <Alert
+              type="error"
+              showIcon
+              icon={<TriangleAlert className="size-4" />}
+              message={intl.formatMessage({ id: "settings.migration.scanFailedTitle" })}
+              description={intl.formatMessage(
+                { id: "settings.migration.scanFailedDescription" },
+                { error: scanError },
+              )}
+            />
           ) : null}
         </CardContent>
       </Card>

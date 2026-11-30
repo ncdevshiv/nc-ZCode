@@ -8,13 +8,7 @@ import {
 } from "@zcode/shared";
 import { InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { connectionSelectionMatchesNavigationItem } from "@/settings/model-provider-section/useModelProviderNavigation.js";
 import { resolveModelProviderNavLogo } from "@/settings/model-provider-section/utils.js";
@@ -171,46 +165,38 @@ export function ProviderFamilyPlanModeSwitch({
         <span className="truncate">{connectionModeLabel}</span>
       </span>
       <Select
+        size="middle"
+        // 固定最大宽度会在宽屏仍截断全称；先占用剩余空间，只有不足控件基本宽度时才换行。
+        className="min-w-0 max-w-fit flex-1 basis-12"
+        aria-label={connectionModeLabel}
+        data-testid={TID_MODEL_PROVIDER_CONNECTION_MODE_TRIGGER}
+        placeholder={intl.formatMessage({
+          id: "settings.modelProvider.codingPlan.purchase.selectPlan",
+        })}
         value={selectedOption?.key ?? ""}
-        onValueChange={(optionKey) => {
+        onChange={(optionKey) => {
           const option = options.find((item) => item.key === optionKey);
           if (!option) {
             return;
           }
           onSelectNavItem(option.item);
         }}
-      >
-        <SelectTrigger
-          size="lg"
-          // 固定最大宽度会在宽屏仍截断全称；先占用剩余空间，只有不足控件基本宽度时才换行。
-          className="min-w-0 max-w-fit flex-1 basis-12 justify-between"
-          aria-label={connectionModeLabel}
-          data-testid={TID_MODEL_PROVIDER_CONNECTION_MODE_TRIGGER}
-        >
-          <SelectValue
-            className="min-w-0 flex-1"
-            placeholder={intl.formatMessage({
-              id: "settings.modelProvider.codingPlan.purchase.selectPlan",
-            })}
+        // 原实现允许选项折行（whitespace-normal）；antd 虚拟列表默认固定行高会裁剪，
+        // 关闭虚拟化让行高跟随内容。
+        virtual={false}
+        popupMatchSelectWidth={false}
+        classNames={{ popup: { root: "min-w-40 max-w-[calc(100vw-2rem)]" } }}
+        options={options.map((option) => ({ value: option.key, label: option.label }))}
+        optionRender={(option) => (
+          <span
+            className="min-w-0 whitespace-normal [overflow-wrap:anywhere]"
+            data-testid={testId(TID_MODEL_PROVIDER_CONNECTION_MODE_ITEM, String(option.value))}
           >
-            {selectedOption ? (
-              <span className="min-w-0 truncate text-left">{selectedOption.label}</span>
-            ) : null}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent position="popper" align="end" className="min-w-40 max-w-[calc(100vw-2rem)]">
-          {options.map((option) => (
-            <SelectItem
-              key={option.key}
-              value={option.key}
-              className="min-w-0 whitespace-normal pr-8 [overflow-wrap:anywhere]"
-              data-testid={testId(TID_MODEL_PROVIDER_CONNECTION_MODE_ITEM, option.key)}
-            >
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+            {option.label}
+          </span>
+        )}
+        placement="bottomRight"
+      />
     </div>
   );
 }

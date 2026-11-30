@@ -83,8 +83,15 @@ gate a pre-push or scheduled check.
 | `target/debug/` compiled artifacts | until `cargo clean` or source/toolchain change                | needed for incremental dev loop                                            |
 | `target/debug/incremental/*`       | newest 2 sessions per crate **and** nothing older than 7 days | a session is only reusable for the exact crate hash; old sessions are dead |
 | `.pdb` files                       | only while their `.exe`/`.rlib` sibling exists                | an orphan PDB cannot be loaded by any debugger                             |
+| `target/debug/deps/*` whole-unit artifacts (`.rlib`/`.rmeta`/`.dta`/`.exe`/`.pdb`) | only while their `.fingerprint/<crate>-<hash>/` dir exists | a unit whose fingerprint is gone can never be linked again; `prune-deps --apply` removes it |
+| `target/debug/deps/*` object files (`.o`/`.d`) | cargo-managed; **not** pruned                      | object files are pieces of a unit, not whole units; pruning them piecemeal risks leaving a half-pruned unit cargo still links |
 | `target/release/`                  | until `cargo clean`                                           | shipped builds are reproducible from `Cargo.lock` + pinned toolchain       |
 | `target/debug/build/`              | cargo-managed                                                 | build-script output is recreated on demand                                 |
+
+`prune-deps` **defaults to dry-run** and only deletes when `--apply` is passed,
+because deleting a reachable `.rlib` forces a rebuild of that crate. Measured
+2026-11-21: the first `prune-deps --apply` removed 3,151 orphan artifacts /
+18.91 GB from `target/debug/deps` (54.52 → 35.61 GB).
 
 ## 5. Cleanup strategy
 

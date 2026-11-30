@@ -29,6 +29,11 @@ const PARSE_RETRY_DELAY_MS: u64 = 300;
 const PARSE_RETRY_COUNT: usize = 3;
 const MAX_RECENT_PROJECTS: usize = 10;
 const DEFAULT_PROJECT_NAME: &str = "ZCodeProject";
+/// Byte cap for user custom instructions (`~/.zcode/AGENTS.md`, settings "Personalization"),
+/// matching the CLI-side read truncation (mirror of shared TS `USER_INSTRUCTIONS_MAX_BYTES`).
+pub const USER_INSTRUCTIONS_MAX_BYTES: usize = 100 * 1024;
+/// Error code when `saveUserInstructions` rejects over-limit content.
+pub const USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE: &str = "user_instructions_too_large";
 pub const DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR_CODE: &str =
     "DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR";
 
@@ -132,6 +137,50 @@ impl SettingService {
         }))
     }
 
+    /// `{home}/.zcode/AGENTS.md` — the single source of truth for user custom instructions
+    /// (settings page "Personalization"). Mirrors TS `getAgentUserInstructionsFilePath`.
+    fn agent_user_instructions_file(&self) -> PathBuf {
+        self.paths().home_dir().join(".zcode").join("AGENTS.md")
+    }
+
+    /// Read the user's custom instructions. A missing file is not an error: it returns empty
+    /// content so the editor starts blank (mirrors the TS `getUserInstructions` ENOENT path).
+    pub async fn get_user_instructions(&self) -> Result<Value, ServiceError> {
+        let file = self.agent_user_instructions_file();
+        let content = read_text_if_exists(&file)
+            .await?
+            .unwrap_or_default();
+        Ok(serde_json::json!({
+            "content": content,
+            "filePath": file.to_string_lossy(),
+        }))
+    }
+
+    /// Persist the user's custom instructions atomically and privately (0600 on Unix).
+    /// Enforces the 100 KB cap the Agent reads (mirrors TS `USER_INSTRUCTIONS_MAX_BYTES`);
+    /// over-limit content is rejected with `user_instructions_too_large`.
+    pub async fn save_user_instructions(&self, content: &str) -> Result<Value, ServiceError> {
+        if content.len() > USER_INSTRUCTIONS_MAX_BYTES {
+            return Err(ServiceError::new(format!(
+                "user instructions exceed the {} byte limit the Agent reads",
+                USER_INSTRUCTIONS_MAX_BYTES
+            ))
+            .with_code(USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE));
+        }
+        let file = self.agent_user_instructions_file();
+        atomic_write_text(&file, content).await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = tokio::fs::metadata(&file).await?.permissions();
+            permissions.set_mode(0o600);
+            tokio::fs::set_permissions(&file, permissions).await?;
+        }
+        Ok(serde_json::json!({
+            "filePath": file.to_string_lossy(),
+        }))
+    }
+
     async fn read_settings(&self) -> (Value, bool) {
         let file = self.paths().settings_file();
         let Some(raw) = self.read_raw(&file).await else {
@@ -223,6 +272,11 @@ impl Channel for SettingService {
                 Ok(WireValue::Json(
                     self.ensure_default_project(&homedir).await?,
                 ))
+            }
+            "getUserInstructions" => Ok(WireValue::Json(self.get_user_instructions().await?)),
+            "saveUserInstructions" => {
+                let content = args.required_string(0, "content")?;
+                Ok(WireValue::Json(self.save_user_instructions(&content).await?))
             }
             other => Err(ChannelFailure::method_not_found(other)),
         }
@@ -400,6 +454,63 @@ mod tests {
         let home = root.join("home");
         let data = root.join("data");
         (AppPaths::new(&home, &data), root)
+    }
+
+    #[tokio::test]
+    async fn user_instructions_missing_file_reads_as_empty() {
+        let (paths, root) = temp_paths("user-instructions-missing");
+        let service = SettingService::new(paths.clone());
+        let result = service.get_user_instructions().await.expect("get");
+        assert_eq!(result["content"], json!(""));
+        let file = paths.home_dir().join(".zcode").join("AGENTS.md");
+        assert_eq!(result["filePath"], json!(file.to_string_lossy()));
+        assert!(!file.is_file(), "read must not create the file");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn user_instructions_save_then_get_round_trips() {
+        let (paths, root) = temp_paths("user-instructions-roundtrip");
+        let service = SettingService::new(paths.clone());
+        let saved = service
+            .save_user_instructions("# my instructions\n- be terse")
+            .await
+            .expect("save");
+        let file = paths.home_dir().join(".zcode").join("AGENTS.md");
+        assert_eq!(saved["filePath"], json!(file.to_string_lossy()));
+        assert!(file.is_file(), "save must create the file");
+        let result = service.get_user_instructions().await.expect("get");
+        assert_eq!(result["content"], json!("# my instructions\n- be terse"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).expect("meta").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "custom instructions must be private");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn user_instructions_save_rejects_over_limit_with_code() {
+        let (paths, root) = temp_paths("user-instructions-toolarge");
+        let service = SettingService::new(paths.clone());
+        let oversized = "a".repeat(USER_INSTRUCTIONS_MAX_BYTES + 1);
+        let error = service
+            .save_user_instructions(&oversized)
+            .await
+            .expect_err("must reject over-limit");
+        assert_eq!(
+            error.code.as_deref(),
+            Some(&json!(USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE)),
+            "over-limit save must carry the too-large code"
+        );
+        // Exactly at the limit is allowed.
+        let at_limit = "a".repeat(USER_INSTRUCTIONS_MAX_BYTES);
+        service
+            .save_user_instructions(&at_limit)
+            .await
+            .expect("at-limit content is allowed");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

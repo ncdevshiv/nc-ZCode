@@ -22,12 +22,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { toast } from "@/components/ui/toast.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -663,33 +658,41 @@ export function WorkspaceFileTree({
             {workspaceTitle}
           </h3>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
-              aria-label={intl.formatMessage({ id: "common.more" })}
-              title={intl.formatMessage({ id: "common.more" })}
-            >
-              <Ellipsis className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem
-              disabled={!canOpenInFileManager}
-              onSelect={() => void handleOpenInFileManager()}
-            >
-              <FolderOpen className="size-4" />
-              {fileManagerLabel}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void handleCopyPath()}>
-              <Copy className="size-4" />
-              {intl.formatMessage({ id: "appHeader.copyPath" })}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Dropdown
+          trigger={["click"]}
+          placement="bottomRight"
+          classNames={{ root: "w-48" }}
+          menu={{
+            items: [
+              {
+                key: "open-in-file-manager",
+                icon: <FolderOpen className="size-4" />,
+                label: fileManagerLabel,
+                disabled: !canOpenInFileManager,
+              },
+              {
+                key: "copy-path",
+                icon: <Copy className="size-4" />,
+                label: intl.formatMessage({ id: "appHeader.copyPath" }),
+              },
+            ],
+            onClick: ({ key }) => {
+              if (key === "open-in-file-manager") void handleOpenInFileManager();
+              else if (key === "copy-path") void handleCopyPath();
+            },
+          }}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
+            aria-label={intl.formatMessage({ id: "common.more" })}
+            title={intl.formatMessage({ id: "common.more" })}
+          >
+            <Ellipsis className="size-3.5" />
+          </Button>
+        </Dropdown>
         {treeData.gitStatusAvailable ? (
           <ControlHintTooltip
             title={intl.formatMessage({

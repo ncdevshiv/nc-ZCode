@@ -105,7 +105,7 @@ async fn next_binary(socket: &mut Socket) -> Vec<u8> {
 
 async fn send_payload(socket: &mut Socket, payload: &[u8]) {
     socket
-        .send(Message::Binary(encode_frame(payload).into()))
+        .send(Message::Binary(encode_frame(payload)))
         .await
         .expect("send");
 }
@@ -190,11 +190,11 @@ async fn fragmented_and_coalesced_frames_are_reassembled() {
     // Fragment one frame across two WebSocket messages.
     let split = frame_a.len() / 2;
     socket
-        .send(Message::Binary(frame_a[..split].to_vec().into()))
+        .send(Message::Binary(frame_a[..split].to_vec()))
         .await
         .expect("send fragment 1");
     socket
-        .send(Message::Binary(frame_a[split..].to_vec().into()))
+        .send(Message::Binary(frame_a[split..].to_vec()))
         .await
         .expect("send fragment 2");
     let first = ChannelMessage::decode(&next_payload(&mut socket).await).expect("decode");
@@ -207,7 +207,7 @@ async fn fragmented_and_coalesced_frames_are_reassembled() {
     let mut coalesced = encode_frame(&request_a);
     coalesced.extend_from_slice(&encode_frame(&request_b));
     socket
-        .send(Message::Binary(coalesced.into()))
+        .send(Message::Binary(coalesced))
         .await
         .expect("send coalesced");
     let mut ids = Vec::new();

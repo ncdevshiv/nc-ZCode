@@ -83,6 +83,7 @@ async fn a_turn_records_a_persisted_paginated_event_ledger() {
         Some(provider),
         true,
         vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
     )
     .expect("host");
     server.set_inline_responses(true);
@@ -193,8 +194,15 @@ async fn a_turn_records_a_persisted_paginated_event_ledger() {
     // Persistence: a fresh host over the same data dir replays the same ledger.
     drop(server);
     let provider = ProviderConfig::load(&config_path).expect("provider config");
-    let (restarted, _outbox) =
-        HostServer::new(workspace, data_dir, Some(provider), true, vec![]).expect("restart");
+    let (restarted, _outbox) = HostServer::new(
+        workspace,
+        data_dir,
+        Some(provider),
+        true,
+        vec![],
+        nc_code_host::nc_tools::NcToolset::Curated,
+    )
+    .expect("restart");
     restarted.set_inline_responses(true);
     let replayed = restarted
         .session_events(&session_id, 0, None)

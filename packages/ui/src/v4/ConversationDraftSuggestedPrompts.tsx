@@ -1,23 +1,13 @@
 import { useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog.js";
+import { Modal } from "antd";
 /* New task 草稿页推荐提示词入口。
    推荐配置来自 Client Scenes 的 draft-suggestion scene。 */
 import type { CSSProperties } from "react";
 import { X, Check, Info, LoaderCircle, SquareCode, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ClientSceneLucideIcon } from "@/components/ClientSceneLucideIcon.js";
-import { Button } from "@/components/ui/button.js";
+import { Button, Popover } from "antd";
 import { cn } from "@/components/lib/utils.js";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   resolveDraftSuggestedPromptText,
@@ -95,31 +85,11 @@ function DraftSuggestedPluginActionPopoverContent({
   );
 
   return (
-    <PopoverContent
-      side="bottom"
-      align="center"
-      sideOffset={6}
-      collisionPadding={16}
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      onCloseAutoFocus={(event) => event.preventDefault()}
-      onEscapeKeyDown={(event) => event.preventDefault()}
-      onFocusOutside={(event) => event.preventDefault()}
-      onPointerDownOutside={(event) => {
-        const isPrimaryPointer = event.detail.originalEvent.button === 0;
-        if (!isConfirmation || !state.onDismiss || !isPrimaryPointer) {
-          event.preventDefault();
-          return;
-        }
-        state.onDismiss();
-      }}
+    <div
       data-draft-suggested-plugin-popover={state.phase}
       data-draft-suggested-plugin-popover-offset="9"
       data-anchor-item-id={state.anchorItemId}
-      className={cn(
-        // 固定 80px 确认态只容得下一行标题，较长的本地化 Plugin 名称换行后会把按钮挤出并被裁切。
-        "h-auto w-60 max-w-[calc(100vw-2rem)] border-popover-border bg-popover p-3 shadow-md",
-        isConfirmation ? "gap-3" : "gap-0",
-      )}
+      className={cn("flex min-w-0 flex-col", isConfirmation ? "gap-3" : "gap-0")}
     >
       {/* Plugin 名称、状态和按钮不压进同一横排、不从锚点上方展开：遵循设计稿的确认/结果两种结构。 */}
       <div
@@ -158,17 +128,11 @@ function DraftSuggestedPluginActionPopoverContent({
         )}
       </div>
       {isConfirmation && state.actionLabel && state.onAction ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="default"
-          className="self-end"
-          onClick={state.onAction}
-        >
+        <Button size="small" type="primary" className="self-end" onClick={state.onAction}>
           {state.actionLabel}
         </Button>
       ) : null}
-    </PopoverContent>
+    </div>
   );
 }
 
@@ -186,6 +150,18 @@ export function ConversationDraftSuggestedPrompts({
   const { locale, intl } = useZCodeIntl();
   const [confirmClose, setConfirmClose] = useState(false);
 
+  // antd Popover 无 Esc/焦点移出关闭；trigger 为空数组后 onOpenChange(false) 仅来自外部交互：
+  // 非确认态一律忽略（等价原 onFocusOutside/onPointerDownOutside 的 preventDefault），确认态外点 dismiss。
+  const handlePluginActionPopoverOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && pluginActionPopover?.phase === "confirmation") {
+      pluginActionPopover.onDismiss?.();
+    }
+  };
+  const pluginActionPopoverClassNames = {
+    container:
+      "!h-auto !w-60 !max-w-[calc(100vw-2rem)] !rounded-xl !border !border-popover-border !bg-popover !p-3 !text-ui-base !text-popover-foreground",
+  };
+
   if (items.length === 0) return null;
 
   if (layout === "list") {
@@ -199,10 +175,9 @@ export function ConversationDraftSuggestedPrompts({
           <div className="flex shrink-0 items-center gap-2">
             {onRefresh ? (
               <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="px-0 text-ui-sm text-foreground-subtle"
+                type="link"
+                size="small"
+                className="h-auto px-0 text-ui-sm text-foreground-subtle"
                 disabled={disabled || refreshDisabled}
                 onClick={onRefresh}
               >
@@ -211,72 +186,69 @@ export function ConversationDraftSuggestedPrompts({
             ) : null}
             {onClose ? (
               <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
+                type="text"
+                size="small"
                 disabled={disabled || refreshDisabled}
                 aria-label={intl.formatMessage({ id: "chat.officeSuggestions.closeTitle" })}
+                icon={<X className="size-4" />}
                 onClick={() => setConfirmClose(true)}
-              >
-                <X className="size-4" />
-              </Button>
+              />
             ) : null}
           </div>
         </div>
-        <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {intl.formatMessage({ id: "chat.officeSuggestions.closeTitle" })}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {intl.formatMessage({ id: "chat.officeSuggestions.closeDescription" })}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{intl.formatMessage({ id: "common.cancel" })}</AlertDialogCancel>
-              <AlertDialogAction onClick={onClose}>
-                {intl.formatMessage({ id: "common.confirm" })}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <Modal
+          open={confirmClose}
+          onCancel={() => setConfirmClose(false)}
+          title={intl.formatMessage({ id: "chat.officeSuggestions.closeTitle" })}
+          width={448}
+          closable={false}
+          okText={intl.formatMessage({ id: "common.confirm" })}
+          cancelText={intl.formatMessage({ id: "common.cancel" })}
+          onOk={onClose}
+        >
+          {intl.formatMessage({ id: "chat.officeSuggestions.closeDescription" })}
+        </Modal>
         <ul className="m-0 flex list-none flex-col p-0">
           {items.map((item) => (
             <Popover
               key={item.id}
               open={pluginActionPopover?.anchorItemId === item.id}
-              modal={false}
+              trigger={[]}
+              onOpenChange={handlePluginActionPopoverOpenChange}
+              placement="bottom"
+              arrow={false}
+              destroyOnHidden
+              classNames={pluginActionPopoverClassNames}
+              content={
+                pluginActionPopover && pluginActionPopover.anchorItemId === item.id ? (
+                  <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
+                ) : null
+              }
             >
               <li>
-                <PopoverAnchor asChild>
-                  <button
-                    type="button"
-                    data-draft-suggested-prompt={item.id}
-                    disabled={!onSelect || disabled}
-                    onClick={() => onSelect?.(item)}
-                    className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-ui-base text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
-                  >
-                    <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-px">
-                      <img
-                        src={item.iconUrl}
-                        alt=""
-                        draggable={false}
-                        className={cn(
-                          "shrink-0 rounded-sm object-contain",
-                          // GitHub 素材自带白色方形底，再缩小一圈以露出与其他图标一致的外层留白。
-                          item.iconUrl?.includes("/github/icon.png") ? "size-4.5" : "size-full",
-                        )}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1 break-words">
-                      {resolveDraftSuggestedPromptText(item.label, locale)}
-                    </span>
-                  </button>
-                </PopoverAnchor>
-                {pluginActionPopover?.anchorItemId === item.id ? (
-                  <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
-                ) : null}
+                <button
+                  type="button"
+                  data-draft-suggested-prompt={item.id}
+                  disabled={!onSelect || disabled}
+                  onClick={() => onSelect?.(item)}
+                  className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-ui-base text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
+                >
+                  <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-px">
+                    <img
+                      src={item.iconUrl}
+                      alt=""
+                      draggable={false}
+                      className={cn(
+                        "shrink-0 rounded-sm object-contain",
+                        // GitHub 素材自带白色方形底，再缩小一圈以露出与其他图标一致的外层留白。
+                        item.iconUrl?.includes("/github/icon.png") ? "size-4.5" : "size-full",
+                      )}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {resolveDraftSuggestedPromptText(item.label, locale)}
+                  </span>
+                </button>
               </li>
             </Popover>
           ))}
@@ -301,47 +273,51 @@ export function ConversationDraftSuggestedPrompts({
           const label = resolveDraftSuggestedPromptText(item.label, locale);
           const isPopoverAnchor = pluginActionPopover?.anchorItemId === item.id;
           return (
-            <Popover key={item.id} open={isPopoverAnchor} modal={false}>
-              {/* 只在 Popover 打开时才包 Root/Anchor 会重挂按钮并重播 waterfall，
-                  Radix 因而连续测量到带 translateY 的锚点。所有推荐项从首次渲染起保持同一结构。 */}
-              <PopoverAnchor
-                asChild
+            // 所有推荐项从首次渲染起保持同一 Popover 结构，避免条件挂载重播 waterfall 动画。
+            <Popover
+              key={item.id}
+              open={isPopoverAnchor}
+              trigger={[]}
+              onOpenChange={handlePluginActionPopoverOpenChange}
+              placement="bottom"
+              arrow={false}
+              destroyOnHidden
+              classNames={pluginActionPopoverClassNames}
+              content={
+                pluginActionPopover && pluginActionPopover.anchorItemId === item.id ? (
+                  <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
+                ) : null
+              }
+            >
+              <button
+                type="button"
                 data-slot="button"
+                data-draft-suggested-prompt={item.id}
                 data-draft-suggested-plugin-popover-anchor={isPopoverAnchor ? "true" : undefined}
+                aria-label={label}
+                title={label}
+                disabled={!onSelect || disabled}
+                onClick={onSelect ? () => onSelect(item) : undefined}
+                className="zcode-draft-prompt-waterfall group/button flex h-8 min-w-0 items-center justify-start gap-1.5 overflow-hidden rounded-lg border border-border bg-background px-3 text-left text-ui-caption font-normal leading-4.5 text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused disabled:opacity-50"
+                style={
+                  {
+                    "--zcode-draft-prompt-waterfall-delay": `${index * 65}ms`,
+                  } as CSSProperties
+                }
               >
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  data-draft-suggested-prompt={item.id}
-                  aria-label={label}
-                  title={label}
-                  disabled={!onSelect || disabled}
-                  onClick={onSelect ? () => onSelect(item) : undefined}
-                  className="zcode-draft-prompt-waterfall h-8 min-w-0 justify-start gap-1.5 overflow-hidden rounded-lg px-3 text-left text-ui-caption font-normal leading-4.5 text-foreground"
-                  style={
-                    {
-                      "--zcode-draft-prompt-waterfall-delay": `${index * 65}ms`,
-                    } as CSSProperties
-                  }
+                <span
+                  data-draft-suggested-prompt-icon="true"
+                  className="flex size-4 shrink-0 items-center justify-center text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
                 >
-                  <span
-                    data-draft-suggested-prompt-icon="true"
-                    className="flex size-4 shrink-0 items-center justify-center text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
-                  >
-                    <DraftSuggestedPromptIcon name={item.iconName} />
-                  </span>
-                  <span
-                    data-draft-suggested-prompt-text="true"
-                    className="min-w-0 max-w-64 truncate text-ui-base text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
-                  >
-                    {label}
-                  </span>
-                </Button>
-              </PopoverAnchor>
-              {isPopoverAnchor ? (
-                <DraftSuggestedPluginActionPopoverContent state={pluginActionPopover} />
-              ) : null}
+                  <DraftSuggestedPromptIcon name={item.iconName} />
+                </span>
+                <span
+                  data-draft-suggested-prompt-text="true"
+                  className="min-w-0 max-w-64 truncate text-ui-base text-foreground opacity-70 transition-opacity group-hover/button:opacity-100 motion-reduce:transition-none"
+                >
+                  {label}
+                </span>
+              </button>
             </Popover>
           );
         })}

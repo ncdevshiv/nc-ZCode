@@ -53,6 +53,14 @@ pub struct StoreSnapshot {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_model_selection: Option<Value>,
+    /// Fallback model used when the main model fails at request time. `None` = no fallback
+    /// configured. Mirrors the reference's `modelFallbackSelection` personal-provider field.
+    #[serde(
+        rename = "modelFallbackSelection",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model_fallback_selection: Option<Value>,
 }
 
 impl Default for StoreSnapshot {
@@ -63,6 +71,7 @@ impl Default for StoreSnapshot {
             providers: Vec::new(),
             provider_order: Vec::new(),
             default_model_selection: None,
+            model_fallback_selection: None,
         }
     }
 }

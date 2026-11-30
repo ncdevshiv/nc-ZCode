@@ -1,3 +1,4 @@
+// antd 迁移说明：保留 cmdk。命令面板（检索、分组、键盘导航）无 antd 等价物。
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 

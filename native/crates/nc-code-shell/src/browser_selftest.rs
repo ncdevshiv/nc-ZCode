@@ -506,6 +506,9 @@ fn run_sequence(handle: &tauri::AppHandle) -> Result<Vec<String>, String> {
         browser: Some(Arc::new(ShellBrowserPort::new(registry_for_tool))),
         computer: None,
         offpeak: None,
+        // 自检只驱动 Browser 工具；zvec/kernel 能力未装配，按约定 None 即 fail-closed。
+        zvec: None,
+        kernel: None,
     };
     let tool_output = tauri::async_runtime::block_on(
         BrowserTool.execute(&json!({ "method": "getState" }), &tool_ctx),

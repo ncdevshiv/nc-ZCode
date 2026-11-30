@@ -18,6 +18,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["full"] }
 
+# Vendored build fix: upstream esaxx-rs compiles its C++ with the static CRT
+# (`/MT`), which fails to link against the dynamically-linked onnxruntime objects
+# that `ort` ships for the local embedding model (LNK2038 RuntimeLibrary
+# mismatch). The only change vs crates.io 0.1.10 is `static_crt(true)` →
+# `static_crt(false)` in build.rs; see specs/zvec-vector-store.md §7.
+[patch.crates-io]
+esaxx-rs = { path = "third-party/esaxx-rs" }
+
 # Profiles are the primary defence against target/ growth. Measured baseline
 # (2026-11-08, docs/engineering/resource-budget.md): 797 `.pdb` files / 63.7 GB and
 # 51 GB of incremental sessions under `native/target/debug`, driven by the

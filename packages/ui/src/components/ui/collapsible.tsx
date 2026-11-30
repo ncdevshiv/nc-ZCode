@@ -1,3 +1,5 @@
+// antd 迁移说明：保留 Radix。行内展开/收起披露控件；antd Collapse 是
+// 手风琴范式，语义不匹配。
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import { cn } from "../lib/utils.js";
 

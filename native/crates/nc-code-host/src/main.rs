@@ -86,12 +86,17 @@ async fn main() {
 
     let _ = std::fs::create_dir_all(args.data_dir.join("sessions"));
 
+    // 模型面默认 full：模型自主、独立、并行地拿到内核全部工具（用户裁决，
+    // RUST-PORT-LOG ENTRY 170）。curated 裁剪档只在显式需要压提示词成本时启用。
+    let nc_toolset = nc_code_host::nc_tools::NcToolset::Full;
+
     let (server, mut outbox): (Arc<HostServer>, UnboundedReceiver<String>) = HostServer::new(
         args.workspace.clone(),
         args.data_dir.clone(),
         provider,
         args.full_access,
         args.mcp_servers.clone(),
+        nc_toolset,
     )
     .unwrap_or_else(|error| {
         eprintln!("[zcode-host] startup failed: {error}");

@@ -1,3 +1,4 @@
+// antd 迁移说明：保留。antd 没有 ScrollArea 等价组件。
 "use client";
 
 import * as React from "react";

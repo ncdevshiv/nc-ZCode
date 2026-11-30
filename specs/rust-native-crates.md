@@ -464,3 +464,233 @@ Live Windows result (WebView2, real MediaRecorder):
 `ffprobe` on a kept artifact: `codec_name=vp9`, `width=800`, `height=600`,
 `format_name=matroska,webm`, `duration ~1.95s`. Set
 `ZCODE_RECORDING_SELFTEST_KEEP=1` to keep the workspace for inspection.
+
+## nc-tools integration policy (2026-11-14)
+
+Correction to earlier entries: the linked nc-tools kernel exposes **169**
+typed tools (frozen in `nc-tools/conformance/golden/tools.json`), not 89; the
+"89" figures above are historical counts from an earlier SDK revision.
+
+### Ownership and surfaces
+
+- `nc_code_host::nc_tools` owns the **model-facing projection** of the kernel:
+  name sanitization (`fs.read` → `fs_read`), alias registration (`fs.read`
+  resolves to `fs_read`), and the `ToolContract` shown to the provider.
+- The `Kernel` (nct-core) is the **execution engine**. It stays unfiltered:
+  `WebSearch`'s backend calls `net.search` through the shared `Arc<Kernel>`
+  directly (host assembly in `lib.rs`), so surface curation must happen in
+  `tools_from_kernel*`, never via `Kernel::set_tool_filter` (which only gates
+  listing anyway — `Kernel::call` bypasses it).
+- One kernel per session/workspace; the journal at
+  `<workspace>/.nc-tools/journal.jsonl` is a separate fact chain from the
+  zcode transcript. Kernel init failure fails host startup — no partial tool
+  surface (a missing tool reads to the model as "capability does not exist",
+  which is worse than a loud startup failure).
+
+### Contract mapping (honest metadata)
+
+- `read_only` = `!nct_core::policy::mutating(kernel_name)` with one exception:
+  `batch.execute` always declares `read_only = false` (the wrapper can run
+  mutating nested calls); its per-invocation classification uses
+  `policy::batch_mutates(input)` via `is_read_only_invocation`, so a pure
+  read batch needs no approval while a mutating batch prompts.
+- Unknown/unclassified kernel tools are treated as mutating (fail-closed),
+  matching `policy::mutating`.
+- `destructive` stays `false`: the upstream policy table distinguishes only
+  mutating vs read-only, and the host does not invent a stronger claim.
+  Approval gating keys off `needs_approval()` = `!read_only`.
+- Consequence (intended): kernel mutations (`fs_write`, `git_push`,
+  `patch_commit`, …) now go through the same permission gate as first-party
+  `Write`/`Edit` (Ask with an interactive client, Deny headless without
+  `--full-access`), and `file_ledger::capture_before` records them, making
+  those changes rewindable.
+- Per-family limits replace the previous flat 120 s / 4 MB: `net.*` 300 s /
+  8 MB, `browser.*` 180 s / 8 MB, `mobile.*` 180 s / 4 MB, default 120 s /
+  4 MB; `max_model_bytes` 256 KiB everywhere. Note: `timeout_ms` remains
+  declarative metadata today (the turn loop does not enforce it for any tool,
+  first-party included); enforcement is future work, not part of this policy.
+
+### Toolset profiles
+
+- `NcToolset::Full` (default, 2026-11-19) exposes everything the kernel
+  registers: the model can use every ported tool autonomously, independently
+  and in parallel. Hiding long-tail tools behind a trim defeats the purpose of
+  porting them, so the default surface is the full engine registry; the
+  first-party `Read`/`Edit`/`Bash`/`WebFetch`/`WebSearch`/`Browser` tools
+  remain registered alongside as the trained-name superset.
+- `NcToolset::Curated` is an explicit opt-in trim for deployments that must
+  bound prompt cost: families `patch`, `search`, `code`, `text`, `git`,
+  `proc`, `sys`, `batch`, plus the read-side `fs.*` tools (`fs.read`,
+  `fs.readMany`, `fs.readRange`, `fs.readBytes`, `fs.viewImage`, `fs.list`,
+  `fs.tree`, `fs.stat`, `fs.hash`, `fs.watch`). Single-path discipline under
+  this profile is advisory; authorization is enforced by `full_access` /
+  approval, never by hiding tools from an already-authorized model.
+- Configuration: `HostServer::new` takes the parsed `NcToolset`; binaries
+  default to `Full`. `NcToolset::parse("curated")` opts into the trim profile;
+  unknown values are an error (fail-closed), not a silent fallback.
+- Per-session/per-actor trimming continues to use the existing
+  `ToolRegistry::without`/`only` scoping; the toolset only decides the
+  session-level default surface.
+
+### Acceptance scenarios
+
+1. Curated registry contains `fs_read`, `git_status`, `patch_apply`,
+   `batch_execute`; aliases `fs.read` etc. resolve; it does not contain
+   `proc_spawn` (absorbed by first-party `Bash` argv), `fs_write`,
+   `browser_open`, `net_fetch`, `mobile_install`, `todo_write`, `agent_lock`,
+   `db_query`, `pty_open`.
+2. Full registry (the default surface) is a superset containing `fs_write`,
+   `browser_open`, `net_fetch`, `proc_spawn`.
+3. `NcTool("fs.write").contract()` → `read_only=false`, `needs_approval()`;
+   `NcTool("fs.read")` → `read_only=true`.
+4. `batch.execute` with only read nested calls → `is_read_only_invocation`
+   true; with an `fs.write` nested call → false.
+5. Headless host without `--full-access`: `fs_write` is denied; with
+   `--full-access`: allowed and captured by the file ledger.
+6. WebSearch still works under `Curated` (kernel backend unfiltered); the
+   `Full` default additionally exposes `net.search` itself to the model.
+
+### Tool disclosure (search + activate, 2026-11-19)
+
+Problem: `NcToolset::Full` ships all 169 kernel tool schemas in every model
+request (~4.9 KB of `tools` payload per turn measured; curated = 53 tools /
+~1.5 KB). Trimming (curated) hides capability; always-full pays for every
+schema every turn. Disclosure keeps the full toolset while shrinking the
+per-turn payload.
+
+Mechanism (three tiers, deterministic, no config flag):
+
+1. **Always loaded** — the first-party core the model uses every turn
+   (`Read`, `Edit`, `Bash`, `WebFetch`, `WebSearch`, `Browser`, `ApplyPatch`,
+   `Task`, `TodoWrite`/`TodoRead`, `Skill`, …) plus one new meta-tool
+   `ToolSearch`. Full schemas in every request.
+2. **Catalog** — every registered tool not in the core set appears only as a
+   one-line `name → purpose` entry inside the `ToolSearch` index. Its full
+   schema is NOT sent.
+3. **Activated** — when the model calls `ToolSearch { query }`, the host
+   returns the matching tools with their FULL contracts and adds them to the
+   session activation set. From the next round on they behave exactly like
+   core tools (authorized, parallel-safe, audited).
+
+Invariants:
+
+- Capability is unchanged: every registered tool is reachable; the model
+  autonomously pulls what it needs. `NcToolset` (Curated/Full) continues to
+  decide what is *registered*; disclosure only decides what is *advertised*.
+- Activation is per session and monotonic within a turn (re-searching is
+  idempotent). No cross-session leakage.
+- `ToolSearch` is read-only and never needs approval; activating a tool does
+  not authorize it — the normal read_only/full_access/ask gate still runs at
+  call time.
+- Telemetry: the turn loop records `tools.arrayBytes`, `tools.advertised`,
+  `tools.activated`, `tools.searchCalls` span attributes so the saving is
+  measured (W4 pipeline), not assumed.
+- Failure model: unknown query returns an empty match list with guidance,
+  never a fabricated tool. A call to a not-yet-activated tool fails with the
+  existing `no tool named X` error text plus a hint to call `ToolSearch`.
+
+Acceptance scenarios:
+
+1. Before any `ToolSearch` call, the provider `tools` array contains the core
+   set + `ToolSearch` only; `net_search` is absent but `net.search` resolves
+   through the registry.
+2. `ToolSearch` with a query matching `net.search` returns its full contract
+   in the result and the next `tool_definitions()` projection includes it.
+3. Calling a catalog-only tool before activation returns the typed
+   `no tool named` error (model can recover via `ToolSearch`).
+4. Activated tools persist for the rest of the session across turns.
+5. `Disclosure::All` (tests, small surfaces) projects exactly what
+   `tool_definitions()` does today — byte-identical behavior to ENTRY 170.
+## First-party tool absorption (2026-11-14, phase 2)
+
+Goal: one tool name per capability with the best implementation inside — the
+model keeps the `Read`/`Edit`/`Grep`/`Bash` names it is trained on, and those
+handlers gain the kernel's superior mechanics as parameters. The kernel-tool
+surface then shrinks instead of competing. This is the "better than the
+combination" end-state: nc-tools' engine behind zcode's interface.
+
+### Rules
+
+- New parameters are additive and optional; existing call shapes keep their
+  exact meaning (non-breaking).
+- A first-party tool may only reach the kernel through the shared
+  `Arc<Kernel>` injected into `ToolContext` (`kernel` field, same instance the
+  `NcTool` proxies and the WebSearch backend use). No second kernel.
+- `read_state` (read-before-edit) and `resolve_workspace_path` containment
+  apply to every absorbed path — kernel convenience never bypasses zcode's
+  path policy.
+- New capabilities that need no shell stay no-shell: batch reads and multi-file
+  patches run through the kernel's typed handlers, not by synthesizing shell
+  commands.
+- The kernel surface shrinks in the same change that grows the first-party
+  tool: absorbed kernel tools leave the Curated profile so the registry gets
+  smaller, not bigger.
+
+### Read (fs_tools.rs)
+
+- `paths: string[]` (1–50): batch read; output is a JSON array of per-file
+  results `{filePath, content?, error?}`; per-file failures do not abort the
+  batch. Backed by kernel `fs.readMany` semantics, implemented through
+  `fs.read` calls so line formatting stays identical to single reads.
+- `range: {start, end}` (0-based byte offsets, end exclusive): byte-range read
+  for large/binary files via kernel `fs.readRange` semantics; returns base64
+  when the slice is not valid UTF-8. Mutually exclusive with `offset`/`limit`.
+
+### Edit (fs_tools.rs)
+
+- `dryRun: true`: validate without writing — every `old_string` must exist with
+  the expected occurrence count; returns what would change. Backed by the same
+  occurrence logic as apply (kernel `patch.check` semantics).
+- `edits: [{file_path, old_string, new_string, replace_all?}]` (1–50): atomic
+  multi-file edit. All files are validated first (read-before-edit enforced per
+  file, every old_string found); only then are writes applied. Backed by kernel
+  `patch.applyMany` semantics. The single-file shape remains the degenerate
+  case.
+
+### Grep (search_tools.rs)
+
+- `semantic: true` (optional): route the query through kernel
+  `search.semantic` (local MiniLM via candle; model files download from
+  huggingface.co on first use into `.nc-tools/model-cache`). Returns
+  `{file, symbol, symbolKind, lineStart, lineEnd, score}` hits. This is
+  explicit opt-in, never an automatic fallback — a semantic search silently
+  downloading a model on first miss would be a surprising network side effect
+  for a "read-only" tool. The result stays read-only (`net` scope for the
+  download is declared on the kernel side; the zcode tool remains read_only).
+
+### Bash (bash.rs)
+
+- `argv: string[]` (with `command` absent): typed spawn with no shell — the
+  argv goes straight to the OS (kernel `proc.spawn` semantics: no injection
+  surface, structured stdout/stderr/exitCode). `timeoutMs` (100–600000)
+  applies. Read-only classification for `argv` mode uses the same conservative
+  static-argv table as shell mode.
+- Shell mode (`command`) is unchanged.
+
+### Curated surface after absorption
+
+Removed from Curated (now reachable through first-party tools): `fs.readMany`,
+`fs.readRange`, `fs.readBytes`, `patch.check`, `patch.applyMany`, `proc.spawn`.
+Kept in Curated: everything else from the phase-1 list (single-file `fs.read`,
+`patch.apply`/`stage`/`commit` for reviewable change-sets, `search.semantic`
+direct access, `code.*`, `git.*`, `proc.*` beyond spawn, `sys.*`, `batch.execute`).
+
+### Acceptance scenarios
+
+1. `Read {paths: [a, b, missing]}` → array with two contents and one error;
+   single-file shape unchanged.
+2. `Read {file_path, range: {start: 0, end: 16}}` on a text file → first 16
+   bytes; on a binary file → base64.
+3. `Edit {file_path, old_string, new_string, dryRun: true}` → reports the
+   would-be change, file content unchanged on disk.
+4. `Edit {edits: [f1, f2]}` where f2's old_string is missing → nothing is
+   written (atomic), typed error names f2.
+5. `Grep {pattern, semantic: true}` → symbol-level hits; without the flag the
+   behavior is byte-identical to today.
+6. `Bash {argv: ["node", "--version"]}` → structured exitCode/stdout, no shell
+   involved; `Bash {command: ...}` unchanged.
+7. Registry under Curated no longer lists `fs_readMany`, `patch_check`,
+   `patch_applyMany`, `proc_spawn`; still lists `fs_read`, `patch_apply`,
+   `search_semantic`.
+8. All new parameters work headless with `--full-access` and ask/deny under the
+   normal permission model (reads allowed, writes gated).

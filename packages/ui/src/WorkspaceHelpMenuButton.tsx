@@ -1,3 +1,5 @@
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import {
   DesktopCommandIds,
   TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
@@ -15,13 +17,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { cn } from "@/components/lib/utils.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
@@ -63,10 +58,95 @@ export function WorkspaceHelpMenuButton({
     void platform.executeDesktopCommand(DesktopCommandIds.ShowAbout);
   };
 
+  const items: MenuProps["items"] = [
+    {
+      key: "docs",
+      icon: <BookOpenIcon className="size-4" />,
+      label: intl.formatMessage({ id: "workspaceHeader.help.docs" }),
+    },
+    {
+      key: "community",
+      icon: <UsersIcon className="size-4" />,
+      label: intl.formatMessage({ id: "workspaceHeader.help.community" }),
+    },
+    {
+      key: "issueReport",
+      icon: <MessageSquareIcon className="size-4" />,
+      label: intl.formatMessage({ id: "workspaceHeader.help.issueReport" }),
+    },
+    {
+      key: "productRequest",
+      icon: <LightbulbIcon className="size-4" />,
+      label: intl.formatMessage({ id: "workspaceHeader.help.productRequest" }),
+    },
+    // Windows/Linux 没有原生菜单栏，自绘标题栏箭头菜单也已下线，
+    // 资源管理器只能从这里进；Web 端没有该窗口，不渲染。
+    ...(isDesktop
+      ? [
+          { type: "divider" as const },
+          {
+            key: "resourceManager",
+            icon: <ActivityIcon className="size-4" />,
+            label: intl.formatMessage({ id: "titleBar.menu.help.resourceManager" }),
+            "data-testid": TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
+          },
+          ...(updateMenu.visible
+            ? [
+                {
+                  key: "checkUpdates",
+                  icon: <RefreshCwIcon className="size-4" />,
+                  disabled: updateMenu.disabled,
+                  label:
+                    updateMenu.labelId === "desktopMenu.help.restartToUpdate" ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="whitespace-nowrap">
+                          {intl.formatMessage({ id: "desktopMenu.help.restartUpdateAction" })}
+                        </span>
+                        <Badge
+                          variant="secondary"
+                          className="h-4 px-1.5 py-0 bg-success/10 text-success"
+                        >
+                          {updateMenu.labelValues?.version}
+                        </Badge>
+                      </span>
+                    ) : (
+                      intl.formatMessage({ id: updateMenu.labelId }, updateMenu.labelValues)
+                    ),
+                },
+              ]
+            : []),
+          {
+            key: "about",
+            icon: <InfoIcon className="size-4" />,
+            label: intl.formatMessage({ id: "titleBar.menu.help.about" }),
+          },
+        ]
+      : []),
+  ];
+  const itemActions: Record<string, () => void> = {
+    docs: helpMenuActions.openProductDocs,
+    community: handleOpenCommunity,
+    issueReport: helpMenuActions.openIssueReport,
+    productRequest: openFeatureRequest,
+    resourceManager: handleOpenResourceManager,
+    checkUpdates: () => updateMenu.checkForUpdates(),
+    about: handleShowAbout,
+  };
+
   return (
-    <DropdownMenu>
-      <ControlHintTooltip title={helpMenuLabel} side="bottom">
-        <DropdownMenuTrigger asChild>
+    <Dropdown
+      trigger={["click"]}
+      // 原 align="end" + side="bottom" → antd 右下弹出。
+      placement="bottomRight"
+      menu={{
+        items,
+        onClick: ({ key }) => itemActions[String(key)]?.(),
+      }}
+    >
+      {/* ControlHintTooltip 不转发 ref/触发器属性，Dropdown 需要能接收 ref 的 DOM 子节点；
+          用 inline-flex span 承接触发器属性，气泡仍锚定按钮本身。 */}
+      <span className="inline-flex">
+        <ControlHintTooltip title={helpMenuLabel} side="bottom">
           <Button
             type="button"
             variant="ghost"
@@ -82,70 +162,8 @@ export function WorkspaceHelpMenuButton({
           >
             <CircleHelpIcon className="size-4" />
           </Button>
-        </DropdownMenuTrigger>
-      </ControlHintTooltip>
-      <DropdownMenuContent
-        align="end"
-        className="min-w-0 w-max [&_[data-slot=dropdown-menu-item]]:pr-6"
-      >
-        <DropdownMenuItem onSelect={helpMenuActions.openProductDocs}>
-          <BookOpenIcon className="size-4" />
-          {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={handleOpenCommunity}>
-          <UsersIcon className="size-4" />
-          {intl.formatMessage({ id: "workspaceHeader.help.community" })}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
-          <MessageSquareIcon className="size-4" />
-          {intl.formatMessage({ id: "workspaceHeader.help.issueReport" })}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={openFeatureRequest}>
-          <LightbulbIcon className="size-4" />
-          {intl.formatMessage({ id: "workspaceHeader.help.productRequest" })}
-        </DropdownMenuItem>
-        {/* Windows/Linux 没有原生菜单栏，自绘标题栏箭头菜单也已下线，
-            资源管理器只能从这里进；Web 端没有该窗口，不渲染。 */}
-        {isDesktop ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid={TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER}
-              onSelect={handleOpenResourceManager}
-            >
-              <ActivityIcon className="size-4" />
-              {intl.formatMessage({ id: "titleBar.menu.help.resourceManager" })}
-            </DropdownMenuItem>
-            {updateMenu.visible ? (
-              <DropdownMenuItem
-                disabled={updateMenu.disabled}
-                onSelect={updateMenu.checkForUpdates}
-              >
-                <RefreshCwIcon className="size-4" />
-                {updateMenu.labelId === "desktopMenu.help.restartToUpdate" ? (
-                  <>
-                    <span className="whitespace-nowrap">
-                      {intl.formatMessage({ id: "desktopMenu.help.restartUpdateAction" })}
-                    </span>
-                    <Badge
-                      variant="secondary"
-                      className="h-4 px-1.5 py-0 bg-success/10 text-success"
-                    >
-                      {updateMenu.labelValues?.version}
-                    </Badge>
-                  </>
-                ) : (
-                  intl.formatMessage({ id: updateMenu.labelId }, updateMenu.labelValues)
-                )}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem onSelect={handleShowAbout}>
-              <InfoIcon className="size-4" />
-              {intl.formatMessage({ id: "titleBar.menu.help.about" })}
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </ControlHintTooltip>
+      </span>
+    </Dropdown>
   );
 }

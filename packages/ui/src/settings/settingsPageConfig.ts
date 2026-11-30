@@ -7,17 +7,24 @@ import {
   Bot,
   Palette,
   Sun,
+  Activity,
   BarChart3,
   Terminal,
   AlarmClock,
   Anchor,
   Brain,
   Blocks,
+  Database,
+  Network,
   Globe2,
   Cable,
   WandSparkles,
   Keyboard,
   FileSearch,
+  Building2,
+  Paintbrush,
+  User,
+  ArrowRightLeft,
 } from "lucide-react";
 import { isSettingsSectionEnabled, type SettingsSectionId } from "@/lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
@@ -74,9 +81,27 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     groupId: "basics",
   },
   {
+    id: "personalization",
+    icon: User,
+    titleId: "settings.personalization.title",
+    groupId: "agentCapabilities",
+  },
+  {
     id: "memory",
     icon: Brain,
     titleId: "settings.memory",
+    groupId: "agentCapabilities",
+  },
+  {
+    id: "zvec",
+    icon: Database,
+    titleId: "settings.zvec",
+    groupId: "agentCapabilities",
+  },
+  {
+    id: "gortex",
+    icon: Network,
+    titleId: "settings.gortex",
     groupId: "agentCapabilities",
   },
   {
@@ -155,6 +180,32 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     icon: BarChart3,
     titleId: "settings.usageTitle",
     groupId: "dataAndStats",
+  },
+  // Span/告警诊断面板（plan W4-rest）：后端链路追踪与实时告警的 UI 出口。
+  {
+    id: "telemetry",
+    icon: Activity,
+    titleId: "telemetry.title",
+    groupId: "dataAndStats",
+  },
+  // 数据同步（SSH 远程源服务器 + 连接配置档案的本地存储）。
+  {
+    id: "dataSync",
+    icon: ArrowRightLeft,
+    titleId: "remoteSync.title",
+    groupId: "dataAndStats",
+  },
+  {
+    id: "zcorp",
+    icon: Building2,
+    titleId: "settings.zcorp.title",
+    groupId: "agentCapabilities",
+  },
+  {
+    id: "themeStudio",
+    icon: Paintbrush,
+    titleId: "settings.themeStudio.title",
+    groupId: "basics",
   },
 ];
 

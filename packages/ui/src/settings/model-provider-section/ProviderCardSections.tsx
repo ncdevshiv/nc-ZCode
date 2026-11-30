@@ -15,6 +15,7 @@ import type { ModelConnectivityResult } from "@zcode/shared";
 import type { ProviderApiType } from "@zcode/provider";
 import {
   TID_MODEL_PROVIDER_ADD_MODEL_BUTTON,
+  TID_MODEL_PROVIDER_AUTO_FETCH_BUTTON,
   TID_MODEL_PROVIDER_BASE_URL_INPUT,
   TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON,
   TID_MODEL_PROVIDER_MODEL_INPUT,
@@ -22,16 +23,18 @@ import {
   TID_MODEL_PROVIDER_NAME_INPUT,
   testId,
 } from "@zcode/shared";
-import { InfoIcon, LockKeyholeIcon, Plus, Pencil, Trash2, MoreHorizontal } from "lucide-react";
+import {
+  CloudDownload,
+  InfoIcon,
+  LockKeyholeIcon,
+  Plus,
+  Pencil,
+  Trash2,
+  MoreHorizontal,
+} from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useServices } from "@/hooks/useServices.js";
 import { TECHNICAL_INPUT_ATTRIBUTES } from "@/lib/technicalInputAttributes.js";
@@ -45,6 +48,7 @@ import {
   resolveProviderConnectionApiFormatDisplayLabel,
 } from "@/settings/model-provider-section/ProviderApiFormatSelect.js";
 import { SortableProviderModelList } from "@/settings/model-provider-section/SortableProviderModelList.js";
+import { RemoteModelCatalogDialog } from "@/settings/model-provider-section/RemoteModelCatalogDialog.js";
 import { useProviderModelDraft } from "@/settings/model-provider-section/useProviderModelDraft.js";
 import { ProviderLogo } from "@/settings/model-provider-section/ProviderLogo.js";
 import type { ProviderConfigObject } from "@zcode/provider";
@@ -95,7 +99,6 @@ export function ProviderCardHeader({
   providerToggle?: ReactNode;
 }) {
   const { intl } = useZCodeIntl();
-  const renameRequestedRef = useRef(false);
   const secondaryActionsVisible = actionsVisible && (nameEditable || Boolean(onDelete));
 
   return (
@@ -128,49 +131,51 @@ export function ProviderCardHeader({
       <div className="flex shrink-0 items-center gap-2">
         {providerToggle}
         {secondaryActionsVisible ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                data-testid="model-provider-actions-button"
-                aria-label={intl.formatMessage({ id: "common.more" })}
-              >
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              onCloseAutoFocus={(event) => {
-                // 重命名后的焦点交给输入框，不能被菜单关闭时重新抢回触发按钮。
-                if (renameRequestedRef.current) {
-                  event.preventDefault();
-                  renameRequestedRef.current = false;
-                }
-              }}
+          <Dropdown
+            trigger={["click"]}
+            placement="bottomRight"
+            menu={{
+              items: [
+                ...(nameEditable
+                  ? [
+                      {
+                        key: "rename",
+                        icon: <Pencil className="size-3.5" />,
+                        label: intl.formatMessage({
+                          id: "settings.modelProvider.renameProvider",
+                        }),
+                        "data-testid": TID_MODEL_PROVIDER_NAME_EDIT_BUTTON,
+                      },
+                    ]
+                  : []),
+                ...(nameEditable && onDelete ? [{ type: "divider" as const }] : []),
+                ...(onDelete
+                  ? [
+                      {
+                        key: "delete",
+                        danger: true,
+                        icon: <Trash2 className="size-3.5" />,
+                        label: intl.formatMessage({ id: "common.delete" }),
+                      },
+                    ]
+                  : []),
+              ],
+              onClick: ({ key }) => {
+                if (key === "rename") onStartEditName();
+                else if (key === "delete") onDelete?.();
+              },
+            }}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-testid="model-provider-actions-button"
+              aria-label={intl.formatMessage({ id: "common.more" })}
             >
-              {nameEditable ? (
-                <DropdownMenuItem
-                  data-testid={TID_MODEL_PROVIDER_NAME_EDIT_BUTTON}
-                  onSelect={() => {
-                    renameRequestedRef.current = true;
-                    onStartEditName();
-                  }}
-                >
-                  <Pencil className="size-3.5" />
-                  {intl.formatMessage({ id: "settings.modelProvider.renameProvider" })}
-                </DropdownMenuItem>
-              ) : null}
-              {nameEditable && onDelete ? <DropdownMenuSeparator /> : null}
-              {onDelete ? (
-                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                  <Trash2 className="size-3.5" />
-                  {intl.formatMessage({ id: "common.delete" })}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </Dropdown>
         ) : null}
       </div>
     </div>
@@ -354,6 +359,8 @@ export function ProviderModelsSection({
   onModelEnabledChange,
   onDeleteModel,
   onAddModel,
+  onAddRemoteModels,
+  onRemoveRemoteModels,
   onReorderModelIds,
   settingsRevision = 0,
 }: {
@@ -371,12 +378,16 @@ export function ProviderModelsSection({
   onDeleteModel: (modelId: string) => void;
   onModelEnabledChange?: (modelId: string, enabled: boolean) => void | Promise<void>;
   onAddModel: (model: ProviderSettingsFormModel) => void | Promise<void>;
+  /** Auto fetch 批量导入/移除（provider-settings 通道批量方法；未装配时按钮不展示）。 */
+  onAddRemoteModels?: (modelIds: readonly string[]) => Promise<unknown>;
+  onRemoveRemoteModels?: (modelIds: readonly string[]) => Promise<unknown>;
   onReorderModelIds?: (modelIds: string[]) => void;
   settingsRevision?: number;
 }) {
   const { intl } = useZCodeIntl();
   const { providerSettingsService } = useServices();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [autoFetchOpen, setAutoFetchOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const addSavingRef = useRef(false);
   const [addCommitError, setAddCommitError] = useState<string | null>(null);
@@ -470,17 +481,32 @@ export function ProviderModelsSection({
         <span className="text-ui-base text-foreground-subtle">
           {intl.formatMessage({ id: "settings.modelProvider.models" })}
         </span>
-        <Button
-          type="button"
-          variant="secondary"
-          size="default"
-          className="rounded-lg"
-          data-testid={TID_MODEL_PROVIDER_ADD_MODEL_BUTTON}
-          onClick={openAddDialog}
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-          {intl.formatMessage({ id: "settings.modelProvider.addModel" })}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onAddRemoteModels && onRemoveRemoteModels ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="default"
+              className="rounded-lg"
+              data-testid={TID_MODEL_PROVIDER_AUTO_FETCH_BUTTON}
+              onClick={() => setAutoFetchOpen(true)}
+            >
+              <CloudDownload data-icon="inline-start" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.modelProvider.autoFetch.action" })}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            size="default"
+            className="rounded-lg"
+            data-testid={TID_MODEL_PROVIDER_ADD_MODEL_BUTTON}
+            onClick={openAddDialog}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.modelProvider.addModel" })}
+          </Button>
+        </div>
       </div>
       {models.length > 0 ? (
         <div className="overflow-hidden rounded-lg border border-input-border bg-input">
@@ -577,6 +603,16 @@ export function ProviderModelsSection({
           }}
         />
       </>
+      {onAddRemoteModels && onRemoveRemoteModels ? (
+        <RemoteModelCatalogDialog
+          open={autoFetchOpen}
+          onOpenChange={setAutoFetchOpen}
+          providerId={providerId}
+          providerName={providerName}
+          onAddModels={onAddRemoteModels}
+          onRemoveModels={onRemoveRemoteModels}
+        />
+      ) : null}
     </div>
   );
 }

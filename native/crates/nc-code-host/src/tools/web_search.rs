@@ -15,7 +15,7 @@
 //!   not a model-generated paraphrase - hence no `summary`, only `results` and `sources`.
 //! - Domain filtering is applied locally (nc does no allowed/blocked filtering).
 use super::{require_string, Tool, ToolContext, ToolContract, ToolError, ToolErrorCode};
-use nct_core::kernel::Kernel;
+use nc_code_native_tools::engine::ToolEngine;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Instant;
@@ -160,11 +160,11 @@ pub fn map_search_output(
     })
 }
 pub struct WebSearchTool {
-    kernel: Option<Arc<Kernel>>,
+    engine: Option<Arc<ToolEngine>>,
 }
 impl WebSearchTool {
-    pub fn new(kernel: Option<Arc<Kernel>>) -> Self {
-        Self { kernel }
+    pub fn new(engine: Option<Arc<ToolEngine>>) -> Self {
+        Self { engine }
     }
 }
 impl Tool for WebSearchTool {
@@ -225,34 +225,40 @@ impl Tool for WebSearchTool {
         if ctx.is_cancelled() {
             return Err(ToolError::new(ToolErrorCode::Cancelled, "turn cancelled"));
         }
-        let Some(kernel) = &self.kernel else {
+        let Some(engine) = &self.engine else {
             return Err(ToolError::new(
                 ToolErrorCode::ExecutionFailed,
                 "WebSearch: no nc-tools net.search backend is configured for this host; composition must inject a kernel (no fake results)",
             ));
         };
         let started = Instant::now();
-        let outcome = kernel.call(
+        let call_ctx = nc_code_native_tools::CallContext {
+            session_id: Some(ctx.session_id.clone()),
+            turn_id: Some(ctx.turn_id.clone()),
+            call_id: format!("{}-net.search", ctx.turn_id),
+            access: if ctx.full_access {
+                nc_code_native_tools::Access::Full
+            } else {
+                nc_code_native_tools::Access::ReadOnly
+            },
+        };
+        let search = match engine.call(
             "net.search",
             &json!({
                 "query": query,
                 "maxResults": max_results,
                 "timeoutMs": SEARCH_TIMEOUT_MS,
             }),
-        );
-        if ctx.is_cancelled() {
-            return Err(ToolError::new(ToolErrorCode::Cancelled, "turn cancelled"));
-        }
-        if !outcome.ok {
-            let error = outcome.error.unwrap_or_else(|| {
-                nct_core::ToolError::new(nct_core::errors::codes::INTERNAL, "net.search failed")
-            });
-            return Err(ToolError::new(
-                ToolErrorCode::ExecutionFailed,
-                format!("WebSearch: [{}] {}", error.code, error.message),
-            ));
-        }
-        let search = outcome.result.unwrap_or(Value::Null);
+            &call_ctx,
+        ) {
+            Ok(v) => v,
+            Err(err) => {
+                return Err(ToolError::new(
+                    ToolErrorCode::ExecutionFailed,
+                    format!("WebSearch: net.search failed: {err}"),
+                ));
+            }
+        };
         let output = map_search_output(
             &query,
             &search,
@@ -363,8 +369,12 @@ mod tests {
     fn live_search_returns_real_http_results() {
         let dir = std::env::temp_dir().join(format!("zcode-websearch-live-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let kernel = Arc::new(nct_mcp::build_kernel(dir.clone()).expect("kernel"));
-        let tool = WebSearchTool::new(Some(kernel));
+        let engine = nc_code_native_tools::compose(
+            dir.clone(),
+            nc_code_native_tools::AuditLog::new(dir.join(".nc-tools").join("audit.jsonl"))
+                .expect("audit"),
+        );
+        let tool = WebSearchTool::new(Some(engine));
         let ctx = ToolContext {
             workspace_root: dir.clone(),
             full_access: true,
@@ -389,6 +399,8 @@ mod tests {
             offpeak: None,
             sessions: None,
             workflow: None,
+            zvec: None,
+            kernel: None,
         };
         let output = tool
             .execute(&json!({"query": "rust programming language"}), &ctx)
@@ -411,8 +423,13 @@ mod tests {
     }
     #[test]
     fn invalid_inputs_are_rejected_before_the_kernel_is_called() {
-        let kernel = Arc::new(nct_mcp::build_kernel(std::env::temp_dir()).expect("kernel"));
-        let tool = WebSearchTool::new(Some(kernel));
+        let tmp = std::env::temp_dir();
+        let engine = nc_code_native_tools::compose(
+            tmp.clone(),
+            nc_code_native_tools::AuditLog::new(tmp.join(".nc-tools").join("audit.jsonl"))
+                .expect("audit"),
+        );
+        let tool = WebSearchTool::new(Some(engine));
         let ctx = ToolContext {
             workspace_root: std::env::temp_dir(),
             full_access: true,
@@ -437,6 +454,8 @@ mod tests {
             offpeak: None,
             sessions: None,
             workflow: None,
+            zvec: None,
+            kernel: None,
         };
         let error = tool
             .execute(&json!({"query": "x"}), &ctx)

@@ -1,11 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import type { PdfViewerLabels, PdfViewerSource } from "@/components/ui/pdf-viewer.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
@@ -78,77 +72,82 @@ export function ChatMediaAttachmentPreviewDialog({
     : undefined;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-xl max-w-5xl gap-0 overflow-hidden p-0" showCloseButton>
-        <DialogHeader className="gap-1 border-b border-popover-border px-4 py-3 pr-12">
-          <DialogTitle className="truncate">{attachment?.filename ?? title}</DialogTitle>
-          <DialogDescription className="truncate text-ui-base">
-            {attachment?.mediaType ?? title}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-[72vh] min-h-64 items-center justify-center bg-background-alt p-4">
-          {attachment?.pdfSource || attachment?.url ? (
-            isPdf ? (
-              <Suspense
-                fallback={
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={attachment?.filename ?? title}
+      width={1024}
+      footer={null}
+      // Radix DialogContent 关闭即卸载；antd Modal 默认保留子树，视频/PDF 会在关闭后继续占用资源。
+      destroyOnHidden
+      classNames={{ title: "truncate" }}
+      styles={{ body: { padding: 0 } }}
+    >
+      <div className="truncate border-b border-popover-border px-4 py-2 text-ui-base text-foreground-subtle">
+        {attachment?.mediaType ?? title}
+      </div>
+      <div className="flex max-h-[72vh] min-h-64 items-center justify-center bg-background-alt p-4">
+        {attachment?.pdfSource || attachment?.url ? (
+          isPdf ? (
+            <Suspense
+              fallback={
+                <p className="text-ui-base text-muted-foreground" role="status">
+                  {loadingLabel}
+                </p>
+              }
+            >
+              <LazyPdfViewer
+                source={attachment.pdfSource ?? attachment.url!}
+                className="h-[calc(72vh-2rem)] w-full"
+                labels={pdfViewerLabels}
+              />
+            </Suspense>
+          ) : isVideo ? (
+            videoState === "unsupported" ? (
+              <p
+                className="max-w-xl px-6 text-center text-ui-base text-muted-foreground"
+                role="alert"
+              >
+                {unsupportedVideoLabel}
+              </p>
+            ) : (
+              <>
+                {videoState === "loading" ? (
                   <p className="text-ui-base text-muted-foreground" role="status">
                     {loadingLabel}
                   </p>
-                }
-              >
-                <LazyPdfViewer
-                  source={attachment.pdfSource ?? attachment.url!}
-                  className="h-[calc(72vh-2rem)] w-full"
-                  labels={pdfViewerLabels}
-                />
-              </Suspense>
-            ) : isVideo ? (
-              videoState === "unsupported" ? (
-                <p
-                  className="max-w-xl px-6 text-center text-ui-base text-muted-foreground"
-                  role="alert"
-                >
-                  {unsupportedVideoLabel}
-                </p>
-              ) : (
-                <>
-                  {videoState === "loading" ? (
-                    <p className="text-ui-base text-muted-foreground" role="status">
-                      {loadingLabel}
-                    </p>
-                  ) : null}
-                  {/* MIME 可发送不代表当前 Chromium 能解码容器或 codec；
+                ) : null}
+                {/* MIME 可发送不代表当前 Chromium 能解码容器或 codec；
                   media error 只收口预览状态，不能反向修改附件或发送事实。 */}
-                  <video
-                    controls
-                    playsInline
-                    className={`max-h-[calc(72vh-2rem)] max-w-full rounded-lg ${
-                      videoState === "loading" ? "invisible absolute" : ""
-                    }`}
-                    src={attachment.url}
-                    onLoadedMetadata={() => setVideoState("ready")}
-                    onError={() => setVideoState("unsupported")}
-                  />
-                </>
-              )
-            ) : (
-              <img
-                alt={attachment.filename}
-                className="max-h-[calc(72vh-2rem)] max-w-full rounded-lg object-contain"
-                src={attachment.url}
-              />
+                <video
+                  controls
+                  playsInline
+                  className={`max-h-[calc(72vh-2rem)] max-w-full rounded-lg ${
+                    videoState === "loading" ? "invisible absolute" : ""
+                  }`}
+                  src={attachment.url}
+                  onLoadedMetadata={() => setVideoState("ready")}
+                  onError={() => setVideoState("unsupported")}
+                />
+              </>
             )
-          ) : error ? (
-            <p className="px-6 text-center text-ui-base text-destructive" role="alert">
-              {unavailableLabel}
-            </p>
-          ) : loading ? (
-            <p className="text-ui-base text-muted-foreground" role="status">
-              {loadingLabel}
-            </p>
-          ) : null}
-        </div>
-      </DialogContent>
-    </Dialog>
+          ) : (
+            <img
+              alt={attachment.filename}
+              className="max-h-[calc(72vh-2rem)] max-w-full rounded-lg object-contain"
+              src={attachment.url}
+            />
+          )
+        ) : error ? (
+          <p className="px-6 text-center text-ui-base text-destructive" role="alert">
+            {unavailableLabel}
+          </p>
+        ) : loading ? (
+          <p className="text-ui-base text-muted-foreground" role="status">
+            {loadingLabel}
+          </p>
+        ) : null}
+      </div>
+    </Modal>
   );
 }

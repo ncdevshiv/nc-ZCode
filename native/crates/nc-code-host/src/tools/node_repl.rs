@@ -166,6 +166,8 @@ mod tests {
             offpeak: None,
             sessions: None,
             workflow: None,
+            zvec: None,
+            kernel: None,
         }
     }
     #[test]

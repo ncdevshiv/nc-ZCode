@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox.js";
-import { XIcon } from "lucide-react";
 import { TID_CONFIRM_DIALOG_CONFIRM } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useConfirmDialogStore } from "@/store/confirmDialogStore.js";
 import { cn } from "@/components/lib/utils.js";
@@ -45,17 +36,6 @@ export function ConfirmDialogHost() {
     displayedRequest?.confirmLabel ?? intl.formatMessage({ id: "common.confirm" });
   const cancelLabel = displayedRequest?.cancelLabel ?? intl.formatMessage({ id: "common.cancel" });
   const compact = displayedRequest?.compact === true;
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      // Radix 在点击遮罩或按 Esc 时只会回调 onOpenChange(false)。
-      // 如果这里不主动把 Promise 结算为 false，调用侧会一直悬挂，后续删除操作也会被卡住。
-      if (!nextOpen) {
-        settleChoice("dismiss");
-      }
-    },
-    [settleChoice],
-  );
 
   const handleConfirm = useCallback(() => {
     settleConfirmation(true);
@@ -92,57 +72,56 @@ export function ConfirmDialogHost() {
   }, [open, settleConfirmation, displayedRequest]);
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        data-testid={displayedRequest?.testId}
-        showCloseButton={false}
-        overlayClassName={
-          compact ? "bg-black/20 supports-backdrop-filter:backdrop-blur-[2px]" : undefined
-        }
-        className={cn(
-          "gap-5 rounded-2xl border-none bg-popover/98 p-5 ring-border shadow-2xl",
-          // 仅依赖共享弹框的响应式 max-width 时，不同入口所在 viewport 会让
-          // 同一删除确认框看起来尺寸不一致。定时任务删除按设计固定同一 presentation。
-          isAutomationConfirmation ? AUTOMATION_CONFIRM_DIALOG_CONTENT_CLASS : "sm:max-w-md",
-          displayedRequest?.compact && "top-[44%] min-h-[161px] gap-4 sm:max-w-[400px]",
-        )}
-      >
-        <DialogHeader className="gap-2">
-          <DialogTitle className="text-ui-lg font-semibold text-foreground">
-            {displayedRequest?.title}
-          </DialogTitle>
-          {displayedRequest?.description ? (
-            <DialogDescription
-              className={cn(
-                "whitespace-pre-line pt-0.5 text-ui-base leading-6 text-foreground-subtle",
-                isAutomationConfirmation && AUTOMATION_CONFIRM_DIALOG_DESCRIPTION_CLASS,
-              )}
-            >
-              {displayedRequest.description}
-            </DialogDescription>
-          ) : null}
-        </DialogHeader>
-        <DialogFooter
+    <Modal
+      open={open}
+      // 遮罩/Esc/关闭按钮都只会触发 onCancel；必须在这里主动把 Promise 结算为 dismiss，
+      // 否则调用侧会一直悬挂，后续删除操作也会被卡住。
+      onCancel={() => settleChoice("dismiss")}
+      title={displayedRequest?.title}
+      width={displayedRequest?.compact ? 400 : 448}
+      // 仅依赖共享弹框的响应式 max-width 时，不同入口所在 viewport 会让
+      // 同一删除确认框看起来尺寸不一致。定时任务删除按设计固定同一 presentation。
+      className={isAutomationConfirmation ? AUTOMATION_CONFIRM_DIALOG_CONTENT_CLASS : undefined}
+      maskClosable
+      destroyOnHidden
+      closable={Boolean(displayedRequest?.showCloseButton)}
+      classNames={{
+        title: "text-ui-lg font-semibold text-foreground",
+      }}
+      styles={
+        displayedRequest?.compact
+          ? {
+              mask: {
+                background: "rgba(0, 0, 0, 0.2)",
+                backdropFilter: "blur(2px)",
+                WebkitBackdropFilter: "blur(2px)",
+              },
+            }
+          : undefined
+      }
+      bodyProps={{ "data-testid": displayedRequest?.testId }}
+      footer={
+        <div
           className={cn(
-            "gap-2 sm:justify-end",
+            "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
             displayedRequest?.checkbox && "flex-row flex-wrap items-center",
             // Automation 弹窗的最小高度会拉伸 Grid footer 行，按钮停在行顶导致视觉底距超过 20px。
             isAutomationConfirmation && "mt-auto",
           )}
         >
           {displayedRequest?.checkbox ? (
-            <label className="mr-auto flex min-w-0 items-center gap-2 text-ui-base text-foreground-subtle">
-              <Checkbox
-                checked={
-                  checkboxSelection.request === displayedRequest && checkboxSelection.checked
-                }
-                onCheckedChange={(value) => {
-                  setCheckboxSelection({ request: displayedRequest, checked: value === true });
-                  displayedRequest.checkbox?.onCheckedChange(value === true);
-                }}
-              />
-              {displayedRequest.checkbox.label}
-            </label>
+            <Checkbox
+              className="mr-auto min-w-0"
+              checked={checkboxSelection.request === displayedRequest && checkboxSelection.checked}
+              onCheckedChange={(value) => {
+                setCheckboxSelection({ request: displayedRequest, checked: value === true });
+                displayedRequest.checkbox?.onCheckedChange(value === true);
+              }}
+            >
+              <span className="text-ui-base text-foreground-subtle">
+                {displayedRequest.checkbox.label}
+              </span>
+            </Checkbox>
           ) : null}
           <div
             className={displayedRequest?.checkbox ? "ml-auto flex items-center gap-2" : "contents"}
@@ -189,21 +168,19 @@ export function ConfirmDialogHost() {
               ) : null}
             </Button>
           </div>
-        </DialogFooter>
-        {displayedRequest?.showCloseButton ? (
-          <DialogClose asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={intl.formatMessage({ id: "common.close" })}
-              className="absolute right-5 top-5 z-20 text-foreground-subtle hover:bg-surface-hover hover:text-foreground [app-region:no-drag]"
-            >
-              <XIcon className="size-4" strokeWidth={4 / 3} />
-            </Button>
-          </DialogClose>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+        </div>
+      }
+    >
+      {displayedRequest?.description ? (
+        <div
+          className={cn(
+            "whitespace-pre-line pt-0.5 text-ui-base leading-6 text-foreground-subtle",
+            isAutomationConfirmation && AUTOMATION_CONFIRM_DIALOG_DESCRIPTION_CLASS,
+          )}
+        >
+          {displayedRequest.description}
+        </div>
+      ) : null}
+    </Modal>
   );
 }

@@ -1,14 +1,7 @@
 import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Loader2Icon, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { Input } from "@/components/ui/input.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { ModelConfigObject } from "@zcode/provider";
@@ -126,50 +119,62 @@ export function ProviderModelMetadataDialog({
   };
   const maxOutputTokensInputDisabled = mode === "add" && !draft.idValue.trim();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
       {mode === "edit" ? (
-        <DialogTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 p-0"
-            aria-label={editModelLabel}
-            title={editModelLabel}
-          >
-            <Pencil className="size-3.5 text-foreground-subtle" />
-          </Button>
-        </DialogTrigger>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0 p-0"
+          aria-label={editModelLabel}
+          title={editModelLabel}
+          onClick={() => onOpenChange(true)}
+        >
+          <Pencil className="size-3.5 text-foreground-subtle" />
+        </Button>
       ) : null}
-      <DialogContent
-        // overflow-hidden 仍允许聚焦触发外层滚动；语言换行后曾滚走标题。仅正文滚动，外框只裁切。
-        className="max-h-[min(48rem,calc(100vh-4rem))] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-clip"
-        data-no-model-drag="true"
-      >
-        <DialogHeader className="pr-8">
-          <DialogTitle className="truncate">
-            {intl.formatMessage({
-              id:
-                mode === "add"
-                  ? "settings.modelProvider.addModel"
-                  : "settings.modelProvider.editModel",
-            })}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            {intl.formatMessage({
-              id: "settings.modelProvider.editModelDescription",
-            })}
-          </DialogDescription>
-          <ModelSmartConfigSwitch
-            disabled={saving}
-            checked={smart}
-            onChange={(useRecommendedConfigValue) => onDraftChange({ useRecommendedConfigValue })}
+      <Modal
+        open={open}
+        onCancel={() => onOpenChange(false)}
+        title={intl.formatMessage({
+          id:
+            mode === "add" ? "settings.modelProvider.addModel" : "settings.modelProvider.editModel",
+        })}
+        width="min(42rem, calc(100vw - 2rem))"
+        destroyOnHidden
+        classNames={{ title: "truncate" }}
+        bodyProps={{ "data-no-model-drag": "true" }}
+        styles={{
+          body: {
+            // 原 DialogContent max-h-[min(48rem,100vh-4rem)] grid-rows auto/1fr/auto/auto：
+            // 标题 + 智能配置开关 + 滚动正文 + 反馈 + 操作区。antd 把操作区放 footer，
+            // body 只需要限高并让中间滚动区收缩。
+            maxHeight: "min(44rem, calc(100vh - 8rem))",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          },
+        }}
+        footer={
+          <ProviderModelMetadataDialogActions
+            leadingAction={<ModelConfigRestoreButton disabled={saving} onRestore={onRestore} />}
+            saveLabel={intl.formatMessage({ id: "common.save" })}
+            cancelLabel={intl.formatMessage({ id: "common.cancel" })}
+            saving={saving}
+            onSave={() => void commit()}
+            onCancel={() => onOpenChange(false)}
           />
-        </DialogHeader>
+        }
+      >
+        <ModelSmartConfigSwitch
+          disabled={saving}
+          checked={smart}
+          onChange={(useRecommendedConfigValue) => onDraftChange({ useRecommendedConfigValue })}
+        />
         {/* 保存期间锁定正文交互，不改变原有滚动容器；页脚单独显示提交状态。 */}
         <div
           inert={saving}
-          className="min-h-0 min-w-0 -mr-3 space-y-4 overflow-y-auto pr-4"
+          className="mt-4 min-h-0 min-w-0 -mr-3 flex-1 space-y-4 overflow-y-auto pr-4"
           data-model-settings-scroll="true"
         >
           <ModelSettingsGroup group="basic">
@@ -364,15 +369,7 @@ export function ProviderModelMetadataDialog({
           </ModelEditorAdvanced>
         </div>
         <ModelConfigDraftFeedback error={draftErrorMessage} matched={modelDefaultsLoaded} />
-        <ProviderModelMetadataDialogActions
-          leadingAction={<ModelConfigRestoreButton disabled={saving} onRestore={onRestore} />}
-          saveLabel={intl.formatMessage({ id: "common.save" })}
-          cancelLabel={intl.formatMessage({ id: "common.cancel" })}
-          saving={saving}
-          onSave={() => void commit()}
-          onCancel={() => onOpenChange(false)}
-        />
-      </DialogContent>
-    </Dialog>
+      </Modal>
+    </>
   );
 }

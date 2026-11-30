@@ -8,12 +8,10 @@ import {
   Import,
   Plus,
   Trash2,
-  UploadCloud,
   WandSparkles,
 } from "lucide-react";
-import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog.js";
+import { Modal } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import type {
   ZCodeProvider,
@@ -29,10 +27,7 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { toast } from "@/components/ui/toast.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeSessionService } from "@/hooks/useZCodeSessionService.js";
-import {
-  useBaseWorkspaceServices,
-  useWorkspaceServicesResolution,
-} from "@/hooks/useWorkspaceServices.js";
+import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { buildSkillMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { filterSkillsForProvider } from "@/lib/skillSourceFilter.js";
@@ -55,8 +50,6 @@ import {
 } from "@/settings/pluginStoreListing.js";
 import { groupSkillsByPlugin } from "@/settings/pluginManagedResourceGroups.js";
 import { SkillsImportDialog } from "@/settings/ExternalAgentImportDialog.js";
-import { formatRemoteSkillSyncTarget } from "@/settings/RemoteSkillSyncDialog.js";
-import { RemoteSyncDialogs, shouldShowRemoteSyncActions } from "@/settings/RemoteSyncActions.js";
 import { refreshSharedSkillStoreForWorkspace } from "@/lib/skillStoreRefresh.js";
 import { usePluginManagementStore } from "@/store/pluginManagementStore.js";
 import {
@@ -173,7 +166,6 @@ export function SkillsSection({
 }: SkillsSectionProps) {
   const { intl, locale } = useZCodeIntl();
   const platform = usePlatform();
-  const baseServices = useBaseWorkspaceServices();
   const plugins = usePluginManagementStore((state) => state.plugins);
   const installedPlugins = usePluginManagementStore((state) => state.installedPlugins);
   const availablePlugins = usePluginManagementStore((state) => state.availablePlugins);
@@ -198,8 +190,7 @@ export function SkillsSection({
   );
   // PluginsSection 已把 Scope target 传入，但 Skills 仍从当前 ServiceProvider
   // 取服务，导致跨远程 host 误路由。技能读写和远端同步都改用同一 target 解析结果。
-  const { pluginManagementService, skillSyncService, skillsService } =
-    targetServiceResolution.services;
+  const { pluginManagementService, skillsService } = targetServiceResolution.services;
   const zcodeSessionService = useZCodeSessionService(
     activeWorkspacePath ?? undefined,
     undefined,
@@ -218,7 +209,6 @@ export function SkillsSection({
   const [diagnostics, setDiagnostics] = useState<SkillDiagnostic[]>([]);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [remoteSkillSyncOpen, setRemoteSkillSyncOpen] = useState(false);
   const latestRequestIdRef = useRef(0);
   const activeSkillTargetKey = activeWorkspaceIdentity?.trim() || activeWorkspacePath || "";
   const projectionMatchesTarget =
@@ -242,20 +232,6 @@ export function SkillsSection({
   ]);
 
   const workspaceLabel = getWorkspaceBasename(activeWorkspacePath);
-  const connectedRemoteSyncTarget =
-    targetServiceResolution.rpcReady &&
-    shouldShowRemoteSyncActions({
-      remoteSessionId,
-      remoteTarget,
-      clientMode: "desktop-continuous" as const,
-      hasLocalSourceService: Boolean(baseServices.skillSyncService),
-    }) &&
-    activeWorkspacePath
-      ? remoteTarget
-      : null;
-  const remoteSkillSyncTargetLabel = connectedRemoteSyncTarget
-    ? formatRemoteSkillSyncTarget(connectedRemoteSyncTarget, activeWorkspacePath ?? "")
-    : "";
 
   const renderScopeLabel = useCallback(
     (skill: SkillSummary): string => {
@@ -342,7 +318,6 @@ export function SkillsSection({
       setLoading(false);
       setError(null);
       setImportDialogOpen(false);
-      setRemoteSkillSyncOpen(false);
       return;
     }
     // 首屏或切换 Scope target 时必须显示阻塞 loading；手动刷新仍走后台刷新，
@@ -662,21 +637,6 @@ export function SkillsSection({
       newActionId="settings.skills.create.open"
     />
   );
-  const remoteSyncAction = connectedRemoteSyncTarget ? (
-    <ControlHintTooltip title={intl.formatMessage({ id: "settings.skills.remoteSync.open" })}>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-lg"
-        aria-label={intl.formatMessage({
-          id: "settings.skills.remoteSync.open",
-        })}
-        onClick={() => setRemoteSkillSyncOpen(true)}
-      >
-        <UploadCloud className="size-3.5" aria-hidden="true" />
-      </Button>
-    </ControlHintTooltip>
-  ) : null;
 
   return (
     <div className="space-y-4">
@@ -700,16 +660,6 @@ export function SkillsSection({
               : () => setSelectedSkill(null)
           }
         />
-      ) : null}
-      {remoteSyncAction ? <div className="flex justify-end">{remoteSyncAction}</div> : null}
-
-      {connectedRemoteSyncTarget ? (
-        <div className="rounded-lg border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle">
-          {intl.formatMessage(
-            { id: "settings.skills.remoteContext" },
-            { target: remoteSkillSyncTargetLabel },
-          )}
-        </div>
       ) : null}
 
       {targetServiceResolution.rpcReady && diagnostics.length > 0 ? (
@@ -866,100 +816,99 @@ export function SkillsSection({
             ))}
         </div>
       )}
-      <Dialog
+      <Modal
         open={selectedSkill !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedSkill(null);
-          }
+        onCancel={() => setSelectedSkill(null)}
+        title={detailSkill?.name}
+        width={576}
+        classNames={{
+          // 原 DialogHeader：底部分隔线 + 自定义内边距。
+          header: "!m-0 !mb-0 !border-b !border-popover-border !bg-transparent !px-4 !pt-4 !pb-3",
+          title: "truncate pr-8 text-ui-lg",
+          // antd cssinjs 未分层、同优先级后注入胜出，覆盖默认外观必须用 !。
+          container: "flex max-h-[min(80vh,640px)] w-full flex-col overflow-hidden !p-0",
+          body: "flex min-h-0 flex-1 flex-col !p-0",
         }}
       >
-        <DialogContent className="max-h-[min(80vh,640px)] max-w-xl overflow-hidden p-0">
-          {detailSkill ? (
-            <div className="flex min-h-0 flex-col">
-              <DialogHeader className="border-b border-popover-border px-4 pt-4 pb-3">
-                <DialogTitle className="truncate pr-8 text-ui-lg">{detailSkill.name}</DialogTitle>
-              </DialogHeader>
-              <div className="min-h-0 space-y-4 overflow-auto px-4 py-5">
-                <div className="grid gap-1.5">
-                  <div className="text-ui-base font-medium text-foreground">
-                    {intl.formatMessage({
-                      id: "settings.skills.detail.description",
-                    })}
-                  </div>
-                  <div className="max-h-40 overflow-auto whitespace-pre-wrap text-ui-base/relaxed text-foreground-subtle">
-                    {detailSkill.description ||
-                      intl.formatMessage({
-                        id: "settings.skills.noDescription",
-                      })}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.scope",
-                    })}
-                    value={renderScopeLabel(detailSkill)}
-                  />
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.status",
-                    })}
-                    value={
-                      detailSkill.enabled
-                        ? intl.formatMessage({
-                            id: "settings.skills.detail.enabled",
-                          })
-                        : intl.formatMessage({
-                            id: "settings.skills.detail.disabled",
-                          })
-                    }
-                  />
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.version",
-                    })}
-                    value={detailSkill.metadata?.version}
-                    mono
-                  />
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.slug",
-                    })}
-                    value={detailSkill.metadata?.slug}
-                    mono
-                  />
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.publishedAt",
-                    })}
-                    value={selectedSkillPublishedAt}
-                    mono
-                  />
-                  <SkillDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.ownerId",
-                    })}
-                    value={detailSkill.metadata?.ownerId}
-                    mono
-                    className="col-span-2"
-                  />
-                  <SkillPathDetailField
-                    label={intl.formatMessage({
-                      id: "settings.skills.detail.path",
-                    })}
-                    path={detailSkill.path}
-                    openLabel={intl.formatMessage({
-                      id: "settings.skills.detail.openPath",
-                    })}
-                    onOpen={() => void openSkillFilePath(detailSkill.path)}
-                  />
-                </div>
+        {detailSkill ? (
+          <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 py-5">
+            <div className="grid gap-1.5">
+              <div className="text-ui-base font-medium text-foreground">
+                {intl.formatMessage({
+                  id: "settings.skills.detail.description",
+                })}
+              </div>
+              <div className="max-h-40 overflow-auto whitespace-pre-wrap text-ui-base/relaxed text-foreground-subtle">
+                {detailSkill.description ||
+                  intl.formatMessage({
+                    id: "settings.skills.noDescription",
+                  })}
               </div>
             </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.scope",
+                })}
+                value={renderScopeLabel(detailSkill)}
+              />
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.status",
+                })}
+                value={
+                  detailSkill.enabled
+                    ? intl.formatMessage({
+                        id: "settings.skills.detail.enabled",
+                      })
+                    : intl.formatMessage({
+                        id: "settings.skills.detail.disabled",
+                      })
+                }
+              />
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.version",
+                })}
+                value={detailSkill.metadata?.version}
+                mono
+              />
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.slug",
+                })}
+                value={detailSkill.metadata?.slug}
+                mono
+              />
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.publishedAt",
+                })}
+                value={selectedSkillPublishedAt}
+                mono
+              />
+              <SkillDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.ownerId",
+                })}
+                value={detailSkill.metadata?.ownerId}
+                mono
+                className="col-span-2"
+              />
+              <SkillPathDetailField
+                label={intl.formatMessage({
+                  id: "settings.skills.detail.path",
+                })}
+                path={detailSkill.path}
+                openLabel={intl.formatMessage({
+                  id: "settings.skills.detail.openPath",
+                })}
+                onOpen={() => void openSkillFilePath(detailSkill.path)}
+              />
+            </div>
+          </div>
+        ) : null}
+      </Modal>
       <SkillsImportDialog
         open={importDialogOpen && targetServiceResolution.rpcReady}
         workspacePath={activeWorkspacePath}
@@ -975,32 +924,6 @@ export function SkillsSection({
           });
           await refresh();
         }}
-      />
-      <RemoteSyncDialogs
-        canSyncSkills={Boolean(
-          targetServiceResolution.rpcReady && connectedRemoteSyncTarget && activeWorkspacePath,
-        )}
-        canSyncMcp={false}
-        skillOpen={remoteSkillSyncOpen && targetServiceResolution.rpcReady}
-        mcpOpen={false}
-        onSkillOpenChange={setRemoteSkillSyncOpen}
-        onMcpOpenChange={() => {}}
-        localSkillSyncService={baseServices.skillSyncService}
-        remoteSkillSyncService={skillSyncService}
-        remoteTarget={connectedRemoteSyncTarget}
-        skillWorkspacePath={activeWorkspacePath ?? ""}
-        mcpWorkspacePath=""
-        workspaceIdentity={activeWorkspaceIdentity}
-        onSkillsSynced={async () => {
-          await invalidateDeferredDraftSessionForSkillChange({
-            zcodeSessionService,
-            workspacePath: activeWorkspacePath,
-            workspaceIdentity: activeWorkspaceIdentity,
-            reason: "settings-remote-skill-sync",
-          });
-          await Promise.all([refresh(), refreshSharedSkillStoreForCurrentWorkspace()]);
-        }}
-        onMcpSynced={() => {}}
       />
     </div>
   );

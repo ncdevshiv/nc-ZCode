@@ -21,13 +21,8 @@ import {
   TID_OFFPEAK_CARD_MENU,
   type ZCodeOffPeakTask,
 } from "@zcode/shared";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
@@ -143,6 +138,136 @@ const STATUS_ICON: Record<OffPeakStatusIconKind, ComponentType<SVGProps<SVGSVGEl
   stopped: AutomationPausedIcon,
 };
 
+function OffPeakTaskActionsMenu({
+  task,
+  busy,
+  onPause,
+  onContinue,
+  onCancel,
+  onDelete,
+}: {
+  task: ZCodeOffPeakTask;
+  busy: boolean;
+  onPause: (task: ZCodeOffPeakTask) => void;
+  onContinue: (task: ZCodeOffPeakTask) => void;
+  onCancel: (task: ZCodeOffPeakTask) => void;
+  onDelete: (task: ZCodeOffPeakTask) => void;
+}) {
+  const { intl } = useZCodeIntl();
+  // antd Dropdown 不向触发器注入 data-state，受控 open 维持「菜单展开时按钮高亮」。
+  const [menuOpen, setMenuOpen] = useState(false);
+  const hasPrimaryMenuAction =
+    task.status === "queued" || task.status === "paused" || task.status === "running";
+  const actionIcon = (icon: ReactNode) => (
+    <span className="flex size-5 items-center justify-center">{icon}</span>
+  );
+  const hintLabel = (text: string, hintTitle: string) => (
+    <span className="flex w-full items-center gap-1">
+      <span className="flex-1">{text}</span>
+      <OffPeakMenuHint title={hintTitle}>
+        {/* 提示入口嵌在可选择菜单项内，click 冒泡会直接执行
+           Pause / Continue；只隔离 click，避免 pointerdown 干扰选中时序。 */}
+        <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
+          <AutomationInfoIcon
+            className="size-3.5 shrink-0 text-foreground-subtle"
+            aria-hidden="true"
+          />
+        </span>
+      </OffPeakMenuHint>
+    </span>
+  );
+  const menuItems: MenuProps["items"] = [
+    ...(task.status === "queued"
+      ? [
+          {
+            key: "pause",
+            // 暂停已改为立即执行，不再弹二次确认；保留信息入口承载
+            // 排队等待时间与重新入队的产品提示，避免用户无从了解操作后果。
+            icon: actionIcon(<AutomationPauseActionIcon className="size-4" aria-hidden="true" />),
+            label: hintLabel(
+              intl.formatMessage({ id: "offPeak.action.pause" }),
+              intl.formatMessage({ id: "offPeak.action.pauseHint" }),
+            ),
+            "data-testid": TID_OFFPEAK_ACTION_PAUSE,
+          },
+        ]
+      : []),
+    ...(task.status === "paused"
+      ? [
+          {
+            key: "continue",
+            icon: actionIcon(<AutomationContinueIcon className="size-4" aria-hidden="true" />),
+            label: hintLabel(
+              intl.formatMessage({ id: "offPeak.action.continue" }),
+              intl.formatMessage({ id: "offPeak.action.continueHint" }),
+            ),
+            "data-testid": TID_OFFPEAK_ACTION_CONTINUE,
+          },
+        ]
+      : []),
+    ...(task.status === "running"
+      ? [
+          {
+            key: "cancel",
+            // 细描边 X 比相邻操作图标轻，且与首页 Chat 的暂停生成语义不一致。
+            icon: actionIcon(
+              <AutomationCancelActionIcon className="size-4 fill-current" aria-hidden="true" />,
+            ),
+            label: intl.formatMessage({ id: "offPeak.action.cancel" }),
+          },
+        ]
+      : []),
+    // 终态菜单只有删除一项时，固定分割线会变成没有分组语义的顶线。
+    ...(hasPrimaryMenuAction ? [{ type: "divider" as const }] : []),
+    {
+      key: "delete",
+      danger: true,
+      icon: <AutomationTrashIcon />,
+      label: intl.formatMessage({ id: "automations.delete" }),
+      "data-testid": TID_OFFPEAK_ACTION_DELETE,
+    },
+  ];
+  return (
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      classNames={{ root: "w-[190px]" }}
+      // 菜单内点击不冒泡到卡片（原 Content onClick stopPropagation）。
+      popupRender={(node) => <div onClick={(event) => event.stopPropagation()}>{node}</div>}
+      menu={{
+        items: menuItems,
+        onClick: ({ key }) => {
+          if (key === "pause") onPause(task);
+          else if (key === "continue") onContinue(task);
+          else if (key === "cancel") onCancel(task);
+          else if (key === "delete") onDelete(task);
+        },
+      }}
+    >
+      <button
+        type="button"
+        className={cn(
+          "flex size-6 items-center justify-center rounded-md opacity-100 transition-colors hover:bg-white/10 md:opacity-0 md:group-hover:opacity-100",
+          menuOpen && "bg-white/10 opacity-100",
+        )}
+        data-testid={TID_OFFPEAK_CARD_MENU}
+        aria-label={intl.formatMessage({
+          id: "automations.moreActions",
+        })}
+        disabled={busy}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <AutomationMoreHorizontalIcon
+          className="size-4 text-foreground-subtle"
+          aria-hidden="true"
+        />
+      </button>
+    </Dropdown>
+  );
+}
+
 export function OffPeakTaskList({
   tasks,
   busyOperationId,
@@ -186,8 +311,6 @@ export function OffPeakTaskList({
         const failedQueueFooter = resolveFailedOffPeakQueueFooter(task);
         const FailedQueueIcon = failedQueueFooter ? STATUS_ICON[failedQueueFooter.icon] : null;
         const busy = busyOperationId?.endsWith(task.offPeakTaskId) ?? false;
-        const hasPrimaryMenuAction =
-          task.status === "queued" || task.status === "paused" || task.status === "running";
         return (
           <div
             key={task.offPeakTaskId}
@@ -291,112 +414,14 @@ export function OffPeakTaskList({
                   />
                 </button>
               ) : null}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex size-6 items-center justify-center rounded-md opacity-100 transition-colors hover:bg-white/10 md:opacity-0 md:group-hover:opacity-100 data-[state=open]:bg-white/10 data-[state=open]:opacity-100"
-                    data-testid={TID_OFFPEAK_CARD_MENU}
-                    aria-label={intl.formatMessage({
-                      id: "automations.moreActions",
-                    })}
-                    disabled={busy}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <AutomationMoreHorizontalIcon
-                      className="size-4 text-foreground-subtle"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  sideOffset={4}
-                  className="w-[190px]"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  {task.status === "queued" ? (
-                    <DropdownMenuItem
-                      className="gap-1"
-                      data-testid={TID_OFFPEAK_ACTION_PAUSE}
-                      onSelect={() => onPause(task)}
-                    >
-                      <span className="flex size-5 items-center justify-center">
-                        <AutomationPauseActionIcon className="size-4" aria-hidden="true" />
-                      </span>
-                      <span className="flex-1">
-                        {intl.formatMessage({ id: "offPeak.action.pause" })}
-                      </span>
-                      {/* 暂停已改为立即执行，不再弹二次确认；保留信息入口承载
-                         排队等待时间与重新入队的产品提示，避免用户无从了解操作后果。 */}
-                      <OffPeakMenuHint
-                        title={intl.formatMessage({
-                          id: "offPeak.action.pauseHint",
-                        })}
-                      >
-                        {/* 提示入口嵌在可选择菜单项内，click 冒泡会直接执行
-                           Pause / Continue；只隔离 click，避免 pointerdown 干扰 Radix 选中时序。 */}
-                        <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
-                          <AutomationInfoIcon
-                            className="size-3.5 shrink-0 text-foreground-subtle"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </OffPeakMenuHint>
-                    </DropdownMenuItem>
-                  ) : null}
-                  {task.status === "paused" ? (
-                    <DropdownMenuItem
-                      className="gap-1"
-                      data-testid={TID_OFFPEAK_ACTION_CONTINUE}
-                      onSelect={() => onContinue(task)}
-                    >
-                      <span className="flex size-5 items-center justify-center">
-                        <AutomationContinueIcon className="size-4" aria-hidden="true" />
-                      </span>
-                      <span className="flex-1">
-                        {intl.formatMessage({
-                          id: "offPeak.action.continue",
-                        })}
-                      </span>
-                      <OffPeakMenuHint
-                        title={intl.formatMessage({
-                          id: "offPeak.action.continueHint",
-                        })}
-                      >
-                        <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
-                          <AutomationInfoIcon
-                            className="size-3.5 shrink-0 text-foreground-subtle"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </OffPeakMenuHint>
-                    </DropdownMenuItem>
-                  ) : null}
-                  {task.status === "running" ? (
-                    <DropdownMenuItem className="gap-1" onSelect={() => onCancel(task)}>
-                      {/* 细描边 X 比相邻操作图标轻，且与首页 Chat 的暂停生成语义不一致。*/}
-                      <span className="flex size-5 items-center justify-center">
-                        <AutomationCancelActionIcon
-                          className="size-4 fill-current"
-                          aria-hidden="true"
-                        />
-                      </span>
-                      {intl.formatMessage({ id: "offPeak.action.cancel" })}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {/* 终态菜单只有删除一项时，固定分割线会变成没有分组语义的顶线。*/}
-                  {hasPrimaryMenuAction ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuItem
-                    className="gap-1 !text-destructive data-[highlighted]:!bg-menu-hover data-[highlighted]:!text-destructive focus:!text-destructive [&_svg]:!text-destructive"
-                    data-testid={TID_OFFPEAK_ACTION_DELETE}
-                    onSelect={() => onDelete(task)}
-                  >
-                    <AutomationTrashIcon />
-                    {intl.formatMessage({ id: "automations.delete" })}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <OffPeakTaskActionsMenu
+                task={task}
+                busy={busy}
+                onPause={onPause}
+                onContinue={onContinue}
+                onCancel={onCancel}
+                onDelete={onDelete}
+              />
             </div>
           </div>
         );

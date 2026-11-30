@@ -1,11 +1,5 @@
 import type { ProviderApiType } from "@zcode/provider";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   TID_MODEL_PROVIDER_API_FORMAT_ITEM,
@@ -59,26 +53,22 @@ export function ProviderApiFormatSelect({
   const { intl } = useZCodeIntl();
 
   return (
-    <Select value={value} onValueChange={(nextValue) => onChange(nextValue as ProviderApiType)}>
-      <SelectTrigger
-        id={triggerId}
-        data-testid={TID_MODEL_PROVIDER_API_FORMAT_TRIGGER}
-        size="lg"
-        className="w-full justify-between"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="start">
-        {apiFormatOptions.map((format) => (
-          <SelectItem
-            key={format}
-            value={format}
-            data-testid={testId(TID_MODEL_PROVIDER_API_FORMAT_ITEM, format)}
-          >
-            {resolveProviderConnectionApiFormatDisplayLabel(intl, format)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Select
+      id={triggerId}
+      data-testid={TID_MODEL_PROVIDER_API_FORMAT_TRIGGER}
+      size="middle"
+      className="w-full"
+      value={value}
+      onChange={(nextValue) => onChange(nextValue as ProviderApiType)}
+      options={apiFormatOptions.map((format) => ({
+        value: format,
+        label: resolveProviderConnectionApiFormatDisplayLabel(intl, format),
+      }))}
+      optionRender={(option) => (
+        <span data-testid={testId(TID_MODEL_PROVIDER_API_FORMAT_ITEM, String(option.value))}>
+          {option.label}
+        </span>
+      )}
+    />
   );
 }

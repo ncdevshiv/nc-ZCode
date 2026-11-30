@@ -1,5 +1,6 @@
 "use client";
 
+// antd 迁移说明：保留。唯一消费方是 vendored ai-elements command.tsx。
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 

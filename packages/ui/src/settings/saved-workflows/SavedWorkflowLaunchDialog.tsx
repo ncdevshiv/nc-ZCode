@@ -9,22 +9,10 @@ import {
   testId,
   type ZCodeSavedWorkflowEntry,
 } from "@zcode/shared";
+import { Modal } from "antd";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { Spinner } from "@/components/ui/spinner.js";
 import { Switch } from "@/components/ui/switch.js";
 import { cn } from "@/components/lib/utils.js";
@@ -153,168 +141,170 @@ export function SavedWorkflowLaunchDialog({
   };
 
   return (
-    <Dialog open={entry !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]" data-testid={TID_WORKFLOW_LAUNCH_DIALOG}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Workflow className="size-4 shrink-0 text-foreground-subtle" aria-hidden="true" />
-            <span className="min-w-0 truncate font-mono">{entry?.name}</span>
-            <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs font-normal leading-none text-foreground-subtlest">
-              {scopeBadge}
+    <Modal
+      open={entry !== null}
+      onCancel={() => onOpenChange(false)}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <Workflow className="size-4 shrink-0 text-foreground-subtle" aria-hidden="true" />
+          <span className="min-w-0 truncate font-mono">{entry?.name}</span>
+          <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs font-normal leading-none text-foreground-subtlest">
+            {scopeBadge}
+          </span>
+        </span>
+      }
+      width={480}
+      destroyOnHidden
+      bodyProps={{ "data-testid": TID_WORKFLOW_LAUNCH_DIALOG }}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+          >
+            {intl.formatMessage({ id: "workflows.hub.launch.cancel" })}
+          </Button>
+          <Button
+            type="submit"
+            form="workflow-launch-form"
+            size="lg"
+            data-icon="inline-start"
+            data-testid={TID_WORKFLOW_LAUNCH_SUBMIT}
+            disabled={noLocalProject || pending}
+          >
+            {pending ? (
+              <Spinner className="size-4" />
+            ) : (
+              <AutomationRunNowIcon className="size-4" aria-hidden="true" />
+            )}
+            {intl.formatMessage({ id: "workflows.hub.launch.submit" })}
+          </Button>
+        </div>
+      }
+    >
+      {entry?.description ? (
+        <p className="mb-4 text-ui-sm text-foreground-subtle">{entry.description}</p>
+      ) : null}
+      <form
+        id="workflow-launch-form"
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSubmit();
+        }}
+      >
+        {hasTargets ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-ui-base font-medium text-foreground">
+              {intl.formatMessage({ id: "workflows.hub.launch.target" })}
             </span>
-          </DialogTitle>
-          {entry?.description ? (
-            <p className="text-ui-sm text-foreground-subtle">{entry.description}</p>
-          ) : null}
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            handleSubmit();
-          }}
-        >
-          {hasTargets ? (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-ui-base font-medium text-foreground">
-                {intl.formatMessage({ id: "workflows.hub.launch.target" })}
-              </span>
-              {noLocalProject ? (
-                <p className="text-ui-sm text-foreground-subtle">
-                  {intl.formatMessage({ id: "workflows.hub.launch.noLocalProject" })}
-                </p>
-              ) : (
-                <Select value={targetKey ?? undefined} onValueChange={setTargetKey}>
-                  <SelectTrigger data-testid={TID_WORKFLOW_LAUNCH_TARGET}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {targets.map((option) => {
-                      const key = resolveAutomationWorkspaceSelectionKey(option);
-                      return (
-                        <SelectItem key={key} value={key}>
-                          {option.label}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-          ) : null}
-          {fields.map((field) => {
-            const fieldError = errors[field.name];
-            const inputId = `workflow-arg-${field.name}`;
-            const errorText = fieldError
-              ? intl.formatMessage({ id: `workflows.hub.launch.error.${fieldError}` })
-              : null;
-            return (
-              <div key={field.name} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor={inputId}
-                        className="font-mono text-ui-base font-medium text-foreground"
-                      >
-                        {field.name}
-                      </label>
-                      {field.required ? (
-                        <span className="rounded-sm border border-border px-1.5 py-0.5 text-ui-xs leading-none text-foreground-subtlest">
-                          {intl.formatMessage({ id: "workflows.hub.launch.required" })}
-                        </span>
-                      ) : null}
-                    </div>
-                    {field.description ? (
-                      <p className="text-ui-sm text-foreground-subtle">{field.description}</p>
+            {noLocalProject ? (
+              <p className="text-ui-sm text-foreground-subtle">
+                {intl.formatMessage({ id: "workflows.hub.launch.noLocalProject" })}
+              </p>
+            ) : (
+              <Select
+                data-testid={TID_WORKFLOW_LAUNCH_TARGET}
+                value={targetKey ?? undefined}
+                onChange={setTargetKey}
+                options={targets.map((option) => {
+                  const key = resolveAutomationWorkspaceSelectionKey(option);
+                  return { value: key, label: option.label };
+                })}
+              />
+            )}
+          </div>
+        ) : null}
+        {fields.map((field) => {
+          const fieldError = errors[field.name];
+          const inputId = `workflow-arg-${field.name}`;
+          const errorText = fieldError
+            ? intl.formatMessage({ id: `workflows.hub.launch.error.${fieldError}` })
+            : null;
+          return (
+            <div key={field.name} className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor={inputId}
+                      className="font-mono text-ui-base font-medium text-foreground"
+                    >
+                      {field.name}
+                    </label>
+                    {field.required ? (
+                      <span className="rounded-sm border border-border px-1.5 py-0.5 text-ui-xs leading-none text-foreground-subtlest">
+                        {intl.formatMessage({ id: "workflows.hub.launch.required" })}
+                      </span>
                     ) : null}
                   </div>
-                  {field.type === "boolean" ? (
-                    <Switch
-                      id={inputId}
-                      data-testid={testId(TID_WORKFLOW_LAUNCH_ARG, field.name)}
-                      checked={field.value === "true"}
-                      onCheckedChange={(checked) =>
-                        updateField(field.name, checked ? "true" : "false")
-                      }
-                    />
+                  {field.description ? (
+                    <p className="text-ui-sm text-foreground-subtle">{field.description}</p>
                   ) : null}
                 </div>
-                {field.type === "json" ? (
-                  <SettingsFormTextarea
+                {field.type === "boolean" ? (
+                  <Switch
                     id={inputId}
                     data-testid={testId(TID_WORKFLOW_LAUNCH_ARG, field.name)}
-                    className={cn("min-h-20 font-mono", fieldError && "border-destructive")}
-                    value={field.value}
-                    aria-invalid={Boolean(fieldError)}
-                    onChange={(event) => updateField(field.name, event.target.value)}
+                    checked={field.value === "true"}
+                    onCheckedChange={(checked) =>
+                      updateField(field.name, checked ? "true" : "false")
+                    }
                   />
-                ) : field.type === "boolean" ? null : (
-                  <Input
-                    id={inputId}
-                    data-testid={testId(TID_WORKFLOW_LAUNCH_ARG, field.name)}
-                    type={field.type === "number" ? "number" : "text"}
-                    inputMode={field.type === "number" ? "decimal" : undefined}
-                    className={cn("font-mono", fieldError && "border-destructive")}
-                    value={field.value}
-                    aria-invalid={Boolean(fieldError)}
-                    onChange={(event) => updateField(field.name, event.target.value)}
-                  />
-                )}
-                {errorText ? <p className="text-ui-sm text-destructive">{errorText}</p> : null}
+                ) : null}
               </div>
-            );
-          })}
-          <div className="flex items-start gap-2 rounded-lg bg-surface px-3 py-2.5 text-ui-base text-foreground-subtle">
-            <span className="flex size-5 shrink-0 items-center justify-center">
-              <Info className="size-4" aria-hidden="true" />
-            </span>
-            <p className="min-w-0 leading-5">
-              {intl.formatMessage({ id: "workflows.hub.launch.note" }, { project: noteProject })}
-            </p>
-          </div>
-          {error ? (
-            <div
-              data-testid={TID_WORKFLOW_LAUNCH_ERROR}
-              className="flex flex-col gap-1.5 rounded-lg border border-destructive/40 px-3 py-2.5"
-            >
-              <p className="text-ui-sm font-medium text-destructive">
-                {intl.formatMessage({ id: `workflows.hub.launch.error.${error.reason}` })}
-              </p>
-              {error.message ? (
-                <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-ui-sm text-foreground-subtle">
-                  {error.message}
-                </pre>
-              ) : null}
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              disabled={pending}
-              onClick={() => onOpenChange(false)}
-            >
-              {intl.formatMessage({ id: "workflows.hub.launch.cancel" })}
-            </Button>
-            <Button
-              type="submit"
-              size="lg"
-              data-icon="inline-start"
-              data-testid={TID_WORKFLOW_LAUNCH_SUBMIT}
-              disabled={noLocalProject || pending}
-            >
-              {pending ? (
-                <Spinner className="size-4" />
-              ) : (
-                <AutomationRunNowIcon className="size-4" aria-hidden="true" />
+              {field.type === "json" ? (
+                <SettingsFormTextarea
+                  id={inputId}
+                  data-testid={testId(TID_WORKFLOW_LAUNCH_ARG, field.name)}
+                  className={cn("min-h-20 font-mono", fieldError && "border-destructive")}
+                  value={field.value}
+                  aria-invalid={Boolean(fieldError)}
+                  onChange={(event) => updateField(field.name, event.target.value)}
+                />
+              ) : field.type === "boolean" ? null : (
+                <Input
+                  id={inputId}
+                  data-testid={testId(TID_WORKFLOW_LAUNCH_ARG, field.name)}
+                  type={field.type === "number" ? "number" : "text"}
+                  inputMode={field.type === "number" ? "decimal" : undefined}
+                  className={cn("font-mono", fieldError && "border-destructive")}
+                  value={field.value}
+                  aria-invalid={Boolean(fieldError)}
+                  onChange={(event) => updateField(field.name, event.target.value)}
+                />
               )}
-              {intl.formatMessage({ id: "workflows.hub.launch.submit" })}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              {errorText ? <p className="text-ui-sm text-destructive">{errorText}</p> : null}
+            </div>
+          );
+        })}
+        <div className="flex items-start gap-2 rounded-lg bg-surface px-3 py-2.5 text-ui-base text-foreground-subtle">
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <Info className="size-4" aria-hidden="true" />
+          </span>
+          <p className="min-w-0 leading-5">
+            {intl.formatMessage({ id: "workflows.hub.launch.note" }, { project: noteProject })}
+          </p>
+        </div>
+        {error ? (
+          <div
+            data-testid={TID_WORKFLOW_LAUNCH_ERROR}
+            className="flex flex-col gap-1.5 rounded-lg border border-destructive/40 px-3 py-2.5"
+          >
+            <p className="text-ui-sm font-medium text-destructive">
+              {intl.formatMessage({ id: `workflows.hub.launch.error.${error.reason}` })}
+            </p>
+            {error.message ? (
+              <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-ui-sm text-foreground-subtle">
+                {error.message}
+              </pre>
+            ) : null}
+          </div>
+        ) : null}
+      </form>
+    </Modal>
   );
 }

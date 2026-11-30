@@ -1,34 +1,16 @@
 /* eslint-disable max-lines -- 共享能力外壳聚合 Scope，并承载 Plugin tabs 与独立 Commands 入口。 */
 import { PluginAddMenu } from "@/settings/PluginAddMenu.js";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Loader2,
-  Monitor,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  UploadCloud,
-} from "lucide-react";
+import { Loader2, Monitor, MoreHorizontal, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
 import { Switch } from "@/components/ui/switch.js";
-import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { TID_PLUGIN_STORE_BROWSE } from "@zcode/shared";
 import type { ZCodePluginInfo, ZCodePluginScope, ZCodePluginUserConfigOption } from "@zcode/shared";
 import type { CreateTaskRequest } from "@/app-shell/types.js";
-import {
-  useBaseWorkspaceServices,
-  useWorkspaceServicesResolution,
-} from "@/hooks/useWorkspaceServices.js";
+import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js";
 import { getPathLeaf } from "@/lib/path.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { McpSettingsSection } from "@/settings/McpSettingsSection.js";
@@ -60,7 +42,6 @@ import {
   buildPluginConfigPatch,
   type PluginOptionDraftValue,
 } from "@/settings/pluginConfigPatch.js";
-import { formatRemoteSkillSyncTarget } from "@/settings/RemoteSkillSyncDialog.js";
 import {
   buildPluginStoreTryMention,
   buildPluginStoreTryPrompt,
@@ -91,11 +72,6 @@ import {
   getPluginWorkspaceKey,
   isPluginScopeWorkspaceConnected,
 } from "@/settings/PluginScopeMenu.js";
-import {
-  RemoteSyncDialogs,
-  shouldShowRemoteSyncActions,
-  useRemoteSyncDialogIntent,
-} from "@/settings/RemoteSyncActions.js";
 
 type PluginTabTarget = "plugins" | "mcps" | "skills" | "commands";
 type PluginTab = Exclude<PluginTabTarget, "commands">;
@@ -132,6 +108,91 @@ function workspaceKey(tab: WorkspaceTabState): string {
   return getPluginWorkspaceKey(tab);
 }
 
+function PluginOverflowMenu({
+  plugin,
+  storeItem,
+  operationId,
+  togglingPluginId,
+  configScope,
+  onUpdate,
+  onResetConfig,
+  onUninstall,
+}: {
+  plugin: ZCodePluginInfo;
+  storeItem: Parameters<typeof canUpdatePluginItem>[0];
+  operationId: string | null;
+  togglingPluginId: string | null;
+  configScope: ZCodePluginScope;
+  onUpdate: () => void;
+  onResetConfig: () => void;
+  onUninstall: () => void;
+}) {
+  const { intl } = useZCodeIntl();
+  // antd Dropdown 不向触发器注入 data-state，需受控 open 维持「菜单展开时按钮保持可见」。
+  const [menuOpen, setMenuOpen] = useState(false);
+  const operationBusy = operationId !== null;
+  return (
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      menu={{
+        items: [
+          ...(canUpdatePluginItem(storeItem)
+            ? [
+                {
+                  key: "update",
+                  icon: <RefreshCw className="size-4" aria-hidden="true" />,
+                  label: intl.formatMessage({
+                    id: "settings.plugins.detail.update",
+                  }),
+                  disabled: operationBusy,
+                },
+              ]
+            : []),
+          ...(configScope === "workspace" && plugin.enabledSource === "workspace"
+            ? [
+                {
+                  key: "reset-config",
+                  icon: <RotateCcw className="size-4" aria-hidden="true" />,
+                  label: intl.formatMessage({
+                    id: "settings.plugins.scope.restoreUserDefault",
+                  }),
+                  disabled: operationBusy || togglingPluginId === plugin.id,
+                },
+              ]
+            : []),
+          {
+            key: "uninstall",
+            danger: true,
+            icon: <Trash2 className="size-4" aria-hidden="true" />,
+            label: intl.formatMessage({
+              id: "settings.plugins.detail.uninstall",
+            }),
+            disabled: operationBusy,
+          },
+        ],
+        onClick: ({ key }) => {
+          if (key === "update") onUpdate();
+          else if (key === "reset-config") onResetConfig();
+          else if (key === "uninstall") onUninstall();
+        },
+      }}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={intl.formatMessage({ id: "common.more" })}
+        className={`text-foreground-subtle opacity-0 group-hover/plugin-row:opacity-100 focus-visible:opacity-100${menuOpen ? " opacity-100" : ""}`}
+      >
+        <MoreHorizontal className="size-4" aria-hidden="true" />
+      </Button>
+    </Dropdown>
+  );
+}
+
 function PluginList({
   target,
   configScope,
@@ -166,7 +227,6 @@ function PluginList({
     target?.workspaceIdentity,
     target?.remoteTarget,
   );
-  const baseServices = useBaseWorkspaceServices();
   // Scope 可选择非激活 workspace，若继续从当前 ServiceProvider 取服务，
   // 会把 B 的路径发往 A 的 host。插件读写必须和 Scope target 共用同一服务解析结果。
   const { pluginManagementService } = targetServiceResolution.services;
@@ -196,31 +256,7 @@ function PluginList({
   >({});
   // 设置页重构后只保留了 Plugin 管理列表，漏掉了旧版插件页的远端同步入口。
   // 同步目标必须沿用当前 Scope 的 target services，不能回退到激活 workspace 的 host。
-  const connectedRemoteSyncTarget =
-    targetServiceResolution.rpcReady &&
-    shouldShowRemoteSyncActions({
-      remoteSessionId: target?.remoteSessionId,
-      remoteTarget: target?.remoteTarget,
-      clientMode: "desktop-continuous" as const,
-      hasLocalSourceService: Boolean(baseServices.pluginSyncService),
-    }) &&
-    target?.workspacePath
-      ? target.remoteTarget
-      : null;
-  // 设置页重构时只迁移了插件远程同步操作，遗漏了当前远端工作区提示，
-  // 用户无法确认插件列表实际对应的是哪个远程目标。
-  const remotePluginSyncTargetLabel = connectedRemoteSyncTarget
-    ? formatRemoteSkillSyncTarget(connectedRemoteSyncTarget, target?.workspacePath ?? "")
-    : "";
   const targetKey = target ? workspaceKey(target) : "";
-  const pluginSyncTargetKey = target
-    ? `${targetKey}\u0000${target.remoteSessionId?.trim() ?? ""}`
-    : "";
-  const { open: remotePluginSyncOpen, setOpen: setRemotePluginSyncOpen } =
-    useRemoteSyncDialogIntent({
-      rpcReady: targetServiceResolution.rpcReady,
-      targetKey: pluginSyncTargetKey,
-    });
   const storeKey = currentWorkspaceIdentity?.trim() || currentWorkspacePath || "";
   const storeMatchesTarget = storeKey === targetKey && currentConfigScope === configScope;
   const storeItemById = useMemo(
@@ -542,53 +578,16 @@ function PluginList({
             </button>
             <PluginStoreUpdateButton item={storeItemById.get(plugin.id)} actions={actions} />
             {plugin.packageStatus === "missing" ? null : (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={intl.formatMessage({ id: "common.more" })}
-                    className="text-foreground-subtle opacity-0 group-hover/plugin-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-                  >
-                    <MoreHorizontal className="size-4" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {canUpdatePluginItem(storeItemById.get(plugin.id)) ? (
-                    <DropdownMenuItem
-                      disabled={operationId !== null}
-                      onSelect={() => void handleUpdatePlugin(plugin.id)}
-                    >
-                      <RefreshCw className="size-4" aria-hidden="true" />
-                      {intl.formatMessage({
-                        id: "settings.plugins.detail.update",
-                      })}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {configScope === "workspace" && plugin.enabledSource === "workspace" ? (
-                    <DropdownMenuItem
-                      disabled={operationId !== null || togglingPluginId === plugin.id}
-                      onSelect={() => void handleResetPluginConfig(plugin.id)}
-                    >
-                      <RotateCcw className="size-4" aria-hidden="true" />
-                      {intl.formatMessage({
-                        id: "settings.plugins.scope.restoreUserDefault",
-                      })}
-                    </DropdownMenuItem>
-                  ) : null}
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={operationId !== null}
-                    onSelect={() => uninstall.requestUninstall(plugin.id)}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    {intl.formatMessage({
-                      id: "settings.plugins.detail.uninstall",
-                    })}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <PluginOverflowMenu
+                plugin={plugin}
+                storeItem={storeItemById.get(plugin.id)}
+                operationId={operationId}
+                togglingPluginId={togglingPluginId}
+                configScope={configScope}
+                onUpdate={() => void handleUpdatePlugin(plugin.id)}
+                onResetConfig={() => void handleResetPluginConfig(plugin.id)}
+                onUninstall={() => uninstall.requestUninstall(plugin.id)}
+              />
             )}
             <div className="flex shrink-0 items-center gap-2">
               {togglingPluginId === plugin.id ? (
@@ -666,7 +665,9 @@ function PluginList({
 
   if (selectedPlugin && selectedStoreItem && targetServiceResolution.rpcReady) {
     const pluginBreadcrumbLabel = resolvePluginDisplayName(selectedStoreItem, locale);
-    const pluginsBreadcrumbLabel = intl.formatMessage({ id: "settings.plugins.title" });
+    const pluginsBreadcrumbLabel = intl.formatMessage({
+      id: "settings.plugins.title",
+    });
     // Plugin 不打开仅含管理字段的简化弹窗：那会与插件商店详情形成两套内容模型，
     // 导致介绍、Hero、示例提示词与能力清单缺失。这里直接复用权威商店详情页，只注入已安装态高级配置。
     return (
@@ -706,7 +707,9 @@ function PluginList({
                 {pluginWarningsForSelected.length > 0 ? (
                   <div>
                     <div className="mb-2 text-ui-xs font-medium text-foreground">
-                      {intl.formatMessage({ id: "settings.plugins.detail.warnings" })}
+                      {intl.formatMessage({
+                        id: "settings.plugins.detail.warnings",
+                      })}
                     </div>
                     <PluginWarningList warnings={pluginWarningsForSelected} />
                   </div>
@@ -787,25 +790,6 @@ function PluginList({
             </span>
           </h3>
           <div className="flex flex-wrap items-center gap-2">
-            {connectedRemoteSyncTarget ? (
-              <ControlHintTooltip
-                title={intl.formatMessage({
-                  id: "settings.plugins.remoteSync.open",
-                })}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-md"
-                  aria-label={intl.formatMessage({
-                    id: "settings.plugins.remoteSync.open",
-                  })}
-                  onClick={() => setRemotePluginSyncOpen(true)}
-                >
-                  <UploadCloud className="size-3.5" aria-hidden="true" />
-                </Button>
-              </ControlHintTooltip>
-            ) : null}
             <SettingsResourceHeaderActions onRefresh={() => void refreshAfterPluginChange()} />
             {configScope === "user" ? (
               <>
@@ -832,14 +816,6 @@ function PluginList({
             data-testid="plugin-settings-workspace-scope-hint"
           >
             {intl.formatMessage({ id: "settings.plugins.scope.workspaceHint" })}
-          </div>
-        ) : null}
-        {connectedRemoteSyncTarget ? (
-          <div className="rounded-lg border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle">
-            {intl.formatMessage(
-              { id: "settings.plugins.remoteContext" },
-              { target: remotePluginSyncTargetLabel },
-            )}
           </div>
         ) : null}
         {!target ? (
@@ -889,7 +865,9 @@ function PluginList({
       {showUnavailableComputerUse ? (
         <div className="space-y-4">
           <h3 className="flex h-7 items-center text-ui-base font-medium text-foreground">
-            {intl.formatMessage({ id: "settings.computerUse.unsupported.group" })}
+            {intl.formatMessage({
+              id: "settings.computerUse.unsupported.group",
+            })}
           </h3>
           {renderUnavailableComputerUse()}
         </div>
@@ -909,30 +887,6 @@ function PluginList({
         pending={uninstall.uninstalling}
         onCancel={uninstall.cancelUninstall}
         onConfirm={() => void uninstall.confirmUninstall()}
-      />
-      <RemoteSyncDialogs
-        canSyncSkills={false}
-        canSyncMcp={false}
-        canSyncPlugins={Boolean(connectedRemoteSyncTarget && target?.workspacePath)}
-        skillOpen={false}
-        mcpOpen={false}
-        pluginOpen={remotePluginSyncOpen}
-        onSkillOpenChange={() => {}}
-        onMcpOpenChange={() => {}}
-        onPluginOpenChange={setRemotePluginSyncOpen}
-        localPluginSyncService={baseServices.pluginSyncService}
-        remotePluginSyncService={targetServiceResolution.services.pluginSyncService}
-        localZCodeAgentService={baseServices.zcodeAgentService}
-        remoteZCodeAgentService={targetServiceResolution.services.zcodeAgentService}
-        remoteTarget={connectedRemoteSyncTarget}
-        skillWorkspacePath=""
-        mcpWorkspacePath=""
-        pluginWorkspacePath={target?.workspacePath ?? ""}
-        pluginLocalWorkspacePath={target?.localWorkspacePath}
-        workspaceIdentity={target?.workspaceIdentity}
-        onSkillsSynced={() => {}}
-        onMcpSynced={() => {}}
-        onPluginsSynced={refreshAfterPluginChange}
       />
     </section>
   );
@@ -1313,7 +1267,6 @@ export function PluginsSection({
                 workspaceIdentity={mcpTarget.workspaceIdentity}
                 remoteSessionId={mcpTarget.remoteSessionId}
                 remoteTarget={mcpTarget.remoteTarget}
-                localWorkspacePath={mcpTarget.localWorkspacePath}
                 scopeFilter={effectiveMcpScopeKey === "user" ? "user" : "workspace"}
                 parentScopeKey={selectedScopeKey}
                 workspaceTabs={workspaceTabs}

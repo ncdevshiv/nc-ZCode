@@ -131,11 +131,14 @@ export function useNcagData(selectedProjectId: string | null) {
     const dispose = subscribeNcagEvents(
       (event) => {
         setStreamState("live");
+        // 重连/重放防护：SSE 断线重连后服务端可能重放已见事件；
+        // 光标只前进，重复/乱序事件直接丢弃，避免时间线出现重复行。
+        if (event.id <= eventCursor.current) return;
+        eventCursor.current = event.id;
         setData((previous) => ({
           ...previous,
           events: [...previous.events, event].slice(-STREAM_LIMIT),
         }));
-        if (event.id > eventCursor.current) eventCursor.current = event.id;
         if (
           event.kind.startsWith("task.") ||
           event.kind.startsWith("agent.") ||
@@ -154,12 +157,14 @@ export function useNcagData(selectedProjectId: string | null) {
   }, [load, selectedProjectId]);
 
   // Fallback polling keeps the dashboard honest even when SSE is unavailable.
+  // SSE 已 live 时不再全量轮询（事件驱动已覆盖），只在流断开时兜底。
   useEffect(() => {
+    if (streamState === "live") return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void load(selectedProjectId);
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [load, selectedProjectId]);
+  }, [load, selectedProjectId, streamState]);
 
   const refresh = useCallback(() => {
     setLoading(true);

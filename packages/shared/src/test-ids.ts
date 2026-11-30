@@ -369,6 +369,12 @@ export const TID_RESOURCE_MANAGER_STORAGE_CONFIRM_CANCEL =
   "resource-manager-storage-confirm-cancel";
 /** Memory 设置模块中的总开关 */
 export const TID_SETTINGS_MEMORY_SWITCH = "settings-memory-switch";
+/** 设置页本地向量库（zvec）开关 */
+export const TID_SETTINGS_ZVEC_SWITCH = "settings-zvec-switch";
+/** 设置页 zvec 新建集合按钮 */
+export const TID_SETTINGS_ZVEC_CREATE_BUTTON = "settings-zvec-create-button";
+/** 设置页 zvec 删除集合按钮 */
+export const TID_SETTINGS_ZVEC_DROP_BUTTON = "settings-zvec-drop-button";
 /** Memory 设置模块刷新按钮 */
 export const TID_SETTINGS_MEMORY_REFRESH = "settings-memory-refresh";
 /** Memory Workspace Scope 菜单触发器 */
@@ -403,6 +409,19 @@ export const TID_SETTINGS_MEMORY_PREVIEW = "settings-memory-preview";
 /** 常规设置中的 AskUserQuestion 自动继续开关 */
 export const TID_SETTINGS_ASK_USER_QUESTION_AUTO_RESOLUTION_SWITCH =
   "settings-ask-user-question-auto-resolution-switch";
+/** 常规设置中的动态工作流模式下拉触发器 */
+export const TID_SETTINGS_DYNAMIC_WORKFLOW_MODE_TRIGGER =
+  "settings-dynamic-workflow-mode-trigger";
+/** 常规设置中的动态工作流模式下拉项（动态后缀为模式值） */
+export const TID_SETTINGS_DYNAMIC_WORKFLOW_MODE_ITEM = "settings-dynamic-workflow-mode-item";
+/** 个性化设置页的自定义指令编辑器 */
+export const TID_SETTINGS_PERSONALIZATION_EDITOR = "settings-personalization-editor";
+/** 个性化设置页的保存按钮 */
+export const TID_SETTINGS_PERSONALIZATION_SAVE = "settings-personalization-save";
+/** 个性化设置页的取消按钮 */
+export const TID_SETTINGS_PERSONALIZATION_CANCEL = "settings-personalization-cancel";
+/** 个性化设置页的超限提示 */
+export const TID_SETTINGS_PERSONALIZATION_SIZE_HINT = "settings-personalization-size-hint";
 /** 设置页通用分区的界面语言下拉触发器 */
 export const TID_SETTINGS_LOCALE_SELECT_TRIGGER = "settings-locale-select-trigger";
 /** 设置页通用分区的界面语言下拉项（动态后缀为 locale preference） */
@@ -462,6 +481,12 @@ export const TID_MODEL_PROVIDER_MODEL_INPUT = "model-provider-model-input";
 export const TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON = "model-provider-model-delete-button";
 /** 模型供应商添加模型按钮 */
 export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-button";
+/** 模型供应商 Auto fetch 按钮 */
+export const TID_MODEL_PROVIDER_AUTO_FETCH_BUTTON = "model-provider-auto-fetch-button";
+/** 模型供应商 Auto fetch 弹窗 */
+export const TID_MODEL_PROVIDER_AUTO_FETCH_DIALOG = "model-provider-auto-fetch-dialog";
+/** 模型供应商 Auto fetch 目录条目（动态后缀为 modelId） */
+export const TID_MODEL_PROVIDER_AUTO_FETCH_ROW = "model-provider-auto-fetch-row";
 
 // Chat Toolbar
 /** 聊天工具栏模型选择按钮 */
@@ -559,6 +584,8 @@ export const TID_V4_RETRY = "v4-retry";
 export const TID_V4_FEEDBACK_LIKE = "v4-feedback-like";
 /** v4 assistant 行点踩按钮（动态后缀为 rowId） */
 export const TID_V4_FEEDBACK_DISLIKE = "v4-feedback-dislike";
+/** v4 assistant 行尾吐字速度芯片（tok/s，host 实测） */
+export const TID_V4_ASSISTANT_TPS = "v4-assistant-tps";
 /** v4 turn Hook 详情按钮（动态后缀为 product turnId） */
 export const TID_V4_HOOK_DETAILS_TRIGGER = "v4-hook-details-trigger";
 /** v4 turn Hook 详情 Popover（动态后缀为 product turnId） */

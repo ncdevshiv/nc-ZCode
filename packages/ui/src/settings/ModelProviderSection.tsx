@@ -39,6 +39,7 @@ import {
 import { ModelProviderSectionDetail } from "./model-provider-section/Detail.js";
 import { ModelProviderSectionLayout } from "./model-provider-section/SectionLayout.js";
 import { ProviderTemplatePicker } from "./model-provider-section/ProviderTemplatePicker.js";
+import { ModelFallbackPicker } from "./model-provider-section/ModelFallbackPicker.js";
 import type { CodingPlanLoginOptions } from "./model-provider-section/codingPlanPricingCards.js";
 import { useModelProviderNavigation } from "./model-provider-section/useModelProviderNavigation.js";
 import { reportPresetSubscriptionSuccess } from "./model-provider-section/oauthActions.js";
@@ -104,7 +105,12 @@ function shouldRetryUnchangedCodingPlanProviderSync({
   modeUnchanged: boolean;
   selectedKeyUnchanged: boolean;
 }): boolean {
-  return modeUnchanged && selectedKeyUnchanged && attemptKey !== null && attemptStatus === "failed";
+  return (
+    modeUnchanged &&
+    selectedKeyUnchanged &&
+    attemptKey !== null &&
+    attemptStatus === "failed"
+  );
 }
 
 function resolveCodingPlanIntentProviderId(
@@ -128,11 +134,14 @@ function shouldRefreshCodingPlanEntitlementsAfterSave(
   nextProvider: ProviderSettingsFormProvider,
 ): boolean {
   const isCodingPlanProvider =
-    nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan ||
+    nextProvider.providerId ===
+      BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan ||
     nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.zaiTeamCodingPlan ||
     nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan ||
-    nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan ||
-    nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan ||
+    nextProvider.providerId ===
+      BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan ||
+    nextProvider.providerId ===
+      BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan ||
     nextProvider.providerId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan;
   if (!isCodingPlanProvider) {
     return false;
@@ -174,7 +183,9 @@ function shouldShowPresetProviderForActiveOAuth(
   if (!providerFamilyDomain || !presetOAuthProvider) {
     return true;
   }
-  return resolveModelProviderFamilyIdByProviderId(presetId) === providerFamilyDomain;
+  return (
+    resolveModelProviderFamilyIdByProviderId(presetId) === providerFamilyDomain
+  );
 }
 
 function clearPendingProviderFamilyConnectionSelection(
@@ -189,10 +200,15 @@ function clearPendingProviderFamilyConnectionSelection(
   return rest;
 }
 
-function resolveProviderFamilySideNodeKey(providerId: BuiltinModelProviderId): string | null {
-  if (isStartPlanModelProviderId(providerId)) return createCodingPlanProviderNodeKey(providerId);
+function resolveProviderFamilySideNodeKey(
+  providerId: BuiltinModelProviderId,
+): string | null {
+  if (isStartPlanModelProviderId(providerId))
+    return createCodingPlanProviderNodeKey(providerId);
   const familySpec = resolveModelProviderFamilySpecByProviderId(providerId);
-  return familySpec ? createPresetProviderNodeKey(familySpec.startPlanProviderId) : null;
+  return familySpec
+    ? createPresetProviderNodeKey(familySpec.startPlanProviderId)
+    : null;
 }
 
 function resolveConnectionSelectionForNavItem(
@@ -210,13 +226,19 @@ function resolveConnectionSelectionForNavItem(
       ? { kind: "team-coding-plan", productId, organizationId, projectId }
       : null;
   }
-  return isStartPlanModelProviderId(item.presetId) ? null : { kind: "individual-coding-plan" };
+  return isStartPlanModelProviderId(item.presetId)
+    ? null
+    : { kind: "individual-coding-plan" };
 }
 
 function resolveModelProviderSideSelectionKey(
   item: ModelProviderNavGroup["items"][number],
 ): string {
-  if (item.type !== "preset" && item.type !== "codingPlan" && item.type !== "teamPlan") {
+  if (
+    item.type !== "preset" &&
+    item.type !== "codingPlan" &&
+    item.type !== "teamPlan"
+  ) {
     return item.key;
   }
   if (
@@ -247,7 +269,7 @@ export function ModelProviderSection({
   const { intl, locale } = useZCodeIntl();
   const confirmDialog = useConfirmDialog();
   const platform = usePlatform();
-  const { modelSelectionService, oauthService, credentialService } = useServices();
+  const { modelSelectionService, credentialService } = useServices();
   const {
     modelProviders,
     providerTemplates,
@@ -263,6 +285,8 @@ export function ModelProviderSection({
     savePersonalModelDraft,
     setPersonalModelEnabled,
     deletePersonalModel,
+    addRemoteModels,
+    deletePersonalModels,
     deleteProvider,
     reorderProviderModels,
     saveDisplayOrder,
@@ -289,14 +313,19 @@ export function ModelProviderSection({
     );
   }, [providerSettingsView]);
   const providerConnectionRefreshSignal = providerSettingsView?.revision;
-  const [initialModelProviderTarget] = useState(() => consumePendingSettingsModelProviderTarget());
+  const [initialModelProviderTarget] = useState(() =>
+    consumePendingSettingsModelProviderTarget(),
+  );
   const [invalidProviderTarget, setInvalidProviderTarget] = useState(() =>
     Boolean(
-      initialModelProviderTarget && !resolveCodingPlanIntentProviderId(initialModelProviderTarget),
+      initialModelProviderTarget &&
+      !resolveCodingPlanIntentProviderId(initialModelProviderTarget),
     ),
   );
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(() => {
-    const providerId = resolveCodingPlanIntentProviderId(initialModelProviderTarget);
+    const providerId = resolveCodingPlanIntentProviderId(
+      initialModelProviderTarget,
+    );
     return providerId ? resolveProviderFamilySideNodeKey(providerId) : null;
   });
   const [presetSubscriptionProviderId, setPresetSubscriptionProviderId] =
@@ -308,14 +337,18 @@ export function ModelProviderSection({
   // 死代码清理：refreshToken 只被已下线的原生购买面板消费，这里仅保留 setter 供
   // 登录/解绑后的 refreshCodingPlanProducts 契约调用（保持共享 helper 签名不变）。
   const [, setCodingPlanProductsRefreshToken] = useState(0);
-  const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<string | null>(null);
+  const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<
+    string | null
+  >(null);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [creatingProvider, setCreatingProvider] = useState(false);
 
   useEffect(() => {
     if (
       !pendingCreatedProviderId ||
-      !modelProviders.some((provider) => provider.providerId === pendingCreatedProviderId)
+      !modelProviders.some(
+        (provider) => provider.providerId === pendingCreatedProviderId,
+      )
     ) {
       return;
     }
@@ -333,7 +366,9 @@ export function ModelProviderSection({
       if (!providerId) {
         // 未知 ID 不能只静默忽略：pending 指令不消费的话，外部输入错误会困住导航。
         // 仅显示错误，保留当前可操作页面和持久连接，后续合法导航/手动选择可恢复。
-        logger.warn("[ModelProviderSection] 无法打开目标供应商", { providerId: target.providerId });
+        logger.warn("[ModelProviderSection] 无法打开目标供应商", {
+          providerId: target.providerId,
+        });
         setInvalidProviderTarget(true);
         setTemplatePickerOpen(false);
         return true;
@@ -354,7 +389,11 @@ export function ModelProviderSection({
     if (applyModelProviderTarget(pendingModelProviderTarget)) {
       onConsumePendingModelProviderTarget?.();
     }
-  }, [applyModelProviderTarget, onConsumePendingModelProviderTarget, pendingModelProviderTarget]);
+  }, [
+    applyModelProviderTarget,
+    onConsumePendingModelProviderTarget,
+    pendingModelProviderTarget,
+  ]);
 
   useEffect(
     () =>
@@ -376,10 +415,12 @@ export function ModelProviderSection({
     codingPlanPurchaseTokenAuthenticatedByProviderId,
     setCodingPlanPurchaseTokenAuthenticatedByProviderId,
   ] = useState<Partial<Record<BuiltinModelProviderId, boolean>>>({});
-  const [activeOAuthProvider, setActiveOAuthProvider] = useState<OAuthProviderId | null>(null);
+  const [activeOAuthProvider, setActiveOAuthProvider] =
+    useState<OAuthProviderId | null>(null);
   const [pendingConnectionSelections, setPendingConnectionSelections] =
     useState<ProviderFamilyConnectionSelectionSettings>({});
-  const presetSubscriptionCompletionProviderIdRef = useRef<BuiltinModelProviderId | null>(null);
+  const presetSubscriptionCompletionProviderIdRef =
+    useRef<BuiltinModelProviderId | null>(null);
   const codingPlanStatusSyncAttemptsRef = useRef(
     new Map<string, "inFlight" | "succeeded" | "failed">(),
   );
@@ -432,8 +473,10 @@ export function ModelProviderSection({
       authenticatedZaiEnterpriseProducts.snapshot?.productList,
     ],
   );
-  const connectionSelections = sharedSettings?.providerFamilyConnectionSelections ?? {};
-  const familyConnectionSettingsFailed = sharedSettingsError !== null && sharedSettings === null;
+  const connectionSelections =
+    sharedSettings?.providerFamilyConnectionSelections ?? {};
+  const familyConnectionSettingsFailed =
+    sharedSettingsError !== null && sharedSettings === null;
   const effectiveConnectionSelections = useMemo(
     () => ({
       ...connectionSelections,
@@ -450,24 +493,34 @@ export function ModelProviderSection({
   const effectiveProviderFamilyDomain =
     sharedSettings?.providerFamilyDomain ??
     resolveProviderFamilyDomainFromOAuthProvider(activeOAuthProvider);
-  const { entitlements: codingPlanEntitlements, refresh: refreshCodingPlanEntitlements } =
-    useCodingPlanEntitlements({
-      providerSettingsView,
-      connectionSelections: effectiveConnectionSelections,
-      suppressProviderFingerprintAutoRefresh: codingPlanStatusSyncProviderId !== null,
-    });
+  const {
+    entitlements: codingPlanEntitlements,
+    refresh: refreshCodingPlanEntitlements,
+  } = useCodingPlanEntitlements({
+    providerSettingsView,
+    connectionSelections: effectiveConnectionSelections,
+    suppressProviderFingerprintAutoRefresh:
+      codingPlanStatusSyncProviderId !== null,
+  });
   useEffect(() => {
     setPendingConnectionSelections((current) => {
       let next = current;
       for (const [familyId, selection] of Object.entries(current) as Array<
         [ProviderFamilyDomain, ProviderFamilyConnectionSelection]
       >) {
-        if (JSON.stringify(connectionSelections[familyId]) !== JSON.stringify(selection)) {
+        if (
+          JSON.stringify(connectionSelections[familyId]) !==
+          JSON.stringify(selection)
+        ) {
           continue;
         }
         // API Key/Coding Plan tab 点击后 settings 落盘和 hook 刷新是异步的。
         // 等持久化快照真的追上再清 pending，避免旧 mode 把选中项短暂纠偏回去造成闪烁。
-        next = clearPendingProviderFamilyConnectionSelection(next, familyId, selection);
+        next = clearPendingProviderFamilyConnectionSelection(
+          next,
+          familyId,
+          selection,
+        );
       }
       return next;
     });
@@ -493,17 +546,21 @@ export function ModelProviderSection({
         return null;
       }
       const normalizedActiveProvider =
-        activeProvider === ZAI_PROVIDER_ID || activeProvider === BIGMODEL_PROVIDER_ID
+        activeProvider === ZAI_PROVIDER_ID ||
+        activeProvider === BIGMODEL_PROVIDER_ID
           ? activeProvider
           : null;
       setActiveOAuthProvider(normalizedActiveProvider);
       setCodingPlanPurchaseTokenAuthenticatedByProviderId({
         [BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan]:
-          normalizedActiveProvider === ZAI_PROVIDER_ID && (zaiToken?.trim().length ?? 0) > 0,
+          normalizedActiveProvider === ZAI_PROVIDER_ID &&
+          (zaiToken?.trim().length ?? 0) > 0,
         [BUILTIN_MODEL_PROVIDER_IDS.zaiTeamCodingPlan]:
-          normalizedActiveProvider === ZAI_PROVIDER_ID && (zaiToken?.trim().length ?? 0) > 0,
+          normalizedActiveProvider === ZAI_PROVIDER_ID &&
+          (zaiToken?.trim().length ?? 0) > 0,
         [BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan]:
-          normalizedActiveProvider === ZAI_PROVIDER_ID && (zaiToken?.trim().length ?? 0) > 0,
+          normalizedActiveProvider === ZAI_PROVIDER_ID &&
+          (zaiToken?.trim().length ?? 0) > 0,
         [BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan]:
           normalizedActiveProvider === BIGMODEL_PROVIDER_ID &&
           (bigmodelToken?.trim().length ?? 0) > 0,
@@ -556,7 +613,10 @@ export function ModelProviderSection({
   const syncCodingPlanProviderOnce = useCallback(
     async (
       item: CodingPlanConnectionNavItem,
-      options: { userTransition?: boolean; refreshPlanSnapshots?: boolean } = {},
+      options: {
+        userTransition?: boolean;
+        refreshPlanSnapshots?: boolean;
+      } = {},
     ) => {
       const attemptKey = resolveCodingPlanProviderSyncAttemptKey({
         activeOAuthProvider,
@@ -608,10 +668,16 @@ export function ModelProviderSection({
   const presetProviders = useMemo(
     () =>
       PRESET_PROVIDER_SPECS.filter((preset) =>
-        shouldShowPresetProviderForActiveOAuth(preset.id, effectiveProviderFamilyDomain),
+        shouldShowPresetProviderForActiveOAuth(
+          preset.id,
+          effectiveProviderFamilyDomain,
+        ),
       ).map((preset) => ({
         ...preset,
-        provider: modelProviders.find((provider) => provider.providerId === preset.id) ?? null,
+        provider:
+          modelProviders.find(
+            (provider) => provider.providerId === preset.id,
+          ) ?? null,
       })),
     [effectiveProviderFamilyDomain, modelProviders],
   );
@@ -622,14 +688,21 @@ export function ModelProviderSection({
     }
 
     const accountEntitled = Boolean(
-      resolveEntitledAccountProviderAccess(providerSettingsView, presetSubscriptionProviderId),
+      resolveEntitledAccountProviderAccess(
+        providerSettingsView,
+        presetSubscriptionProviderId,
+      ),
     );
     if (accountEntitled) {
-      if (presetSubscriptionCompletionProviderIdRef.current === presetSubscriptionProviderId) {
+      if (
+        presetSubscriptionCompletionProviderIdRef.current ===
+        presetSubscriptionProviderId
+      ) {
         return;
       }
 
-      presetSubscriptionCompletionProviderIdRef.current = presetSubscriptionProviderId;
+      presetSubscriptionCompletionProviderIdRef.current =
+        presetSubscriptionProviderId;
       void (async () => {
         void reportPresetSubscriptionSuccess({
           platform,
@@ -679,27 +752,33 @@ export function ModelProviderSection({
     };
   }, [presetSubscriptionProviderId]);
 
-  const { navigationGroups, navigationItems, selectedNavItem, navigationUnavailable } =
-    useModelProviderNavigation({
-      presetProviders,
-      modelProviders,
-      entitledAccountProviderIds,
-      modelProvidersLoading: loading,
-      displayOrder,
-      codingPlanEntitlements,
-      subscribedTeamProducts,
-      providerFamilyDomain: effectiveProviderFamilyDomain,
-      connectionSelections: effectiveConnectionSelections,
-      pendingConnectionSelections,
-      showPurchasedTeamPlanFallback,
-      familyConnectionSettingsLoading: sharedSettingsLoading && sharedSettings === null,
-      familyConnectionSettingsFailed,
-      selectedNodeKey,
-      setSelectedNodeKey,
-      intl,
-    });
+  const {
+    navigationGroups,
+    navigationItems,
+    selectedNavItem,
+    navigationUnavailable,
+  } = useModelProviderNavigation({
+    presetProviders,
+    modelProviders,
+    entitledAccountProviderIds,
+    modelProvidersLoading: loading,
+    displayOrder,
+    codingPlanEntitlements,
+    subscribedTeamProducts,
+    providerFamilyDomain: effectiveProviderFamilyDomain,
+    connectionSelections: effectiveConnectionSelections,
+    pendingConnectionSelections,
+    showPurchasedTeamPlanFallback,
+    familyConnectionSettingsLoading:
+      sharedSettingsLoading && sharedSettings === null,
+    familyConnectionSettingsFailed,
+    selectedNodeKey,
+    setSelectedNodeKey,
+    intl,
+  });
   const selectedPlanAccessKey =
-    selectedNavItem?.type === "codingPlan" || selectedNavItem?.type === "teamPlan"
+    selectedNavItem?.type === "codingPlan" ||
+    selectedNavItem?.type === "teamPlan"
       ? selectedNavItem.key
       : null;
   // 套餐卡每次被用户打开时按需校正；共享 freshness window 保证一分钟内切换返回
@@ -710,7 +789,10 @@ export function ModelProviderSection({
   });
 
   useEffect(() => {
-    if (selectedNavItem?.type !== "codingPlan" && selectedNavItem?.type !== "teamPlan") {
+    if (
+      selectedNavItem?.type !== "codingPlan" &&
+      selectedNavItem?.type !== "teamPlan"
+    ) {
       return;
     }
     if (
@@ -750,7 +832,9 @@ export function ModelProviderSection({
         );
         // 配置不可执行不是用户退出账号；保存不得顺带清空账号域，否则套餐再选也无法就绪。
         await saveProvider(config);
-        if (shouldRefreshCodingPlanEntitlementsAfterSave(previousProvider, config)) {
+        if (
+          shouldRefreshCodingPlanEntitlementsAfterSave(previousProvider, config)
+        ) {
           refreshCodingPlanEntitlements();
         }
       } catch (error) {
@@ -794,29 +878,47 @@ export function ModelProviderSection({
     ) => {
       setPresetSubscriptionProviderId(presetId);
       setCodingPlanStatusSyncProviderId(presetId);
-      logger.info("[ModelProviderSection] 请求通过统一登录入口登录并连接 Coding Plan", {
-        presetId,
-        providerId,
-        providerName,
-        status,
-        forceOAuth: options?.forceOAuth === true,
-      });
+      logger.info(
+        "[ModelProviderSection] 请求通过统一登录入口登录并连接 Coding Plan",
+        {
+          presetId,
+          providerId,
+          providerName,
+          status,
+          forceOAuth: options?.forceOAuth === true,
+        },
+      );
       if (activeOAuthProvider === providerId && options?.forceOAuth !== true) {
         void refreshProviderPanelAfterAuthChange({}).finally(() => {
-          setPresetSubscriptionProviderId((current) => (current === presetId ? null : current));
-          setCodingPlanStatusSyncProviderId((current) => (current === presetId ? null : current));
+          setPresetSubscriptionProviderId((current) =>
+            current === presetId ? null : current,
+          );
+          setCodingPlanStatusSyncProviderId((current) =>
+            current === presetId ? null : current,
+          );
         });
         return;
       }
       // ZAI/BigModel provider 不再有独立 connection，Connect 必须切换 App active provider。
       return requestLoginEntry(providerId);
     },
-    [activeOAuthProvider, refreshProviderPanelAfterAuthChange, requestLoginEntry],
+    [
+      activeOAuthProvider,
+      refreshProviderPanelAfterAuthChange,
+      requestLoginEntry,
+    ],
   );
 
   const handleCodingPlanDisconnect = useCallback(
-    async (presetId: BuiltinModelProviderId, providerId: OAuthProviderId, providerName: string) => {
-      if (providerId !== BIGMODEL_PROVIDER_ID && providerId !== ZAI_PROVIDER_ID) {
+    async (
+      presetId: BuiltinModelProviderId,
+      providerId: OAuthProviderId,
+      providerName: string,
+    ) => {
+      if (
+        providerId !== BIGMODEL_PROVIDER_ID &&
+        providerId !== ZAI_PROVIDER_ID
+      ) {
         return;
       }
 
@@ -829,21 +931,25 @@ export function ModelProviderSection({
           providerName,
         });
         // ZAI/BigModel provider 已恢复为 App 登录镜像。
-        // 这里的 Unlink 必须走 provider logout，退出当前 active provider 并触发另一组 provider 恢复 Connect。
+        // OAuth channel is not registered by the Rust backend; unlink only resets the
+        // local provider-family state and clears the webview partition.
         const nextProviderFamilyDomain = resolveLogoutProviderFamilyDomain({
           currentDomain: sharedSettings?.providerFamilyDomain,
         });
-        await oauthService.logout(providerId);
         // Coding Plan 官网 webview 使用独立持久 partition，provider Unlink 也属于账号边界。
         if (typeof platform.executeDesktopCommand === "function") {
-          await platform.executeDesktopCommand(DesktopCommandIds.ClearCodingPlanWebviewStorage);
+          await platform.executeDesktopCommand(
+            DesktopCommandIds.ClearCodingPlanWebviewStorage,
+          );
         }
         await updateSharedSettings({
           providerFamilyDomain: (nextProviderFamilyDomain ?? "") as never,
           providerFamilyDomainUpdatedAt: Date.now(),
           providerFamilyDomainMigrated: true,
         });
-        await refreshCodingPlanPurchaseTokenState({ clearUserWhenLoggedOut: true });
+        await refreshCodingPlanPurchaseTokenState({
+          clearUserWhenLoggedOut: true,
+        });
         await refresh();
         // 解绑后 batch-preview 的订阅/鉴权态已经失效，套餐卡片内部缓存必须刷新，
         // 否则按钮会继续沿用解绑前的 purchased 或 authenticated 状态。
@@ -858,12 +964,15 @@ export function ModelProviderSection({
           error,
         });
       } finally {
-        setCodingPlanDisconnectProviderId((current) => (current === presetId ? null : current));
-        setCodingPlanStatusSyncProviderId((current) => (current === presetId ? null : current));
+        setCodingPlanDisconnectProviderId((current) =>
+          current === presetId ? null : current,
+        );
+        setCodingPlanStatusSyncProviderId((current) =>
+          current === presetId ? null : current,
+        );
       }
     },
     [
-      oauthService,
       platform,
       updateSharedSettings,
       sharedSettings?.providerFamilyDomain,
@@ -877,19 +986,27 @@ export function ModelProviderSection({
 
   const persistProviderFamilyModeForNavItem = useCallback(
     async (item: (typeof navigationItems)[number]) => {
-      if (item.type !== "preset" && item.type !== "codingPlan" && item.type !== "teamPlan") {
+      if (
+        item.type !== "preset" &&
+        item.type !== "codingPlan" &&
+        item.type !== "teamPlan"
+      ) {
         return;
       }
-      const familySpec = resolveModelProviderFamilySpecByProviderId(item.presetId);
+      const familySpec = resolveModelProviderFamilySpecByProviderId(
+        item.presetId,
+      );
       if (!familySpec) {
         return;
       }
       const selection = resolveConnectionSelectionForNavItem(item);
       if (!selection) return;
       const selectionUnchanged =
-        JSON.stringify(connectionSelections[familySpec.id]) === JSON.stringify(selection);
+        JSON.stringify(connectionSelections[familySpec.id]) ===
+        JSON.stringify(selection);
       // 同套餐仍可能缺少持久账号域；用户重选必须补齐，不能用页面展示兜底值去重。
-      const modeUnchanged = sharedSettings?.providerFamilyDomain === familySpec.id;
+      const modeUnchanged =
+        sharedSettings?.providerFamilyDomain === familySpec.id;
       const selectedKeyUnchanged = selectionUnchanged;
       const planSyncAttemptKey =
         item.type === "codingPlan" || item.type === "teamPlan"
@@ -900,7 +1017,8 @@ export function ModelProviderSection({
             })
           : null;
       if (modeUnchanged && selectedKeyUnchanged) {
-        const isPlanItem = item.type === "codingPlan" || item.type === "teamPlan";
+        const isPlanItem =
+          item.type === "codingPlan" || item.type === "teamPlan";
         const planSyncAttemptStatus = planSyncAttemptKey
           ? codingPlanStatusSyncAttemptsRef.current.get(planSyncAttemptKey)
           : undefined;
@@ -919,10 +1037,13 @@ export function ModelProviderSection({
               refreshPlanSnapshots: false,
             });
           } catch (error) {
-            logger.warn("[ModelProviderSection] 重试同步 Coding Plan provider 失败", {
-              providerId: item.presetId,
-              error,
-            });
+            logger.warn(
+              "[ModelProviderSection] 重试同步 Coding Plan provider 失败",
+              {
+                providerId: item.presetId,
+                error,
+              },
+            );
           }
         }
         return;
@@ -933,7 +1054,10 @@ export function ModelProviderSection({
       }));
       if (planSyncAttemptKey) {
         // pending state 会先触发渲染；先占位，避免水合 effect 在设置落盘前重复发起同步。
-        codingPlanStatusSyncAttemptsRef.current.set(planSyncAttemptKey, "inFlight");
+        codingPlanStatusSyncAttemptsRef.current.set(
+          planSyncAttemptKey,
+          "inFlight",
+        );
       }
       try {
         await updateSharedSettings({
@@ -955,14 +1079,21 @@ export function ModelProviderSection({
       } catch (error) {
         if (planSyncAttemptKey) {
           // 设置落盘或后续 provider 同步失败时必须允许同项重试。
-          codingPlanStatusSyncAttemptsRef.current.set(planSyncAttemptKey, "failed");
+          codingPlanStatusSyncAttemptsRef.current.set(
+            planSyncAttemptKey,
+            "failed",
+          );
         }
         logger.warn("[ModelProviderSection] 保存模型供应商连接方式失败", {
           familyId: familySpec.id,
           error,
         });
         setPendingConnectionSelections((current) =>
-          clearPendingProviderFamilyConnectionSelection(current, familySpec.id, selection),
+          clearPendingProviderFamilyConnectionSelection(
+            current,
+            familySpec.id,
+            selection,
+          ),
         );
       }
     },
@@ -1006,9 +1137,10 @@ export function ModelProviderSection({
   const handleReorderProviderIds = useCallback(
     async (orderedGroupProviderIds: string[]) => {
       const groupProviderIdSet = new Set(orderedGroupProviderIds);
-      const currentProviderIds = sortModelProvidersForDisplay(modelProviders, displayOrder).map(
-        (provider) => provider.providerId,
-      );
+      const currentProviderIds = sortModelProvidersForDisplay(
+        modelProviders,
+        displayOrder,
+      ).map((provider) => provider.providerId);
       const insertionIndex = currentProviderIds.findIndex((providerId) =>
         groupProviderIdSet.has(providerId),
       );
@@ -1027,7 +1159,10 @@ export function ModelProviderSection({
   );
 
   const handleTestModel = useCallback(
-    async (providerId: string, modelId: string): Promise<ModelConnectivityResult> => {
+    async (
+      providerId: string,
+      modelId: string,
+    ): Promise<ModelConnectivityResult> => {
       return testModelConnectivity(providerId, modelId);
     },
     [testModelConnectivity],
@@ -1052,8 +1187,12 @@ export function ModelProviderSection({
 
   return (
     <ModelProviderSectionLayout
-      description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
-      refreshLabel={intl.formatMessage({ id: "settings.modelProvider.refresh" })}
+      description={intl.formatMessage({
+        id: "settings.modelProviderDescription",
+      })}
+      refreshLabel={intl.formatMessage({
+        id: "settings.modelProvider.refresh",
+      })}
       loadingLabel={intl.formatMessage({ id: "common.loading" })}
       presetLoading={presetLoading}
       customLoading={customLoading}
@@ -1066,7 +1205,9 @@ export function ModelProviderSection({
         });
         refreshCodingPlanEntitlements();
       }}
-      addProviderLabel={intl.formatMessage({ id: "settings.modelProvider.addProviderAction" })}
+      addProviderLabel={intl.formatMessage({
+        id: "settings.modelProvider.addProviderAction",
+      })}
       onAddProvider={() => setTemplatePickerOpen(true)}
       navigationGroups={navigationGroups}
       selectedNodeKey={selectedNodeKey}
@@ -1074,7 +1215,8 @@ export function ModelProviderSection({
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
     >
-      {(invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
+      {(invalidProviderTarget || navigationUnavailable) &&
+      !templatePickerOpen ? (
         <p role="alert" className="mb-3 text-ui-base text-destructive">
           {intl.formatMessage({
             id: invalidProviderTarget
@@ -1083,6 +1225,7 @@ export function ModelProviderSection({
           })}
         </p>
       ) : null}
+      <ModelFallbackPicker intl={intl} service={modelSelectionService} />
       {templatePickerOpen ? (
         <ProviderTemplatePicker
           templates={providerTemplates}
@@ -1101,7 +1244,9 @@ export function ModelProviderSection({
             {intl.formatMessage({ id: "settings.modelProvider.emptyTitle" })}
           </p>
           <p className="text-ui-base text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.modelProvider.emptyDescription" })}
+            {intl.formatMessage({
+              id: "settings.modelProvider.emptyDescription",
+            })}
           </p>
         </div>
       ) : (
@@ -1113,11 +1258,15 @@ export function ModelProviderSection({
           connectionSettingsFailed={familyConnectionSettingsFailed}
           startPlanSubscriptionCount={(() => {
             const providerId =
-              selectedNavItem && "presetId" in selectedNavItem ? selectedNavItem.presetId : null;
+              selectedNavItem && "presetId" in selectedNavItem
+                ? selectedNavItem.presetId
+                : null;
             const family = providerId
               ? resolveModelProviderFamilySpecByProviderId(providerId)
               : null;
-            const entitlement = family ? codingPlanEntitlements[family.startPlanProviderId] : null;
+            const entitlement = family
+              ? codingPlanEntitlements[family.startPlanProviderId]
+              : null;
             // 只展示当前 Family 已查询到的权益，不用当前是否选中 Start 代替拥有数量。
             return entitlement?.error
               ? 0
@@ -1136,6 +1285,8 @@ export function ModelProviderSection({
           onSavePersonalModelDraft={savePersonalModelDraft}
           onSetPersonalModelEnabled={setPersonalModelEnabled}
           onDeletePersonalModel={deletePersonalModel}
+          onAddRemoteModels={addRemoteModels}
+          onRemoveRemoteModels={deletePersonalModels}
           onDelete={handleDelete}
           // Provider 的左栏排序权限被误复用成模型排序门禁，导致 Built-in / Account
           // Provider 的 Effective 模型无法写入 Personal modelOrder。模型调序独立于成员来源。
@@ -1156,12 +1307,17 @@ export function ModelProviderSection({
             // 未注册提示来自一次失败的 OAuth checking 状态；跳转注册后要恢复普通状态，避免提示卡住。
             setOAuthError(null);
             setPresetSubscriptionProviderId((current) =>
-              current === BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan ? null : current,
+              current ===
+              BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan
+                ? null
+                : current,
             );
             platform.openExternal(BIGMODEL_REGISTRATION_URL);
           }}
           onCodingPlanPurchaseComplete={async () => {
-            await refreshProviderPanelAfterAuthChange({ refreshReason: "purchase" });
+            await refreshProviderPanelAfterAuthChange({
+              refreshReason: "purchase",
+            });
           }}
         />
       )}

@@ -1275,7 +1275,7 @@ function ConversationTurnGroupImpl({
         }
         className="absolute left-0 top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center"
       >
-        <label className="flex size-8 cursor-pointer items-center justify-center">
+        <div className="flex size-8 cursor-pointer items-center justify-center">
           <Checkbox
             checked={shareSelectionChecked}
             aria-label={
@@ -1284,7 +1284,7 @@ function ConversationTurnGroupImpl({
             }
             onCheckedChange={(checked) => {
               if (!shareSelection) return;
-              // Radix 从 indeterminate 点击后给出 true，半选状态因此会补齐整个 turn。
+              // antd 从 indeterminate 点击后给出 true，半选状态因此会补齐整个 turn。
               if (checked === true) {
                 for (const row of shareSelectionRows) {
                   if (!shareSelection.selectedRowIds.has(row.rowId))
@@ -1297,10 +1297,8 @@ function ConversationTurnGroupImpl({
                 }
               }
             }}
-            checkIconStrokeWidth={1.33}
-            className="size-4 rounded-sm border-foreground bg-transparent data-[state=checked]:border-foreground data-[state=checked]:bg-foreground data-[state=checked]:text-background data-[state=indeterminate]:border-foreground data-[state=indeterminate]:bg-foreground data-[state=indeterminate]:text-background"
           />
-        </label>
+        </div>
       </div>
     ) : null;
 
@@ -1425,6 +1423,7 @@ function ConversationTurnGroupImpl({
               text={assistantCopyText}
               createdAt={latestAssistantTextRow.createdAt}
               feedback={readAssistantFeedback(latestAssistantTextRow)}
+              throughput={latestAssistantTextRow.throughput}
               sessionId={context.sessionId}
               onFork={canForkLatestAssistant ? onFork : undefined}
               onRetry={canRetryLatestAssistant ? onRetry : undefined}

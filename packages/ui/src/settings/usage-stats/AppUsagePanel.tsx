@@ -1,21 +1,26 @@
 import { RefreshCcw } from "lucide-react";
-import { Fragment, lazy, useState } from "react";
+import { Fragment, lazy, useMemo, useState } from "react";
 import { APP_USAGE_RANGES } from "@zcode/shared";
 import type { AppUsageRange, AppUsageSnapshot } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
+import { Segmented } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useAppUsageStats } from "@/hooks/useUsageStats.js";
 import { UsageChartLoadBoundary } from "@/settings/usage-stats/UsageChartLoadBoundary.js";
 import { UsageHeatmap } from "@/settings/usage-stats/UsageHeatmap.js";
 import { UsageStatsErrorNotice } from "@/settings/usage-stats/UsageStatsErrorNotice.js";
 import {
-  USAGE_STATS_TABS_LIST_CLASS,
-  USAGE_STATS_TABS_TRIGGER_CLASS,
   UsageEmptyState,
   formatCompactNumber,
   formatSummaryCompactTokenUsage,
 } from "@/settings/usage-stats/usageStatsUiParts.js";
+import { AppUsageFilterBar } from "@/settings/usage-stats/AppUsageFilterBar.js";
+import { AppUsageModelTable } from "@/settings/usage-stats/AppUsageModelTable.js";
+import {
+  filterAppUsageSnapshot,
+  INITIAL_APP_USAGE_FILTER,
+  type AppUsageFilterState,
+} from "@/settings/usage-stats/appUsageFilter.js";
 
 // Recharts 会在模块初始化阶段触发 decimal.js-light 的 LN10 校验，
 // 在 Electron Linux 容器里会阻断整个 renderer 启动。图表按需加载后，
@@ -34,8 +39,23 @@ const AppUsageModelUsagePieChart = lazy(() =>
 export function AppUsagePanel() {
   const { intl, locale } = useZCodeIntl();
   const [range, setRange] = useState<AppUsageRange>("7d");
+  const [filter, setFilter] = useState<AppUsageFilterState>(INITIAL_APP_USAGE_FILTER);
   const { snapshot: lifetimeSnapshot, refresh: refreshLifetime } = useAppUsageStats("all");
-  const { snapshot, loading, error, refresh } = useAppUsageStats(range);
+  const { snapshot: rawSnapshot, loading, error, refresh } = useAppUsageStats(range);
+  // 筛选是展示层投影：热力图/生命周期摘要仍用全量快照，图表和摘要用筛选后的视图。
+  const filtered = useMemo(
+    () => (rawSnapshot ? filterAppUsageSnapshot(rawSnapshot, filter) : null),
+    [rawSnapshot, filter],
+  );
+  const snapshot = rawSnapshot
+    ? ({
+        ...rawSnapshot,
+        summary: filtered?.summary ?? rawSnapshot.summary,
+        dailyModelUsage: filtered?.dailyModelUsage ?? rawSnapshot.dailyModelUsage,
+        models: filtered?.models ?? rawSnapshot.models,
+        tools: filtered?.tools ?? rawSnapshot.tools,
+      } as AppUsageSnapshot)
+    : null;
 
   if (loading && !snapshot) {
     return (
@@ -91,6 +111,15 @@ export function AppUsagePanel() {
         </div>
         <AppUsageRangeTabs range={range} onRangeChange={setRange} />
       </div>
+      <AppUsageFilterBar snapshot={rawSnapshot} filter={filter} onChange={setFilter} />
+      {filtered?.empty ? (
+        <UsageEmptyState
+          title={intl.formatMessage({ id: "settings.usage.emptyTitle" })}
+          description={intl.formatMessage({
+            id: "settings.usage.emptyDescription",
+          })}
+        />
+      ) : null}
       {error ? <UsageStatsErrorNotice error={error} /> : null}
 
       <UsageChartLoadBoundary
@@ -111,6 +140,8 @@ export function AppUsagePanel() {
       >
         <AppUsageModelUsagePieChart snapshot={snapshot} />
       </UsageChartLoadBoundary>
+
+      {!filtered?.empty ? <AppUsageModelTable models={filtered?.models ?? []} /> : null}
 
       <div className="flex justify-end">
         <Button
@@ -214,18 +245,14 @@ function AppUsageRangeTabs({
 }) {
   const { intl } = useZCodeIntl();
   return (
-    <Tabs
-      value={range}
-      onValueChange={(value) => onRangeChange(value as AppUsageRange)}
+    <Segmented
       className="shrink-0"
-    >
-      <TabsList className={USAGE_STATS_TABS_LIST_CLASS}>
-        {APP_USAGE_RANGES.filter((option) => option !== "all").map((option) => (
-          <TabsTrigger key={option} value={option} className={USAGE_STATS_TABS_TRIGGER_CLASS}>
-            {intl.formatMessage({ id: `settings.usage.range.${option}` })}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+      options={APP_USAGE_RANGES.filter((option) => option !== "all").map((option) => ({
+        label: intl.formatMessage({ id: `settings.usage.range.${option}` }),
+        value: option,
+      }))}
+      value={range}
+      onChange={(value) => onRangeChange(value as AppUsageRange)}
+    />
   );
 }

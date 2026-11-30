@@ -13,16 +13,9 @@ import {
   ZAI_PROVIDER_ID,
   testId,
 } from "@zcode/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert.js";
+import { Alert, Select } from "antd";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
 import { useServices } from "@/hooks/useServices.js";
@@ -159,42 +152,43 @@ export function LoginApiKeyForm({ onCancel, onSaved, onSkipped }: LoginApiKeyFor
         <div className="space-y-2">
           <div>
             <Select
+              size="large"
+              className="w-full text-ui-base"
+              id="login-api-key-provider"
+              data-testid={TID_LOGIN_API_KEY_PROVIDER_TRIGGER}
+              aria-label={intl.formatMessage({
+                id: "login.apiKey.providerLabel",
+              })}
               value={providerChoice}
-              onValueChange={(value) => setProviderChoice(value as ApiKeyProviderChoice)}
+              onChange={(value) => setProviderChoice(value as ApiKeyProviderChoice)}
               disabled={busy}
-            >
-              <SelectTrigger
-                id="login-api-key-provider"
-                size="lg"
-                className="h-10 w-full text-ui-base"
-                data-testid={TID_LOGIN_API_KEY_PROVIDER_TRIGGER}
-                aria-label={intl.formatMessage({
-                  id: "login.apiKey.providerLabel",
-                })}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end" className="rounded-lg">
-                <SelectItem
-                  value="zai"
-                  className="rounded-md"
-                  data-testid={testId(TID_LOGIN_API_KEY_PROVIDER_ITEM, "zai")}
-                >
-                  {renderOAuthProviderIcon(ZAI_PROVIDER_ID, "size-4")}
-                  {intl.formatMessage({ id: "login.apiKey.provider.zai" })}
-                </SelectItem>
-                <SelectItem
-                  value="bigmodel"
-                  className="rounded-md"
-                  data-testid={testId(TID_LOGIN_API_KEY_PROVIDER_ITEM, "bigmodel")}
-                >
-                  {renderOAuthProviderIcon(BIGMODEL_PROVIDER_ID, "size-4")}
-                  {intl.formatMessage({
-                    id: "login.apiKey.provider.bigmodel",
-                  })}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              options={[
+                {
+                  value: "zai",
+                  label: (
+                    <span className="inline-flex items-center gap-2">
+                      {renderOAuthProviderIcon(ZAI_PROVIDER_ID, "size-4")}
+                      {intl.formatMessage({ id: "login.apiKey.provider.zai" })}
+                    </span>
+                  ),
+                },
+                {
+                  value: "bigmodel",
+                  label: (
+                    <span className="inline-flex items-center gap-2">
+                      {renderOAuthProviderIcon(BIGMODEL_PROVIDER_ID, "size-4")}
+                      {intl.formatMessage({ id: "login.apiKey.provider.bigmodel" })}
+                    </span>
+                  ),
+                },
+              ]}
+              optionRender={(option) => (
+                <span data-testid={testId(TID_LOGIN_API_KEY_PROVIDER_ITEM, String(option.value))}>
+                  {option.label}
+                </span>
+              )}
+              placement="bottomRight"
+            />
           </div>
           <div className="relative">
             <Input
@@ -240,10 +234,13 @@ export function LoginApiKeyForm({ onCancel, onSaved, onSkipped }: LoginApiKeyFor
       </div>
 
       {error ? (
-        <Alert variant="destructive" data-testid={TID_LOGIN_API_KEY_ERROR}>
-          <TriangleAlertIcon className="size-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <Alert
+          type="error"
+          showIcon
+          icon={<TriangleAlertIcon className="size-4" />}
+          description={error}
+          data-testid={TID_LOGIN_API_KEY_ERROR}
+        />
       ) : null}
 
       <div className="space-y-2">

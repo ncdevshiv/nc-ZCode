@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentPropsWithoutRef } from "react";
-import { LoaderIcon } from "lucide-react";
+import { Spin } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
@@ -18,8 +18,6 @@ export function ChatLoading({ loading, size = "default", className, ...props }: 
     return null;
   }
 
-  const sizeClasses = size === "sm" ? "size-4 text-ui-base" : "size-6";
-
   return (
     <div
       aria-label={intl.formatMessage({ id: "common.loading" })}
@@ -28,12 +26,7 @@ export function ChatLoading({ loading, size = "default", className, ...props }: 
       role="status"
       className={cn("flex items-center", className)}
     >
-      <div className="flex size-4 items-center justify-center">
-        <LoaderIcon
-          aria-hidden="true"
-          className={cn("animate-spin text-foreground-subtle", sizeClasses)}
-        />
-      </div>
+      <Spin size={size === "sm" ? "small" : "default"} />
     </div>
   );
 }

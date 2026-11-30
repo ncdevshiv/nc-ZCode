@@ -4,22 +4,9 @@ import {
   TID_WORKFLOW_MOVE_DIALOG_SUBMIT,
   TID_WORKFLOW_MOVE_DIALOG_TARGET,
 } from "@zcode/shared";
+import { Modal } from "antd";
 import { Button } from "@/components/ui/button.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   findAutomationWorkspaceOptionByKey,
@@ -76,64 +63,64 @@ export function SavedWorkflowMoveDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]" data-testid={TID_WORKFLOW_MOVE_DIALOG}>
-        <DialogHeader>
-          <DialogTitle>{intl.formatMessage({ id: "workflows.hub.moveDialog.title" })}</DialogTitle>
-          {entryName ? (
-            <DialogDescription>
-              {intl.formatMessage({ id: "workflows.hub.launch.title" }, { name: entryName })}
-            </DialogDescription>
-          ) : null}
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            handleSubmit();
-          }}
-        >
-          <div className="flex flex-col gap-1.5">
-            <span className="text-ui-base font-medium text-foreground">
-              {intl.formatMessage({ id: "workflows.hub.detail.projectColumn" })}
-            </span>
-            {noTargets ? (
-              <p className="text-ui-sm text-foreground-subtle">
-                {intl.formatMessage({ id: "workflows.hub.moveDialog.noLocalProject" })}
-              </p>
-            ) : (
-              <Select value={targetKey ?? undefined} onValueChange={setTargetKey}>
-                <SelectTrigger data-testid={TID_WORKFLOW_MOVE_DIALOG_TARGET}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {targets.map((option) => {
-                    const key = resolveAutomationWorkspaceSelectionKey(option);
-                    return (
-                      <SelectItem key={key} value={key}>
-                        {option.label}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" size="lg" onClick={() => onOpenChange(false)}>
-              {intl.formatMessage({ id: "workflows.hub.launch.cancel" })}
-            </Button>
-            <Button
-              type="submit"
-              size="lg"
-              data-testid={TID_WORKFLOW_MOVE_DIALOG_SUBMIT}
-              disabled={noTargets || busy}
-            >
-              {intl.formatMessage({ id: "workflows.hub.moveDialog.submit" })}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={intl.formatMessage({ id: "workflows.hub.moveDialog.title" })}
+      width={480}
+      destroyOnHidden
+      bodyProps={{ "data-testid": TID_WORKFLOW_MOVE_DIALOG }}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="lg" onClick={() => onOpenChange(false)}>
+            {intl.formatMessage({ id: "workflows.hub.launch.cancel" })}
+          </Button>
+          <Button
+            type="submit"
+            form="workflow-move-form"
+            size="lg"
+            data-testid={TID_WORKFLOW_MOVE_DIALOG_SUBMIT}
+            disabled={noTargets || busy}
+          >
+            {intl.formatMessage({ id: "workflows.hub.moveDialog.submit" })}
+          </Button>
+        </div>
+      }
+    >
+      {entryName ? (
+        <p className="mb-4 text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "workflows.hub.launch.title" }, { name: entryName })}
+        </p>
+      ) : null}
+      <form
+        id="workflow-move-form"
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSubmit();
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <span className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "workflows.hub.detail.projectColumn" })}
+          </span>
+          {noTargets ? (
+            <p className="text-ui-sm text-foreground-subtle">
+              {intl.formatMessage({ id: "workflows.hub.moveDialog.noLocalProject" })}
+            </p>
+          ) : (
+            <Select
+              data-testid={TID_WORKFLOW_MOVE_DIALOG_TARGET}
+              value={targetKey ?? undefined}
+              onChange={setTargetKey}
+              options={targets.map((option) => {
+                const key = resolveAutomationWorkspaceSelectionKey(option);
+                return { value: key, label: option.label };
+              })}
+            />
+          )}
+        </div>
+      </form>
+    </Modal>
   );
 }

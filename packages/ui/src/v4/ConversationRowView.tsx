@@ -17,6 +17,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  TID_V4_ASSISTANT_TPS,
   TID_V4_EDIT,
   TID_V4_EDIT_ATTACHMENT_REMOVE,
   TID_V4_EDIT_CANCEL,
@@ -61,6 +62,7 @@ import {
   type ChatMediaAttachmentPreviewTarget,
 } from "@/ChatMediaAttachmentPreviewDialog.js";
 import type { PdfViewerRangeSource } from "@/components/ui/pdf-viewer.js";
+import { Actions } from "@ant-design/x";
 import {
   MessageAction,
   MessageActions,
@@ -1313,6 +1315,7 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   turnId,
   onFork,
   onFeedbackChange,
+  throughput = undefined,
   className,
 }: {
   rowId: number;
@@ -1326,6 +1329,8 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
   onFeedbackChange?: AssistantFeedbackHandler;
+  /** host 实测吞吐（specs/model-catalog-and-tps.md §3）；无值不渲染。 */
+  throughput?: AssistantTextRow["throughput"];
   className?: string;
 }) {
   const { intl, locale } = useZCodeIntl();
@@ -1398,75 +1403,130 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
       });
     }
   }, [entityId, onFork, rowId]);
-  return (
-    <MessageActions className={cn(className)}>
-      <CopyRowAction
-        text={text}
-        rowId={rowId}
-        label={copyLabel}
-        tooltip={resolveTooltip(copyLabel)}
-      />
-      {entityId && onFeedbackChange ? (
-        <>
-          <MessageAction
-            aria-label={likeLabel}
-            aria-pressed={localFeedback === "like"}
-            label={likeLabel}
-            tooltip={resolveTooltip(likeLabel)}
-            data-testid={testId(TID_V4_FEEDBACK_LIKE, String(rowId))}
-            className={localFeedback === "like" ? "!bg-success/10" : undefined}
-            onClick={() => handleFeedback("like")}
-          >
-            <span
-              className={cn(
-                "relative inline-flex",
-                localFeedback === "like" && "zcode-reaction-burst",
-              )}
-            >
-              <ThumbsUpIcon className="size-3.5" />
-            </span>
-          </MessageAction>
-          <MessageAction
-            aria-label={dislikeLabel}
-            aria-pressed={localFeedback === "dislike"}
-            label={dislikeLabel}
-            tooltip={resolveTooltip(dislikeLabel)}
-            data-testid={testId(TID_V4_FEEDBACK_DISLIKE, String(rowId))}
-            className={localFeedback === "dislike" ? "!bg-warning/10" : undefined}
-            onClick={() => handleFeedback("dislike")}
-          >
-            <span
-              className={cn(
-                "relative inline-flex",
-                localFeedback === "dislike" && "zcode-reaction-burst",
-              )}
-            >
-              <ThumbsDownIcon className="size-3.5" />
-            </span>
-          </MessageAction>
-        </>
-      ) : null}
-      {onFork && entityId ? (
-        <MessageAction
-          aria-label={forkLabel}
-          label={forkLabel}
-          tooltip={resolveTooltip(forkLabel)}
-          data-testid={testId(TID_V4_FORK, String(rowId))}
-          onClick={handleFork}
-        >
-          <TrendingUpDownIcon className="size-3.5" />
-        </MessageAction>
-      ) : null}
-      {turnId && hookInvocations ? (
-        <ConversationHookDetailsAction rows={hookInvocations} turnId={turnId} />
-      ) : null}
-      {/* 旧 conversation surface 删除后，V4 动作栏漏掉了消息创建时间；
-          时间是 row.createdAt 的只读派生展示，不新增 renderer 状态。 */}
-      {timeLabel ? (
-        <span className="select-none text-ui-sm text-foreground-subtlest">{timeLabel}</span>
-      ) : null}
-    </MessageActions>
-  );
+  // Ant Design X Actions 承载动作行骨架（fadeIn 入场 + 统一间距）；
+  // 业务动作（复制打勾态、反馈回滚、fork 埋点、测试 id）经 actionRender 保留。
+  const actionItems = [
+    {
+      key: "copy",
+      actionRender: (
+        <CopyRowAction
+          text={text}
+          rowId={rowId}
+          label={copyLabel}
+          tooltip={resolveTooltip(copyLabel)}
+        />
+      ),
+    },
+    ...(entityId && onFeedbackChange
+      ? [
+          {
+            key: "like",
+            actionRender: (
+              <MessageAction
+                aria-label={likeLabel}
+                aria-pressed={localFeedback === "like"}
+                label={likeLabel}
+                tooltip={resolveTooltip(likeLabel)}
+                data-testid={testId(TID_V4_FEEDBACK_LIKE, String(rowId))}
+                className={localFeedback === "like" ? "!bg-success/10" : undefined}
+                onClick={() => handleFeedback("like")}
+              >
+                <span
+                  className={cn(
+                    "relative inline-flex",
+                    localFeedback === "like" && "zcode-reaction-burst",
+                  )}
+                >
+                  <ThumbsUpIcon className="size-3.5" />
+                </span>
+              </MessageAction>
+            ),
+          },
+          {
+            key: "dislike",
+            actionRender: (
+              <MessageAction
+                aria-label={dislikeLabel}
+                aria-pressed={localFeedback === "dislike"}
+                label={dislikeLabel}
+                tooltip={resolveTooltip(dislikeLabel)}
+                data-testid={testId(TID_V4_FEEDBACK_DISLIKE, String(rowId))}
+                className={localFeedback === "dislike" ? "!bg-warning/10" : undefined}
+                onClick={() => handleFeedback("dislike")}
+              >
+                <span
+                  className={cn(
+                    "relative inline-flex",
+                    localFeedback === "dislike" && "zcode-reaction-burst",
+                  )}
+                >
+                  <ThumbsDownIcon className="size-3.5" />
+                </span>
+              </MessageAction>
+            ),
+          },
+        ]
+      : []),
+    ...(onFork && entityId
+      ? [
+          {
+            key: "fork",
+            actionRender: (
+              <MessageAction
+                aria-label={forkLabel}
+                label={forkLabel}
+                tooltip={resolveTooltip(forkLabel)}
+                data-testid={testId(TID_V4_FORK, String(rowId))}
+                onClick={handleFork}
+              >
+                <TrendingUpDownIcon className="size-3.5" />
+              </MessageAction>
+            ),
+          },
+        ]
+      : []),
+    ...(turnId && hookInvocations
+      ? [
+          {
+            key: "hooks",
+            actionRender: <ConversationHookDetailsAction rows={hookInvocations} turnId={turnId} />,
+          },
+        ]
+      : []),
+    // 旧 conversation surface 删除后，V4 动作栏漏掉了消息创建时间；
+    // 时间是 row.createdAt 的只读派生展示，不新增 renderer 状态。
+    ...(throughput && Number.isFinite(throughput.tokensPerSecond) && throughput.tokensPerSecond > 0
+      ? [
+          {
+            key: "tps",
+            // 完成态动作栏附带的实测吞吐芯片；流式中 host 不下发该字段，因此这里天然无假数据。
+            actionRender: (
+              <span
+                className="select-none font-mono text-ui-sm text-foreground-subtlest"
+                data-testid={testId(TID_V4_ASSISTANT_TPS, String(rowId))}
+                title={intl.formatMessage({ id: "chat.message.tokensPerSecond" })}
+              >
+                {new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
+                  throughput.tokensPerSecond,
+                )}{" "}
+                tok/s
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(timeLabel
+      ? [
+          {
+            key: "time",
+            actionRender: (
+              <span className="select-none text-ui-sm text-foreground-subtlest">{timeLabel}</span>
+            ),
+          },
+        ]
+      : []),
+  ];
+  return <Actions items={actionItems} variant="borderless" fadeIn className={className} />;
 });
 
 const AssistantTextRowView = memo(function AssistantTextRowView({
@@ -1510,7 +1570,7 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
   const visiblePreviewCards = previewCards && previewCards.length > 0 ? previewCards : null;
   return (
     <RowShell rowId={row.rowId} className="group/assistant-row">
-      {/* assistant 文本走 streamdown（MessageResponse），
+      {/* assistant 文本走 XMarkdown（MessageResponse），
           markdown/代码块正式渲染；streaming 模式对未闭合 markdown 容错。 */}
       {/* MessageResponse 只消费自身声明的 props，不会把 data-* 透传到真实 DOM，
           导致 assistant 正文虽然在 JSX 上标了 selectable，框选逻辑却永远找不到该区域。
@@ -1570,6 +1630,7 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
           text={copyText ?? row.text}
           createdAt={row.createdAt}
           feedback={readAssistantFeedback(row)}
+          throughput={row.throughput}
           sessionId={context.sessionId}
           onFork={onFork}
           onRetry={onRetry}

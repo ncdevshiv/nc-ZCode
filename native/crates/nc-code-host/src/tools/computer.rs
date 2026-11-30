@@ -306,6 +306,8 @@ mod tests {
             browser: None,
             computer,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
 

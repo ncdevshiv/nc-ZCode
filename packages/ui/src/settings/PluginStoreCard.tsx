@@ -8,13 +8,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { PluginStoreAvatar } from "@/settings/PluginStoreAvatar.js";
@@ -106,82 +101,96 @@ export function PluginStoreItemMenu({
   // 菜单只剩「卸载」一项，上方却留下一条孤立横线。分隔线只在卸载前确有其他操作项时才有意义。
   const hasActionsBeforeUninstall =
     canToggleEnabled || updatePending || Boolean(actions.onResetConfig);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {/**
-         * 原实现重复声明 data-testid，导致 TSX 编译报错 TS17001，
-         * 仅保留一个测试 id 即可。
-         */}
-        <Button
-          type="button"
-          data-testid="plugin-store-item-menu"
-          data-plugin-id={item.id}
-          variant={triggerVariant}
-          size={triggerSize}
-          className={triggerClassName}
-          aria-label={intl.formatMessage({ id: "settings.plugins.store.menu.label" })}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <MoreHorizontal className="size-4" aria-hidden="true" />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        {canToggleEnabled ? (
-          <DropdownMenuItem
-            data-testid="plugin-store-menu-enabled"
-            data-plugin-id={item.id}
-            disabled={busy}
-            onSelect={() => actions.onSetEnabled?.(item.id, !enabled)}
-          >
-            <Power className="size-4" aria-hidden="true" />
-            {enabled
+  const menuItems: MenuProps["items"] = [
+    ...(canToggleEnabled
+      ? [
+          {
+            key: "toggle-enabled",
+            icon: <Power className="size-4" aria-hidden="true" />,
+            label: enabled
               ? intl.formatMessage({ id: "settings.plugins.store.menu.disable" })
-              : intl.formatMessage({ id: "settings.plugins.store.menu.enable" })}
-          </DropdownMenuItem>
-        ) : null}
-        {updatePending ? (
-          <DropdownMenuItem
-            data-testid="plugin-store-menu-update"
-            data-plugin-id={item.id}
-            disabled={busy}
-            onSelect={() => actions.onUpdate(item.id)}
-          >
-            <Download className="size-4" aria-hidden="true" />
-            {intl.formatMessage({ id: "settings.plugins.detail.update" })}
-          </DropdownMenuItem>
-        ) : null}
-        {actions.onResetConfig ? (
-          <DropdownMenuItem
-            data-testid="plugin-store-menu-reset-config"
-            data-plugin-id={item.id}
-            disabled={busy}
-            onSelect={() => actions.onResetConfig?.(item.id)}
-          >
-            {intl.formatMessage({ id: "settings.plugins.store.menu.resetConfig" })}
-          </DropdownMenuItem>
-        ) : null}
-        {item.installed ? (
-          <>
-            {hasActionsBeforeUninstall ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem
-              data-testid="plugin-store-menu-uninstall"
-              data-plugin-id={item.id}
-              variant="destructive"
-              disabled={busy}
-              onSelect={() => actions.onUninstall(item.id)}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-              {intl.formatMessage({ id: "settings.plugins.detail.uninstall" })}
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              : intl.formatMessage({ id: "settings.plugins.store.menu.enable" }),
+            disabled: busy,
+            "data-testid": "plugin-store-menu-enabled",
+            "data-plugin-id": item.id,
+          },
+        ]
+      : []),
+    ...(updatePending
+      ? [
+          {
+            key: "update",
+            icon: <Download className="size-4" aria-hidden="true" />,
+            label: intl.formatMessage({ id: "settings.plugins.detail.update" }),
+            disabled: busy,
+            "data-testid": "plugin-store-menu-update",
+            "data-plugin-id": item.id,
+          },
+        ]
+      : []),
+    ...(actions.onResetConfig
+      ? [
+          {
+            key: "reset-config",
+            label: intl.formatMessage({ id: "settings.plugins.store.menu.resetConfig" }),
+            disabled: busy,
+            "data-testid": "plugin-store-menu-reset-config",
+            "data-plugin-id": item.id,
+          },
+        ]
+      : []),
+    ...(item.installed
+      ? [
+          ...(hasActionsBeforeUninstall ? [{ type: "divider" as const }] : []),
+          {
+            key: "uninstall",
+            danger: true,
+            icon: <Trash2 className="size-4" aria-hidden="true" />,
+            label: intl.formatMessage({ id: "settings.plugins.detail.uninstall" }),
+            disabled: busy,
+            "data-testid": "plugin-store-menu-uninstall",
+            "data-plugin-id": item.id,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      // 菜单内点击不冒泡到卡片（原 Content onClick stopPropagation）。
+      popupRender={(node) => <div onClick={(event) => event.stopPropagation()}>{node}</div>}
+      menu={{
+        items: menuItems,
+        onClick: ({ key }) => {
+          if (key === "toggle-enabled") actions.onSetEnabled?.(item.id, !enabled);
+          else if (key === "update") actions.onUpdate(item.id);
+          else if (key === "reset-config") actions.onResetConfig?.(item.id);
+          else if (key === "uninstall") actions.onUninstall(item.id);
+        },
+      }}
+    >
+      {/**
+       * 原实现重复声明 data-testid，导致 TSX 编译报错 TS17001，
+       * 仅保留一个测试 id 即可。
+       */}
+      <Button
+        type="button"
+        data-testid="plugin-store-item-menu"
+        data-plugin-id={item.id}
+        variant={triggerVariant}
+        size={triggerSize}
+        className={triggerClassName}
+        aria-label={intl.formatMessage({ id: "settings.plugins.store.menu.label" })}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        )}
+      </Button>
+    </Dropdown>
   );
 }
 

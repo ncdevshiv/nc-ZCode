@@ -3,7 +3,7 @@ import { memo, useRef } from "react";
 import { Circle, CircleAlert, CircleCheck, CircleX, LoaderCircle, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover.js";
+import { Popover } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { ConversationShareAccessMode } from "@zcode/shared";
 import { ConversationSharePermissionPicker } from "@/ConversationSharePermissionPicker.js";
@@ -396,88 +396,99 @@ function ConversationShareConfirmationDockImpl({
                       >
                         {intl.formatMessage({ id: "conversationShare.disclosure.description" })}
                       </span>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            data-testid="conversation-share-disclosure-scope-trigger"
-                            className="inline-flex shrink-0 items-center text-ui-xs font-medium leading-5 text-foreground-subtle underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      <Popover
+                        trigger="click"
+                        placement="topRight"
+                        arrow={false}
+                        destroyOnHidden
+                        classNames={{
+                          // 浮层本体透明，卡片阴影由内层 div 的 shadow-lg 提供；去掉 antd 根节点 drop-shadow 避免双重投影。
+                          root: "[filter:none]",
+                          container:
+                            "!w-[min(28rem,calc(100vw-2rem))] !rounded-none !border-0 !bg-transparent !p-0",
+                        }}
+                        content={
+                          <div
+                            data-testid="conversation-share-disclosure-scope-content"
+                            className="relative w-[min(28rem,calc(100vw-2rem))]"
                           >
-                            {intl.formatMessage({
-                              id: "conversationShare.disclosure.scope.trigger",
-                            })}
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent
-                          side="top"
-                          align="end"
-                          sideOffset={8}
-                          data-testid="conversation-share-disclosure-scope-content"
-                          className="relative w-[min(28rem,calc(100vw-2rem))] gap-0 overflow-visible border-0 bg-transparent p-0 shadow-none"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute bottom-[-0.375rem] right-7 z-0 size-3 rotate-45 border-b border-r border-popover-border bg-popover"
-                          />
-                          <div className="relative z-10 overflow-hidden rounded-xl border border-popover-border bg-popover text-ui-sm text-popover-foreground shadow-lg">
-                            <div className="border-b border-border px-4 py-3">
-                              <PopoverTitle className="text-ui-base font-semibold">
-                                {intl.formatMessage({
-                                  id: "conversationShare.disclosure.scope.title",
-                                })}
-                              </PopoverTitle>
-                            </div>
-                            <div className="grid gap-3 px-4 py-3">
-                              <div className="grid gap-1.5">
-                                <p className="text-ui-xs font-medium text-foreground-subtle">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute bottom-[-0.375rem] right-7 z-0 size-3 rotate-45 border-b border-r border-popover-border bg-popover"
+                            />
+                            <div className="relative z-10 overflow-hidden rounded-xl border border-popover-border bg-popover text-ui-sm text-popover-foreground shadow-lg">
+                              <div className="border-b border-border px-4 py-3">
+                                <div className="text-ui-base font-semibold">
                                   {intl.formatMessage({
-                                    id: "conversationShare.disclosure.scope.reviewLabel",
+                                    id: "conversationShare.disclosure.scope.title",
                                   })}
-                                </p>
-                                <ul className="grid gap-1.5">
-                                  {(["conversation", "tools", "generated"] as const).map(
-                                    (scope) => (
-                                      <li key={scope} className="flex items-start gap-2 leading-5">
-                                        <span
-                                          aria-hidden="true"
-                                          className="mt-2 size-1.5 shrink-0 rounded-full bg-warning"
-                                        />
-                                        <span>
-                                          {intl.formatMessage({
-                                            id: `conversationShare.disclosure.scope.${scope}`,
-                                          })}
-                                        </span>
-                                      </li>
-                                    ),
-                                  )}
-                                </ul>
+                                </div>
                               </div>
-                              <div className="grid gap-1.5">
-                                <p className="text-ui-xs font-medium text-foreground-subtle">
-                                  {intl.formatMessage({
-                                    id: "conversationShare.disclosure.scope.sensitiveLabel",
-                                  })}
-                                </p>
-                                <p className="flex items-start gap-2 leading-5">
-                                  <span
-                                    aria-hidden="true"
-                                    className="mt-2 size-1.5 shrink-0 rounded-full bg-warning"
-                                  />
-                                  <span>
+                              <div className="grid gap-3 px-4 py-3">
+                                <div className="grid gap-1.5">
+                                  <p className="text-ui-xs font-medium text-foreground-subtle">
                                     {intl.formatMessage({
-                                      id: "conversationShare.disclosure.scope.sensitive",
+                                      id: "conversationShare.disclosure.scope.reviewLabel",
                                     })}
-                                  </span>
-                                </p>
+                                  </p>
+                                  <ul className="grid gap-1.5">
+                                    {(["conversation", "tools", "generated"] as const).map(
+                                      (scope) => (
+                                        <li
+                                          key={scope}
+                                          className="flex items-start gap-2 leading-5"
+                                        >
+                                          <span
+                                            aria-hidden="true"
+                                            className="mt-2 size-1.5 shrink-0 rounded-full bg-warning"
+                                          />
+                                          <span>
+                                            {intl.formatMessage({
+                                              id: `conversationShare.disclosure.scope.${scope}`,
+                                            })}
+                                          </span>
+                                        </li>
+                                      ),
+                                    )}
+                                  </ul>
+                                </div>
+                                <div className="grid gap-1.5">
+                                  <p className="text-ui-xs font-medium text-foreground-subtle">
+                                    {intl.formatMessage({
+                                      id: "conversationShare.disclosure.scope.sensitiveLabel",
+                                    })}
+                                  </p>
+                                  <p className="flex items-start gap-2 leading-5">
+                                    <span
+                                      aria-hidden="true"
+                                      className="mt-2 size-1.5 shrink-0 rounded-full bg-warning"
+                                    />
+                                    <span>
+                                      {intl.formatMessage({
+                                        id: "conversationShare.disclosure.scope.sensitive",
+                                      })}
+                                    </span>
+                                  </p>
+                                </div>
                               </div>
+                              <p className="border-t border-border bg-surface px-4 py-3 text-ui-xs text-foreground-subtle">
+                                {intl.formatMessage({
+                                  id: "conversationShare.disclosure.scope.note",
+                                })}
+                              </p>
                             </div>
-                            <p className="border-t border-border bg-surface px-4 py-3 text-ui-xs text-foreground-subtle">
-                              {intl.formatMessage({
-                                id: "conversationShare.disclosure.scope.note",
-                              })}
-                            </p>
                           </div>
-                        </PopoverContent>
+                        }
+                      >
+                        <button
+                          type="button"
+                          data-testid="conversation-share-disclosure-scope-trigger"
+                          className="inline-flex shrink-0 items-center text-ui-xs font-medium leading-5 text-foreground-subtle underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        >
+                          {intl.formatMessage({
+                            id: "conversationShare.disclosure.scope.trigger",
+                          })}
+                        </button>
                       </Popover>
                     </div>
                   </div>
@@ -516,62 +527,67 @@ function ConversationShareConfirmationDockImpl({
                       )}
                 </span>
                 {/* 服务端 request ID 属于诊断信息，常驻错误区会拉高 dock 并分散修复文案注意力；改为按需 Popover 展示。*/}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      data-testid="conversation-share-request-id-trigger"
-                      aria-label={errorDetailsLabel}
-                      title={errorDetailsLabel}
-                      className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-destructive/30"
+                <Popover
+                  trigger="click"
+                  placement="topRight"
+                  arrow={false}
+                  destroyOnHidden
+                  classNames={{
+                    container:
+                      "!w-80 !max-w-[calc(100vw-1rem)] !rounded-xl !border !border-border !bg-popover !p-3 !text-popover-foreground",
+                  }}
+                  content={
+                    <div
+                      data-testid="conversation-share-request-id-content"
+                      className="flex flex-col gap-2"
                     >
-                      <CircleAlert className="size-4" aria-hidden="true" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="end"
-                    side="top"
-                    sideOffset={6}
-                    collisionPadding={16}
-                    data-testid="conversation-share-request-id-content"
-                    className="w-80 max-w-[calc(100vw-1rem)] gap-2 p-3"
-                  >
-                    <PopoverTitle className="text-ui-sm font-medium">
-                      {errorDetailsLabel}
-                    </PopoverTitle>
-                    {error.requestId ? (
-                      <div className="grid gap-2">
-                        <p className="text-ui-xs text-foreground-subtle">
-                          {intl.formatMessage({ id: "conversationShare.issue.requestIdLabel" })}
-                        </p>
-                        <div className="flex min-w-0 items-start gap-2">
-                          <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground select-text">
-                            {error.requestId}
-                          </code>
-                          {onCopyRequestId ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={intl.formatMessage({
-                                id: "conversationShare.issue.copyRequestId",
-                              })}
-                              onClick={onCopyRequestId}
-                              className="shrink-0 px-2 text-ui-xs"
-                            >
-                              {intl.formatMessage({ id: "conversationShare.issue.copyRequestId" })}
-                            </Button>
-                          ) : null}
+                      <div className="text-ui-sm font-medium">{errorDetailsLabel}</div>
+                      {error.requestId ? (
+                        <div className="grid gap-2">
+                          <p className="text-ui-xs text-foreground-subtle">
+                            {intl.formatMessage({ id: "conversationShare.issue.requestIdLabel" })}
+                          </p>
+                          <div className="flex min-w-0 items-start gap-2">
+                            <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground select-text">
+                              {error.requestId}
+                            </code>
+                            {onCopyRequestId ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={intl.formatMessage({
+                                  id: "conversationShare.issue.copyRequestId",
+                                })}
+                                onClick={onCopyRequestId}
+                                className="shrink-0 px-2 text-ui-xs"
+                              >
+                                {intl.formatMessage({
+                                  id: "conversationShare.issue.copyRequestId",
+                                })}
+                              </Button>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <p className="text-ui-xs text-foreground-subtle">
-                        {intl.formatMessage({ id: "conversationShare.issue.requestIdMissing" })}
-                      </p>
-                    )}
-                  </PopoverContent>
+                      ) : (
+                        <p className="text-ui-xs text-foreground-subtle">
+                          {intl.formatMessage({ id: "conversationShare.issue.requestIdMissing" })}
+                        </p>
+                      )}
+                    </div>
+                  }
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    data-testid="conversation-share-request-id-trigger"
+                    aria-label={errorDetailsLabel}
+                    title={errorDetailsLabel}
+                    className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-destructive/30"
+                  >
+                    <CircleAlert className="size-4" aria-hidden="true" />
+                  </Button>
                 </Popover>
               </p>
               {onDismissError ? (

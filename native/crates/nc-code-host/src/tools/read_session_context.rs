@@ -328,6 +328,8 @@ mod tests {
             offpeak: None,
             sessions: port,
             workflow: None,
+            zvec: None,
+            kernel: None,
         }
     }
     fn messages() -> Vec<ContextMessage> {

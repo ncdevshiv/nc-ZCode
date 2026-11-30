@@ -328,36 +328,46 @@ export function OccupationOnboarding({
                     <div className="mt-8 space-y-3">
                       {(["suggestions", "memory", "migration"] as const)
                         .filter((key) => key !== "suggestions" || mode === "office")
-                        .map((key) => (
-                          <label
-                            key={key}
-                            className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-xl border border-card-border bg-card dark:bg-surface/40 p-5 text-ui-base transition-colors hover:bg-surface-hover"
-                          >
-                            <Checkbox
-                              checked={
-                                key === "migration"
-                                  ? migration
-                                  : key === "memory"
-                                    ? memory
-                                    : suggestions
-                              }
-                              disabled={saving}
-                              onCheckedChange={(checked) => {
-                                markUserEdited();
-                                if (key === "migration") setMigration(checked === true);
-                                else if (key === "memory") setMemory(checked === true);
-                                else {
-                                  suggestionsEditedRef.current = true;
-                                  setSuggestions(checked === true);
-                                }
+                        .map((key) => {
+                          const checked =
+                            key === "migration"
+                              ? migration
+                              : key === "memory"
+                                ? memory
+                                : suggestions;
+                          const applyChecked = (value: boolean) => {
+                            markUserEdited();
+                            if (key === "migration") setMigration(value);
+                            else if (key === "memory") setMemory(value);
+                            else {
+                              suggestionsEditedRef.current = true;
+                              setSuggestions(value);
+                            }
+                          };
+                          return (
+                            <div
+                              key={key}
+                              className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-xl border border-card-border bg-card dark:bg-surface/40 p-5 text-ui-base transition-colors hover:bg-surface-hover"
+                              onClick={() => {
+                                if (!saving) applyChecked(!checked);
                               }}
-                            />
-                            <span className="font-medium">{t(key)}</span>
-                            <span className="col-start-2 text-ui-sm font-normal text-foreground-subtle">
-                              {t(`${key}Description`)}
-                            </span>
-                          </label>
-                        ))}
+                            >
+                              {/* 卡片整体可点：外层 div 负责切换，Checkbox 的点击（含 antd label
+                                  合成的 input click）在此被拦截，避免与 onCheckedChange 双重触发。 */}
+                              <span onClick={(event) => event.stopPropagation()}>
+                                <Checkbox
+                                  checked={checked}
+                                  disabled={saving}
+                                  onCheckedChange={(value) => applyChecked(value === true)}
+                                />
+                              </span>
+                              <span className="font-medium">{t(key)}</span>
+                              <span className="col-start-2 text-ui-sm font-normal text-foreground-subtle">
+                                {t(`${key}Description`)}
+                              </span>
+                            </div>
+                          );
+                        })}
                     </div>
                   ) : (
                     <OnboardingOccupationGrid

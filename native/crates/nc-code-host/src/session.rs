@@ -255,6 +255,8 @@ pub struct SessionInit {
     pub thought: String,
     /// å†·æ¢å¤å‡ºæ¥çš„ç›®æ ‡ï¼ˆæ–°å»ºä¼šè¯ä¸º Noneï¼‰ã€‚
     pub goal: Option<GoalRecord>,
+    /// 「本会话始终允许」授权位（冷恢复从 meta 装载；新建为 false）。
+    pub full_access_granted: bool,
     /// workspace hook å‡†å…¥çŠ¶æ€ï¼ˆç”± `open_session` æŒ‰å·¥ä½œåŒºæž„å»ºï¼‰ã€‚
     pub hooks: Arc<WorkspaceHookAdmission>,
     pub store: TranscriptStore,
@@ -333,7 +335,7 @@ impl Session {
             input_queue: Mutex::new(crate::queue::InputQueue::new()),
             queue_pause_reason: Mutex::new(None),
             interactions: Mutex::new(crate::interaction::InteractionRegistry::new()),
-            full_access_granted: AtomicBool::new(false),
+            full_access_granted: AtomicBool::new(init.full_access_granted),
             interaction_waiters: Mutex::new(HashMap::new()),
             queue_auto_drain_bit: AtomicBool::new(true),
             headless: AtomicBool::new(false),
@@ -1685,6 +1687,16 @@ impl Session {
         self.full_access_granted.load(Ordering::SeqCst)
     }
 
+    /// 授权落盘（specs/permission-mode-gate.md 规则 4）：load-mutate-write 只翻转
+    /// 授权位，其余字段以磁盘事实为准。修复前授权只存内存，重启/冷恢复即丢失。
+    pub(crate) fn persist_full_access_grant(&self) {
+        let Ok(mut meta) = self.store.load_meta(&self.id) else {
+            return;
+        };
+        meta.full_access_granted = true;
+        let _ = self.store.write_meta(&meta);
+    }
+
     pub(crate) fn set_full_access_flag(&self, value: bool) {
         self.full_access_granted.store(value, Ordering::SeqCst);
     }
@@ -1850,6 +1862,56 @@ impl Session {
 
     pub fn total_row_count(&self) -> usize {
         self.rows.lock().map(|guard| guard.len()).unwrap_or(0)
+    }
+
+    /// 冷恢复收口：把上次进程退出时悬挂的运行态行写成终态 `cancelled`。
+    ///
+    /// 原因（permission 冻结缺陷）：交互登记表只活在内存里，进程重启后为空，
+    /// 但转录里的 toolCall 行仍停在 `pendingApproval`（带 approvalInteractionId）。
+    /// 若把这样的行原样投影，UI 会一直显示"等待审批"，用户点确认只是对一个
+    /// 已不存在的 interaction 做幂等空应答，永远收不了口。这里在 resume 时把
+    /// running/pendingApproval 的 toolCall 与 streaming 的 assistant/reasoning
+    /// 行统一收口为终态，确保快照不再携带死交互，也让客户端拿到权威终态。
+    /// 用 `upsert_row` 走唯一写入口（transcript 记 Upsert，重放幂等）。
+    pub fn settle_interrupted_rows_on_resume(&self) -> usize {
+        let now = crate::store::now_ms();
+        let stale: Vec<Value> = self
+            .rows_snapshot()
+            .into_iter()
+            .filter(|row| {
+                let kind = row.get("kind").and_then(Value::as_str).unwrap_or("");
+                match kind {
+                    "toolCall" => matches!(
+                        row.get("status").and_then(Value::as_str),
+                        Some("running") | Some("pendingApproval") | Some("inputStreaming")
+                    ),
+                    "assistantText" | "reasoning" => {
+                        matches!(row.get("state").and_then(Value::as_str), Some("streaming"))
+                    }
+                    _ => false,
+                }
+            })
+            .collect();
+        let mut settled = 0usize;
+        for mut row in stale {
+            if let Some(object) = row.as_object_mut() {
+                match object.get("kind").and_then(Value::as_str).unwrap_or("") {
+                    "toolCall" => {
+                        object.insert("status".to_string(), json!("cancelled"));
+                        object.insert("endedAt".to_string(), json!(now));
+                        // 终态行不得再携带审批外键（rows.ts: 终态行清掉它）。
+                        object.remove("approvalInteractionId");
+                        object.remove("outputPreview");
+                    }
+                    _ => {
+                        object.insert("state".to_string(), json!("interrupted"));
+                    }
+                }
+            }
+            self.upsert_row(row);
+            settled += 1;
+        }
+        settled
     }
 
     pub fn first_row_id(&self) -> Option<u64> {
@@ -2878,6 +2940,12 @@ impl Session {
             .unwrap_or(0)
     }
 
+    /// 会话是否已经落过任何用户轮（不含当前正在开启的一轮）。
+    /// zvec「首条消息自动嵌入」用它在轮开始时判定冷启动。
+    pub fn has_completed_turn(&self) -> bool {
+        self.turn_count() > 0
+    }
+
     /// æ¨¡åž‹åŽ†å²å½“å‰æ¡æ•°ï¼ˆåˆ†æ”¯é”šç‚¹çš„ç›´æŽ¥æ¥æºï¼‰ã€‚é”ä¸æ¯’æ—¶æŒ‰ 0 è®¡ï¼Œä¸Žæ—¢æœ‰åªè¯»å£å¾„ä¸€è‡´ï¼›
     /// çœŸæ£çš„å†™è·¯å¾„ä¸€å¾‹èµ° `history_snapshot` çš„ fail-closed åˆ†æ”¯ã€‚
     /// æ–‡ä»¶å˜æ›´å°è´¦ï¼ˆå·¥å…·å›žåˆä¸Ž rewind å‘½ä»¤å…±ç”¨åŒä¸€ä¸ªå®žä¾‹ï¼‰ã€‚
@@ -3362,6 +3430,7 @@ mod tests {
                 model: String::new(),
                 thought: String::new(),
                 goal: None,
+                full_access_granted: false,
             })
             .expect("create session dir");
         Session::new(SessionInit {
@@ -3388,6 +3457,7 @@ mod tests {
             model: String::new(),
             thought: String::new(),
             goal: None,
+            full_access_granted: false,
             hooks: test_hook_admission(id),
             store,
         })
@@ -3635,6 +3705,7 @@ mod tests {
             model: String::new(),
             thought: String::new(),
             goal: None,
+            full_access_granted: false,
             hooks: test_hook_admission("resume"),
             store: session.store.clone(),
         });
@@ -3951,6 +4022,7 @@ mod tests {
             model: String::new(),
             thought: String::new(),
             goal: None,
+            full_access_granted: false,
         };
         store.create_session(&meta).expect("create session");
 

@@ -1,11 +1,7 @@
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import { Settings2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { Switch } from "@/components/ui/switch.js";
 import type { IntlShape } from "@/ModelTrajectoryPaneParts.js";
 import {
@@ -24,45 +20,48 @@ export function ModelTrajectoryExpansionMenu({
   intl: IntlShape;
 }) {
   const label = intl.formatMessage({ id: "modelTrajectory.customExpansion" });
+  // 原实现 onSelect + preventDefault 让开关菜单保持展开；antd Dropdown 仅在
+  // selectable && multiple 时点击不关闭，因此映射为多选菜单，expanded 即 selected。
+  const items: MenuProps["items"] = TRAJECTORY_EXPANSION_KINDS.map((kind) => ({
+    key: kind,
+    "data-trajectory-expansion-kind": kind,
+    label: expansionKindLabel(kind, intl),
+    extra: (
+      <Switch
+        size="sm"
+        checked={commands[kind].expanded}
+        className="pointer-events-none"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+    ),
+  }));
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          data-trajectory-custom-expansion=""
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="shrink-0 text-foreground"
-          aria-label={label}
-          title={label}
-        >
-          <Settings2Icon className="size-3.5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        {TRAJECTORY_EXPANSION_KINDS.map((kind) => (
-          <DropdownMenuItem
-            key={kind}
-            data-trajectory-expansion-kind={kind}
-            className="justify-between"
-            onSelect={(event) => {
-              event.preventDefault();
-              onToggle(kind);
-            }}
-          >
-            <span>{expansionKindLabel(kind, intl)}</span>
-            <Switch
-              size="sm"
-              checked={commands[kind].expanded}
-              className="pointer-events-none"
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      classNames={{ root: "w-52" }}
+      menu={{
+        selectable: true,
+        multiple: true,
+        selectedKeys: TRAJECTORY_EXPANSION_KINDS.filter((kind) => commands[kind].expanded),
+        items,
+        onClick: ({ key }) => onToggle(key as TrajectoryVisualRole),
+      }}
+    >
+      <Button
+        data-trajectory-custom-expansion=""
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="shrink-0 text-foreground"
+        aria-label={label}
+        title={label}
+      >
+        <Settings2Icon className="size-3.5" />
+      </Button>
+    </Dropdown>
   );
 }
 

@@ -11,24 +11,7 @@ import {
 import { ChevronDownIcon, ChevronRightIcon, MessageCirclePlus } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
@@ -297,17 +280,6 @@ export function GroupItem({
     [consumePendingMenuRename],
   );
 
-  const handleContextMenuCloseAutoFocus = useCallback(
-    (event: Event) => {
-      // Radix context menu 关闭时会把焦点还给 trigger。
-      // Rename 需要把焦点交给新出现的 input；这里先阻止默认 focus restore，再进入编辑态。
-      if (consumePendingMenuRename()) {
-        event.preventDefault();
-      }
-    },
-    [consumePendingMenuRename],
-  );
-
   const cancelRename = useCallback(() => {
     setRenameDraft(node.group.title);
     setRenaming(false);
@@ -365,7 +337,7 @@ export function GroupItem({
       return;
     }
     if (newGroupInitialFocusGuardRef.current) {
-      // 新建 group 会同时打开颜色菜单；Radix DropdownMenu 可能在打开瞬间抢焦，
+      // 新建 group 会同时打开颜色菜单；下拉菜单可能在打开瞬间抢焦，
       // 这个 blur 不代表用户结束命名，只在初始展开窗口内把焦点还给 name input。
       logger.debug("[WorkspaceGroupedTasksSection] keep new group initial name focus", {
         groupId: node.group.id,
@@ -391,7 +363,7 @@ export function GroupItem({
     (open: boolean) => {
       if (!open && newGroupInitialFocusGuardRef.current) {
         // 新建 group 同时要求 name input 保持焦点、color menu 自动展开。
-        // Radix 在 input 回焦时会把这次初始展开判成外部焦点移动并请求关闭；
+        // 菜单在 input 回焦时会把这次初始展开判成外部焦点移动并请求关闭；
         // 只忽略初始窗口内的这一次关闭，窗口结束后点击空白仍按正常关闭处理。
         logger.debug("[WorkspaceGroupedTasksSection] keep new group initial color menu open", {
           groupId: node.group.id,
@@ -494,173 +466,192 @@ export function GroupItem({
       data-grouped-group-item-id={node.group.id}
       data-group-collapsed={visualCollapsed ? "true" : "false"}
     >
-      <ContextMenu onOpenChange={handleContextMenuOpenChange}>
-        <ContextMenuTrigger asChild>
-          <div
-            ref={setGroupHeaderNodeRef}
-            {...groupDraggable.attributes}
-            {...groupDraggable.listeners}
-            data-grouped-group-header-id={node.group.id}
-            role="button"
-            tabIndex={0}
-            aria-controls={groupContentId}
-            aria-expanded={!visualCollapsed}
-            className={cn(
-              TASK_GROUP_HEADER_CLASS,
-              renaming ? "cursor-default" : "cursor-pointer",
-              dragging && "opacity-0",
+      <Dropdown
+        trigger={["contextMenu"]}
+        onOpenChange={handleContextMenuOpenChange}
+        classNames={{ root: "w-44" }}
+        menu={{
+          items: [
+            { key: "new-task", label: intl.formatMessage({ id: "taskGroup.newTask" }) },
+            ...(isSystemGroup
+              ? []
+              : [
+                  { type: "divider" as const },
+                  {
+                    key: "rename",
+                    label: intl.formatMessage({ id: "taskGroup.renameAction" }),
+                  },
+                ]),
+            {
+              key: "change-color",
+              label: intl.formatMessage({ id: "taskGroup.changeColor" }),
+              children: TASK_GROUP_COLORS.map((color) => ({
+                key: `color:${color}`,
+                label: (
+                  <span className="flex items-center gap-2">
+                    <TaskGroupColorDot color={color} />
+                    <span>{intl.formatMessage({ id: `taskGroup.color.${color}` })}</span>
+                  </span>
+                ),
+              })),
+            },
+            ...(isSystemGroup
+              ? []
+              : [
+                  { type: "divider" as const },
+                  {
+                    key: "ungroup",
+                    label: intl.formatMessage({ id: "taskGroup.ungroup" }),
+                  },
+                ]),
+          ],
+          onClick: ({ key }) => {
+            const keyString = String(key);
+            if (keyString === "new-task") {
+              onCreateTask();
+            } else if (keyString === "rename") {
+              startRenameFromMenu();
+            } else if (keyString === "ungroup") {
+              onUngroupGroup(node.group.id);
+            } else if (keyString.startsWith("color:")) {
+              handleGroupColorChange(keyString.slice("color:".length));
+            }
+          },
+        }}
+      >
+        <div
+          ref={setGroupHeaderNodeRef}
+          {...groupDraggable.attributes}
+          {...groupDraggable.listeners}
+          data-grouped-group-header-id={node.group.id}
+          role="button"
+          tabIndex={0}
+          aria-controls={groupContentId}
+          aria-expanded={!visualCollapsed}
+          className={cn(
+            TASK_GROUP_HEADER_CLASS,
+            renaming ? "cursor-default" : "cursor-pointer",
+            dragging && "opacity-0",
+          )}
+          onClick={handleHeaderClick}
+          onKeyDown={handleHeaderKeyDown}
+        >
+          {/* 原 RadioGroup 单选：antd selectable（非 multiple）点击后自动关闭；
+                open/onOpenChange 受控，保留新建 group 的颜色菜单初始展开与焦点保护。 */}
+          <Dropdown
+            trigger={["click"]}
+            open={colorMenuOpen}
+            onOpenChange={(open) => handleColorMenuOpenChange(open)}
+            placement="bottomLeft"
+            classNames={{ root: "w-40 min-w-40" }}
+            // 菜单内点击/按下不冒泡到分组 header（原 Content 上的 stopPropagation）。
+            popupRender={(node) => (
+              <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+                {node}
+              </div>
             )}
-            onClick={handleHeaderClick}
-            onKeyDown={handleHeaderKeyDown}
+            menu={{
+              selectable: true,
+              selectedKeys: [node.group.color],
+              items: [
+                {
+                  type: "group",
+                  label: intl.formatMessage({ id: "taskGroup.color" }),
+                  children: TASK_GROUP_COLORS.map((color) => ({
+                    key: color,
+                    label: (
+                      <span className="flex items-center gap-2">
+                        <TaskGroupColorDot color={color} />
+                        <span>{intl.formatMessage({ id: `taskGroup.color.${color}` })}</span>
+                      </span>
+                    ),
+                  })),
+                },
+              ],
+              onClick: ({ key }) => handleGroupColorChange(String(key)),
+            }}
           >
-            <DropdownMenu
-              open={colorMenuOpen}
-              onOpenChange={handleColorMenuOpenChange}
-              modal={false}
+            <button
+              type="button"
+              className="flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
+              aria-label={intl.formatMessage({ id: "taskGroup.color" })}
+              onClick={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
             >
-              <DropdownMenuTrigger asChild>
+              <TaskGroupColorMark color={node.group.color} />
+            </button>
+          </Dropdown>
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            {renaming ? (
+              <label
+                className="relative min-w-6 max-w-full shrink overflow-hidden align-middle"
+                onClick={(event) => event.stopPropagation()}
+                style={titleEditorWidth ? { width: `${titleEditorWidth}px` } : undefined}
+              >
+                <span className="sr-only">{intl.formatMessage({ id: "taskGroup.rename" })}</span>
                 <button
+                  ref={titleMeasureButtonRef}
                   type="button"
-                  className="flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-input-border-focused"
-                  aria-label={intl.formatMessage({ id: "taskGroup.color" })}
-                  onClick={(event) => event.stopPropagation()}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 invisible overflow-hidden rounded-sm px-1 text-left text-ui-base text-foreground"
+                  // 测量节点不能跟随 label 的 max-w-full，否则输入变长时会被当前宽度反向卡住。
+                  // 外层 label 继续用 max-w-full 负责视觉裁剪，这里只测真实内容宽度。
+                  style={{ whiteSpace: "pre" }}
+                >
+                  {titleEditorText}
+                </button>
+                <input
+                  ref={titleInputRef}
+                  autoFocus
+                  className="w-full min-w-0 truncate rounded-sm border-0 bg-transparent px-1 py-0 text-left text-ui-base leading-normal text-foreground outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-input-border-focused"
+                  value={renameDraft}
+                  onBlur={handleRenameBlur}
+                  onChange={(event) => setRenameDraft(event.target.value)}
+                  onCompositionEnd={() => {
+                    renameCompositionActiveRef.current = false;
+                  }}
+                  onCompositionStart={() => {
+                    renameCompositionActiveRef.current = true;
+                  }}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onKeyDown={handleRenameKeyDown}
                   onMouseDown={(event) => event.stopPropagation()}
                   onPointerDown={(event) => event.stopPropagation()}
                   onTouchStart={(event) => event.stopPropagation()}
-                >
-                  <TaskGroupColorMark color={node.group.color} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-40 min-w-40"
-                onClick={(event) => event.stopPropagation()}
-                onPointerDown={(event) => event.stopPropagation()}
+                  placeholder={node.group.title}
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                className={TASK_GROUP_TITLE_CLASS}
+                title={displayTitle}
+                aria-label={displayTitle}
               >
-                <DropdownMenuLabel>
-                  {intl.formatMessage({ id: "taskGroup.color" })}
-                </DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={node.group.color}
-                  onValueChange={handleGroupColorChange}
-                >
-                  {TASK_GROUP_COLORS.map((color) => (
-                    <DropdownMenuRadioItem key={color} value={color}>
-                      <TaskGroupColorDot color={color} />
-                      <span>{intl.formatMessage({ id: `taskGroup.color.${color}` })}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div className="flex min-w-0 flex-1 items-center gap-1">
-              {renaming ? (
-                <label
-                  className="relative min-w-6 max-w-full shrink overflow-hidden align-middle"
-                  onClick={(event) => event.stopPropagation()}
-                  style={titleEditorWidth ? { width: `${titleEditorWidth}px` } : undefined}
-                >
-                  <span className="sr-only">{intl.formatMessage({ id: "taskGroup.rename" })}</span>
-                  <button
-                    ref={titleMeasureButtonRef}
-                    type="button"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-0 top-0 invisible overflow-hidden rounded-sm px-1 text-left text-ui-base text-foreground"
-                    // 测量节点不能跟随 label 的 max-w-full，否则输入变长时会被当前宽度反向卡住。
-                    // 外层 label 继续用 max-w-full 负责视觉裁剪，这里只测真实内容宽度。
-                    style={{ whiteSpace: "pre" }}
-                  >
-                    {titleEditorText}
-                  </button>
-                  <input
-                    ref={titleInputRef}
-                    autoFocus
-                    className="w-full min-w-0 truncate rounded-sm border-0 bg-transparent px-1 py-0 text-left text-ui-base leading-normal text-foreground outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-input-border-focused"
-                    value={renameDraft}
-                    onBlur={handleRenameBlur}
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    onCompositionEnd={() => {
-                      renameCompositionActiveRef.current = false;
-                    }}
-                    onCompositionStart={() => {
-                      renameCompositionActiveRef.current = true;
-                    }}
-                    onFocus={(event) => event.currentTarget.select()}
-                    onKeyDown={handleRenameKeyDown}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onTouchStart={(event) => event.stopPropagation()}
-                    placeholder={node.group.title}
-                  />
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  className={TASK_GROUP_TITLE_CLASS}
-                  title={displayTitle}
-                  aria-label={displayTitle}
-                >
-                  {displayTitle}
-                </button>
-              )}
-              {visualCollapsed ? (
-                <ChevronRightIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-foreground-subtlest"
-                />
-              ) : (
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-foreground-subtlest"
-                />
-              )}
-            </div>
-            <span className={TASK_GROUP_COUNT_BADGE_CLASS}>
-              {node.tasks.length + (hasDraftTask ? 1 : 0)}
-            </span>
-            {newTaskAction}
+                {displayTitle}
+              </button>
+            )}
+            {visualCollapsed ? (
+              <ChevronRightIcon
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-foreground-subtlest"
+              />
+            ) : (
+              <ChevronDownIcon
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-foreground-subtlest"
+              />
+            )}
           </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent className="w-44" onCloseAutoFocus={handleContextMenuCloseAutoFocus}>
-          <ContextMenuItem onSelect={onCreateTask}>
-            {intl.formatMessage({ id: "taskGroup.newTask" })}
-          </ContextMenuItem>
-          {isSystemGroup ? null : (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuItem onSelect={startRenameFromMenu}>
-                {intl.formatMessage({ id: "taskGroup.renameAction" })}
-              </ContextMenuItem>
-            </>
-          )}
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              {intl.formatMessage({ id: "taskGroup.changeColor" })}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent
-              className="w-40"
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              {TASK_GROUP_COLORS.map((color) => (
-                <ContextMenuItem key={color} onSelect={() => handleGroupColorChange(color)}>
-                  <TaskGroupColorDot color={color} />
-                  <span>{intl.formatMessage({ id: `taskGroup.color.${color}` })}</span>
-                </ContextMenuItem>
-              ))}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-          {isSystemGroup ? null : (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuItem onSelect={() => onUngroupGroup(node.group.id)}>
-                {intl.formatMessage({ id: "taskGroup.ungroup" })}
-              </ContextMenuItem>
-            </>
-          )}
-        </ContextMenuContent>
-      </ContextMenu>
+          <span className={TASK_GROUP_COUNT_BADGE_CLASS}>
+            {node.tasks.length + (hasDraftTask ? 1 : 0)}
+          </span>
+          {newTaskAction}
+        </div>
+      </Dropdown>
       <div
         id={groupContentId}
         data-grouped-group-content-id={node.group.id}

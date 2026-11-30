@@ -9,11 +9,76 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use nc_code_channels::EventBus;
+use nc_code_host::nc_tools::NcToolset;
 use nc_code_host::provider_config::ProviderConfig;
 use nc_code_host::HostServer;
 use nc_code_rpc::WireValue;
 use nc_code_service_core::ServiceError;
 use serde_json::{json, Value};
+
+
+/// specs/gortex-integration.md：gortex 是本机代码智能层。解析二进制位置
+///（well-known 安装路径优先，PATH 兜底），缺失时返回 None —— agent 路径永不阻断。
+fn resolve_gortex_binary() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            candidates.push(
+                PathBuf::from(local)
+                    .join("Programs")
+                    .join("gortex")
+                    .join("gortex.exe"),
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            candidates.push(PathBuf::from(home).join(".local").join("bin").join("gortex"));
+        }
+        candidates.push(PathBuf::from("/usr/local/bin/gortex"));
+        #[cfg(target_os = "macos")]
+        candidates.push(PathBuf::from("/opt/homebrew/bin/gortex"));
+    }
+    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+        return Some(found);
+    }
+    // PATH 兜底：which/where 一次性探测，失败即视为未安装。
+    let (shell, flag, probe) = if cfg!(target_os = "windows") {
+        ("cmd", "/C", "where gortex")
+    } else {
+        ("sh", "-c", "which gortex")
+    };
+    let output = std::process::Command::new(shell)
+        .args([flag, probe])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let first = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .to_string();
+    let path = PathBuf::from(first);
+    if path.is_file() { Some(path) } else { None }
+}
+
+/// 工作区追踪为 fire-and-forget：索引是后台渐变过程，host 启动不等它。
+fn spawn_gortex_track(workspace: &std::path::Path, binary: &std::path::Path) {
+    let workspace = workspace.to_path_buf();
+    let binary = binary.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = std::process::Command::new(binary)
+            .arg("track")
+            .arg(&workspace)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
 
 pub struct RequestResult {
     pub result: Value,
@@ -29,6 +94,7 @@ pub struct AgentRuntime {
 }
 
 impl AgentRuntime {
+    #[allow(clippy::too_many_arguments)]
     pub fn create(
         workspace: PathBuf,
         data_dir: PathBuf,
@@ -37,12 +103,46 @@ impl AgentRuntime {
         automation_port: Option<Arc<dyn nc_code_host::tools::AutomationPort>>,
         browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
         computer_port: Option<Arc<dyn nc_code_host::tools::computer::ComputerControlPort>>,
+        zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
+    ) -> Result<Arc<Self>, ServiceError> {
+        Self::create_with_toolset(
+            workspace,
+            data_dir,
+            provider,
+            workspace_key,
+            automation_port,
+            browser_port,
+            computer_port,
+            zvec,
+            NcToolset::default(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_with_toolset(
+        workspace: PathBuf,
+        data_dir: PathBuf,
+        provider: Option<ProviderConfig>,
+        workspace_key: String,
+        automation_port: Option<Arc<dyn nc_code_host::tools::AutomationPort>>,
+        browser_port: Option<Arc<dyn nc_code_host::tools::browser::BrowserControlPort>>,
+        computer_port: Option<Arc<dyn nc_code_host::tools::computer::ComputerControlPort>>,
+        zvec: Option<Arc<nc_code_services_zvec::ZvecService>>,
+        nc_toolset: NcToolset,
     ) -> Result<Arc<Self>, ServiceError> {
         let workspace_path = workspace.to_string_lossy().into_owned();
+        // gortex 默认启用（specs/gortex-integration.md）：二进制存在时注入
+        //  stdio 服务器，每个会话自动获得图谱工具面；同时对工作区
+        // 发起幂等 track。二进制缺失则完全静默跳过。
+        let mut mcp_servers: Vec<String> = Vec::new();
+        if let Some(gortex) = resolve_gortex_binary() {
+            mcp_servers.push(format!("gortex={}:mcp", gortex.display()));
+            spawn_gortex_track(&workspace, &gortex);
+        }
         let (server, mut outbox) =
-            HostServer::new(workspace, data_dir, provider, false, Vec::new()).map_err(|error| {
-                ServiceError::new(format!("agent host startup failed: {error}"))
-            })?;
+            HostServer::new(workspace, data_dir, provider, false, mcp_servers, nc_toolset).map_err(
+                |error| ServiceError::new(format!("agent host startup failed: {error}")),
+            )?;
         server.set_inline_responses(true);
         // The scheduled-task tool surface: the port is injected by the composition root (host does not depend on services-automation).
         if let Some(port) = automation_port {
@@ -55,6 +155,9 @@ impl AgentRuntime {
         // Native computer use: absent = the `Computer` tool fails closed.
         if let Some(port) = computer_port {
             server.set_computer_port(port);
+        }
+        if let Some(zvec) = zvec {
+            server.set_zvec_service(zvec);
         }
         let frames = EventBus::default();
         let bus = frames.clone();

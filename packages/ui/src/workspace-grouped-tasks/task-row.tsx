@@ -8,13 +8,7 @@ import { ArrowUpToLine, Clock, Cloud, Folder, ListTree, LoaderIcon, Moon, X } fr
 import { cn } from "@/components/lib/utils.js";
 import { Badge } from "@/components/ui/badge.js";
 import { toast } from "@/components/ui/toast.js";
-import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { Dropdown, Tooltip } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   deriveTaskLeadingIndicator,
@@ -26,7 +20,7 @@ import { buildTaskFeedbackDescription } from "@/lib/taskFeedbackDraft.js";
 import { useTaskListItemContextActions } from "@/useTaskListItemContextActions.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
 import { getTaskListAttention, getTaskListRowActivity } from "@/v4/taskListRowActivity.js";
-import { GroupedTaskContextMenuContent } from "@/workspace-grouped-tasks/task-context-menu-content.js";
+import { buildGroupedTaskContextMenuModel } from "@/workspace-grouped-tasks/task-context-menu-content.js";
 import { TaskRowActionButton } from "@/workspace-grouped-tasks/task-row-action-button.js";
 import { TaskInteractionBadge } from "@/TaskInteractionBadge.js";
 import { formatGroupedTaskHoverChangeParts } from "@/workspace-grouped-tasks/task-row-tooltip.js";
@@ -461,66 +455,76 @@ function GroupedTaskRowComponent({
     </div>
   );
 
+  const groupedTaskContextMenuModel = buildGroupedTaskContextMenuModel({
+    task,
+    currentGroupId,
+    groups,
+    intl,
+    fileManagerLabel,
+    taskSessionFile,
+    taskNativeSessionLogFile,
+    onMoveTaskToGroup,
+    onMoveTaskToTop,
+    onStartRenameTask,
+    onArchiveTask,
+    onMarkTaskAsUnread,
+    onOpenTaskPathInFileManager: () => void handleOpenTaskPathInFileManager(),
+    onCopyText: (label, text) => void handleCopyText(label, text),
+    onOpenTaskFeedback: () => void handleOpenTaskFeedback(),
+    disabledReason: workspaceActionsDisabledReason,
+  });
+
   // grouped row 不能用原生 button 承载整行；行内还有菜单、关闭、文件树等 button，外层继续用 role=button，避免嵌套 button 破坏键盘和右键菜单语义。
   return (
-    <ContextMenu onOpenChange={setContextMenuOpen}>
-      {tooltipsDisabled ? (
-        // overlay 拖拽时指针下方的真实 row 仍可能被 Radix 识别为 hover，跳过 TooltipTrigger 避免底层 row 或 action 弹出悬浮提示。
-        <ContextMenuTrigger asChild>{interactiveTaskRow}</ContextMenuTrigger>
-      ) : (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <ContextMenuTrigger asChild>{interactiveTaskRow}</ContextMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={6}>
-              {remoteSessionId ? (
-                <Cloud aria-hidden="true" className="size-3.5 shrink-0" />
-              ) : (
-                <Folder aria-hidden="true" className="size-3.5 shrink-0" />
-              )}
-              <span className="min-w-0 max-w-48 truncate">{workspaceLabel}</span>
-              {taskChangeParts.length > 0 ? (
-                <>
-                  <span className="text-tooltip-foreground/60">·</span>
-                  <span className="inline-flex shrink-0 items-center gap-1">
-                    {taskChangeParts.map((part) => (
-                      <span
-                        key={part}
-                        className={part.startsWith("+") ? "text-diff-added" : "text-diff-removed"}
-                      >
-                        {part}
-                      </span>
-                    ))}
-                  </span>
-                </>
-              ) : null}
-            </TooltipContent>
+    <Dropdown
+      trigger={["contextMenu"]}
+      open={contextMenuOpen}
+      onOpenChange={setContextMenuOpen}
+      classNames={{ root: "w-56" }}
+      menu={groupedTaskContextMenuModel}
+    >
+      {/* antd Dropdown 需要单一可挂 ref 的子节点；Tooltip 不转发 ref，统一用块级 span 承接 trigger，
+          右键事件从行内冒泡到 span 触发菜单。 */}
+      <span className="block">
+        {tooltipsDisabled ? (
+          // overlay 拖拽时指针下方的真实 row 仍可能被识别为 hover，跳过 Tooltip 触发避免底层 row 或 action 弹出悬浮提示。
+          interactiveTaskRow
+        ) : (
+          <Tooltip
+            placement="right"
+            color="var(--color-tooltip)"
+            styles={{ container: { maxWidth: "min(20rem, calc(100vw - 1rem))" } }}
+            title={
+              <span className="flex items-center gap-1.5">
+                {remoteSessionId ? (
+                  <Cloud aria-hidden="true" className="size-3.5 shrink-0" />
+                ) : (
+                  <Folder aria-hidden="true" className="size-3.5 shrink-0" />
+                )}
+                <span className="min-w-0 max-w-48 truncate">{workspaceLabel}</span>
+                {taskChangeParts.length > 0 ? (
+                  <>
+                    <span className="text-tooltip-foreground/60">·</span>
+                    <span className="inline-flex shrink-0 items-center gap-1">
+                      {taskChangeParts.map((part) => (
+                        <span
+                          key={part}
+                          className={part.startsWith("+") ? "text-diff-added" : "text-diff-removed"}
+                        >
+                          {part}
+                        </span>
+                      ))}
+                    </span>
+                  </>
+                ) : null}
+              </span>
+            }
+          >
+            {interactiveTaskRow}
           </Tooltip>
-        </TooltipProvider>
-      )}
-      {contextMenuOpen ? (
-        // 右键菜单内容带 Radix Presence/Portal，拖拽重排时常驻挂载会触发嵌套更新循环；仅在菜单打开时挂载内容，配合路径懒加载避免拖拽过程刷 task path RPC。
-        <GroupedTaskContextMenuContent
-          task={task}
-          currentGroupId={currentGroupId}
-          groups={groups}
-          intl={intl}
-          fileManagerLabel={fileManagerLabel}
-          taskSessionFile={taskSessionFile}
-          taskNativeSessionLogFile={taskNativeSessionLogFile}
-          onMoveTaskToGroup={onMoveTaskToGroup}
-          onMoveTaskToTop={onMoveTaskToTop}
-          onStartRenameTask={onStartRenameTask}
-          onArchiveTask={onArchiveTask}
-          onMarkTaskAsUnread={onMarkTaskAsUnread}
-          onOpenTaskPathInFileManager={() => void handleOpenTaskPathInFileManager()}
-          onCopyText={(label, text) => void handleCopyText(label, text)}
-          onOpenTaskFeedback={() => void handleOpenTaskFeedback()}
-          disabledReason={workspaceActionsDisabledReason}
-        />
-      ) : null}
-    </ContextMenu>
+        )}
+      </span>
+    </Dropdown>
   );
 }
 export const GroupedTaskRow = memo(GroupedTaskRowComponent);

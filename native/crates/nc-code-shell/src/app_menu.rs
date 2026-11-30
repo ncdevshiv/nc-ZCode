@@ -480,6 +480,13 @@ fn build_menu(app: &AppHandle, state: &MenuState) -> tauri::Result<Menu<tauri::W
 }
 
 pub fn install(app: &AppHandle) -> Result<(), String> {
+    // Windows/Linux 不安装原生应用菜单：窗口顶部的 File/Edit/View/Window/Help
+    // 条带是参考实现没有的多余 chrome，且这组菜单快捷键已切到渲染层 window 通道
+    // （shortcutCommands.ts）由 useAppKeyboard 分发。macOS 保留系统菜单栏惯例，
+    // 其 accelerator 先于 webview 消费按键，不会与渲染层分发重复触发。
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
     let state = app.state::<MenuState>();
     let menu = build_menu(app, &state).map_err(|error| error.to_string())?;
     app.set_menu(menu).map_err(|error| error.to_string())?;
@@ -487,6 +494,9 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
 }
 
 fn rebuild(app: &AppHandle, state: &MenuState) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
     let menu = build_menu(app, state).map_err(|error| error.to_string())?;
     app.set_menu(menu).map_err(|error| error.to_string())?;
     Ok(())

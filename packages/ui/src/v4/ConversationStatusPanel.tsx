@@ -66,14 +66,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card.js";
+import { Dropdown, Popover } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { formatBackgroundTaskElapsedLabel } from "@/BackgroundTaskElapsedLabel.js";
 import { GitActionMenu } from "@/GitActionMenu.js";
@@ -733,23 +726,19 @@ function TodoHiddenGroupPreview({
   const label = intl.formatMessage({ id: messageId }, { count: String(items.length) });
 
   return (
-    <HoverCard closeDelay={80} open={open} openDelay={120} onOpenChange={onOpenChange}>
-      <HoverCardTrigger asChild>
-        <TodoPreviewTrigger
-          group={group}
-          label={label}
-          open={open}
-          onTouchOpen={() => onOpenChange(true)}
-        />
-      </HoverCardTrigger>
-      <HoverCardContent
-        align="start"
-        side={popoverSide}
-        sideOffset={4}
-        data-status-todo-preview-content={group}
-        className="w-80 max-w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-[var(--color-popover-border)] bg-[var(--color-menu)] p-3 shadow-md ring-0"
-      >
-        <div className="flex max-h-[min(24rem,calc(100dvh-2rem))] min-w-0 flex-col">
+    <Popover
+      trigger={["hover", "focus"]}
+      open={open}
+      onOpenChange={onOpenChange}
+      mouseEnterDelay={0.12}
+      mouseLeaveDelay={0.08}
+      placement={popoverSide === "bottom" ? "bottomLeft" : "leftTop"}
+      arrow={false}
+      content={
+        <div
+          data-status-todo-preview-content={group}
+          className="flex max-h-[min(24rem,calc(100dvh-2rem))] min-w-0 flex-col"
+        >
           <p className="flex h-8 shrink-0 items-center px-2 text-ui-base text-[var(--color-foreground-subtle)]">
             {label}
           </p>
@@ -757,8 +746,19 @@ function TodoHiddenGroupPreview({
             <PlanStatusItemRows items={items} />
           </ul>
         </div>
-      </HoverCardContent>
-    </HoverCard>
+      }
+      classNames={{
+        container:
+          "w-80 max-w-[min(20rem,calc(100vw-2rem))] !rounded-xl !border !border-[var(--color-popover-border)] !bg-[var(--color-menu)] !p-3 !text-popover-foreground",
+      }}
+    >
+      <TodoPreviewTrigger
+        group={group}
+        label={label}
+        open={open}
+        onTouchOpen={() => onOpenChange(true)}
+      />
+    </Popover>
   );
 }
 
@@ -1908,9 +1908,26 @@ function ConversationStatusPanelImpl({
               variant === "auto" ? "hidden @min-[1280px]/conversation:flex" : "flex",
             )}
           >
-            <DropdownMenu>
-              <ControlHintTooltip title={panelMenuLabel} side="left">
-                <DropdownMenuTrigger asChild>
+            <Dropdown
+              trigger={["click"]}
+              placement="bottomRight"
+              menu={{
+                selectable: true,
+                selectedKeys: [panelModeValue],
+                items: [
+                  {
+                    key: "auto",
+                    label: intl.formatMessage({
+                      id: "chat.summaryPanel.displayModeAuto",
+                    }),
+                  },
+                ],
+                onSelect: ({ key }) => handlePanelModeChange(String(key)),
+              }}
+            >
+              {/* ControlHintTooltip 不转发 ref，Dropdown 触发器需可挂 ref 的元素。 */}
+              <span className="inline-flex">
+                <ControlHintTooltip title={panelMenuLabel} side="left">
                   <Button
                     type="button"
                     variant="ghost"
@@ -1920,21 +1937,9 @@ function ConversationStatusPanelImpl({
                   >
                     <EllipsisIcon className="size-3.5" />
                   </Button>
-                </DropdownMenuTrigger>
-              </ControlHintTooltip>
-              <DropdownMenuContent align="end" side="bottom" className="w-44">
-                <DropdownMenuRadioGroup
-                  value={panelModeValue}
-                  onValueChange={handlePanelModeChange}
-                >
-                  <DropdownMenuRadioItem value="auto">
-                    {intl.formatMessage({
-                      id: "chat.summaryPanel.displayModeAuto",
-                    })}
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </ControlHintTooltip>
+              </span>
+            </Dropdown>
             <ControlHintTooltip
               title={intl.formatMessage({ id: "chat.summaryPanel.showMini" })}
               side="left"

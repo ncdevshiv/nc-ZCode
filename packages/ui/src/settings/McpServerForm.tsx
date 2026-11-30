@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { McpSource, ZCodeMcpServer } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { PluginScopeMenu } from "@/settings/PluginScopeMenu.js";
 import type { WorkspaceTabState } from "@/store/tabStore.js";
@@ -267,26 +261,23 @@ export function McpServerForm({
               {intl.formatMessage({ id: "settings.mcp.form.type" })}
             </McpFormFieldLabel>
             <Select
+              size="middle"
+              className="w-48"
               value={form.type}
-              onValueChange={(v) => update({ type: v as FormState["type"] })}
-            >
-              <SelectTrigger size="lg" className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="stdio">
-                  {intl.formatMessage({ id: "settings.mcp.form.type.stdio" })}
-                </SelectItem>
-                <SelectItem value="http">HTTP</SelectItem>
-                {/*
-                  Streamable HTTP 传输类型未启用。
-                  <SelectItem value="streamableHttp">Streamable HTTP</SelectItem>
-                */}
-                <SelectItem value="sse">
-                  {intl.formatMessage({ id: "settings.mcp.form.type.sse" })}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(v) => update({ type: v as FormState["type"] })}
+              // Streamable HTTP 传输类型未启用，暂不提供选项。
+              options={[
+                {
+                  value: "stdio",
+                  label: intl.formatMessage({ id: "settings.mcp.form.type.stdio" }),
+                },
+                { value: "http", label: "HTTP" },
+                {
+                  value: "sse",
+                  label: intl.formatMessage({ id: "settings.mcp.form.type.sse" }),
+                },
+              ]}
+            />
           </div>
 
           <div className="w-full space-y-1.5 md:w-48">
@@ -313,23 +304,33 @@ export function McpServerForm({
               <McpFormFieldLabel>
                 {intl.formatMessage({ id: "settings.mcp.form.protocolVersion" })}
               </McpFormFieldLabel>
-              <Select value={form.protocolVersion || "auto"} onValueChange={updateProtocolVersion}>
-                <SelectTrigger size="lg" className="w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">
-                    {intl.formatMessage({ id: "settings.mcp.form.protocolVersion.auto" })}
-                  </SelectItem>
-                  <SelectItem value="legacy">
-                    {intl.formatMessage({ id: "settings.mcp.form.protocolVersion.legacy" })}
-                  </SelectItem>
-                  {/* 显示名用「v2」，但 value 必须保持协议正式版本号 " "（config/wire 值，不可随文案变）*/}
-                  <SelectItem value="2026-07-28">
-                    {intl.formatMessage({ id: "settings.mcp.form.protocolVersion.modern" })}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <Select
+                size="middle"
+                className="w-48"
+                value={form.protocolVersion || "auto"}
+                onChange={(v) => updateProtocolVersion(v)}
+                options={[
+                  {
+                    value: "auto",
+                    label: intl.formatMessage({
+                      id: "settings.mcp.form.protocolVersion.auto",
+                    }),
+                  },
+                  {
+                    value: "legacy",
+                    label: intl.formatMessage({
+                      id: "settings.mcp.form.protocolVersion.legacy",
+                    }),
+                  },
+                  // 显示名用「v2」，但 value 必须保持协议正式版本号 "2026-07-28"（config/wire 值，不可随文案变）
+                  {
+                    value: "2026-07-28",
+                    label: intl.formatMessage({
+                      id: "settings.mcp.form.protocolVersion.modern",
+                    }),
+                  },
+                ]}
+              />
             </div>
           )}
 

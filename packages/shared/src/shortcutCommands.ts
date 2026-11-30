@@ -80,12 +80,16 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommandEntry[] = [
   { id: "openModelMenu", channel: "window", defaultBindings: ["Ctrl+m"] },
   { id: "cycleSessionMode", channel: "window", defaultBindings: ["Ctrl+Shift+m"] },
   { id: "cycleThoughtLevel", channel: "window", defaultBindings: ["Ctrl+t"] },
-  { id: "newTask", channel: "menu", defaultBindings: ["CmdOrCtrl+n"] },
-  { id: "openWorkspace", channel: "menu", defaultBindings: ["CmdOrCtrl+o"] },
-  { id: "closeActiveContext", channel: "menu", defaultBindings: ["CmdOrCtrl+w"] },
-  { id: "zoomIn", channel: "menu", defaultBindings: ["CmdOrCtrl+="] },
-  { id: "zoomOut", channel: "menu", defaultBindings: ["CmdOrCtrl+-"] },
-  { id: "resetZoom", channel: "menu", defaultBindings: ["CmdOrCtrl+0"] },
+  // 原为 Electron 菜单 accelerator（channel: "menu"）。Windows/Linux 已不安装原生
+  // 菜单栏（窗口顶部的菜单条带是参考实现没有的），这组键改走渲染层 window 通道，
+  // 由 useAppKeyboard 统一分发；macOS 原生菜单 accelerator 仍先于 webview 消费
+  // 按键，两条路径不会重复触发。
+  { id: "newTask", channel: "window", defaultBindings: ["CmdOrCtrl+n"] },
+  { id: "openWorkspace", channel: "window", defaultBindings: ["CmdOrCtrl+o"] },
+  { id: "closeActiveContext", channel: "window", defaultBindings: ["CmdOrCtrl+w"] },
+  { id: "zoomIn", channel: "window", defaultBindings: ["CmdOrCtrl+="] },
+  { id: "zoomOut", channel: "window", defaultBindings: ["CmdOrCtrl+-"] },
+  { id: "resetZoom", channel: "window", defaultBindings: ["CmdOrCtrl+0"] },
   // composer 作用域：由输入框 Lexical 插件消费，不进 useAppKeyboard / 菜单。
   // channel 仅作类型占位（渲染进程行为），分发方按 scope 识别。
   { id: "composerSend", channel: "window", scope: "composer", defaultBindings: ["Enter"] },

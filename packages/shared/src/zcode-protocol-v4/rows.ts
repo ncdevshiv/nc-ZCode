@@ -162,6 +162,18 @@ export const assistantTextRowSchema = z.object({
   state: z.enum(["streaming", "complete", "interrupted", "failed"]),
   model: z.string().optional(),
   feedback: z.enum(["like", "dislike"]).optional(),
+  // Rust host 在 turn 关闭时的 terminal upsert 上附带的真实吞吐测量
+  //（specs/model-catalog-and-tps.md §3；nc-code-host/src/rows.rs assistant_text_row）。
+  // additive + optional：旧客户端 zod 会剥掉未知键，不影响兼容。
+  throughput: z
+    .object({
+      completionTokens: z.number(),
+      elapsedMs: z.number(),
+      tokensPerSecond: z.number(),
+      windowSource: z.string().optional(),
+      estimated: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type AssistantTextRow = z.infer<typeof assistantTextRowSchema>;
 

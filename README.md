@@ -15,9 +15,9 @@ ZCode is an AI programming workbench that provides desktop applications, browser
 
 | Entrance                         | Purpose                                                                                                 | Development Command                          |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Desktop                          | Tauri desktop application (Electron fallback)                                                           | `bun run dev:desktop` (Ã¢â€ â€™ `dev:tauri`) |
+| Desktop                          | Tauri 桌面应用（内嵌 Rust 后端）                                                                        | `bun run dev:desktop` (Ã¢â€ â€™ `dev:tauri`) |
 | Web / ZCode command line version | Terminal and browser workbench; assembles TUI, Web, backend and Agent into independent running packages | `bun run dev:web`                            |
-| Agent CLI                        | Use `zcode` in the terminal, also provides Agent runtime for Desktop and Web                            | `bun run --filter @zcode/cli dev`            |
+| Agent CLI                        | Use `zcode` in the terminal，也为 Desktop 和 Web 提供 Agent runtime（CLI 源码已归档于 legacy/）          | —                                            |
 
 ## Initialization
 
@@ -66,7 +66,7 @@ When you need to verify the complete distribution package, use the packaging cha
 
 ### ZCode command line version
 
-The command line distribution package includes TUI, Web and Agent, which are all started using `zcode`: enter TUI without parameters; start Web when the first parameter is `--web`; other parameters are handled by the existing Agent CLI. Both modes run natively, without the need for Electron.
+The command line distribution package serves the Web UI with the Rust `zcode-server` backend, started with `zcode --web`; the previous TUI/Agent CLI entry is retired and archived under `legacy/apps/zcode-cli`. No Electron/Node backend is part of the distribution.
 
 ```bash
 # Enter the terminal interactive interface by default

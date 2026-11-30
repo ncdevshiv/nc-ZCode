@@ -16,7 +16,7 @@ import {
   ZAI_PROVIDER_ID,
   testId,
 } from "@zcode/shared";
-import { Alert, AlertDescription } from "./components/ui/alert.js";
+import { Alert } from "antd";
 import { Button } from "./components/ui/button.js";
 import { ZCodeAboutLogo } from "@/components/ui/ZCodeAboutLogo.js";
 import { useOAuth } from "./hooks/useOAuth.js";
@@ -304,15 +304,13 @@ function LoginPanel({ active, onComplete }: LoginPanelProps) {
 
             {!loadingProviders && providers.length === 0 ? (
               <Alert
-                variant="warning"
-                className="flex items-center justify-center gap-2 text-center"
+                type="warning"
+                showIcon
+                icon={<TriangleAlertIcon className="size-4" />}
+                description={intl.formatMessage({ id: "login.oauth.noProviders" })}
                 data-testid={TID_OAUTH_ERROR}
-              >
-                <TriangleAlertIcon className="size-4" />
-                <AlertDescription className="text-center">
-                  {intl.formatMessage({ id: "login.oauth.noProviders" })}
-                </AlertDescription>
-              </Alert>
+                classNames={{ root: "justify-center", section: "text-center" }}
+              />
             ) : null}
 
             {!loadingProviders ? (
@@ -404,18 +402,16 @@ function LoginPanel({ active, onComplete }: LoginPanelProps) {
 
         {(status === "error" || oauthError) && (
           <div className="space-y-4">
+            {/* 登录失败通常是可重试/可切换提供方的状态，不能用 destructive 红色误导为破坏性错误。
+                这里统一用 warning 语义，并居中文案以匹配登录面板的居中视觉节奏。 */}
             <Alert
-              variant="warning"
-              className="flex items-center justify-center gap-2 text-center"
+              type="warning"
+              showIcon
+              icon={<TriangleAlertIcon className="size-4" />}
+              description={oauthError || error}
               data-testid={TID_OAUTH_ERROR}
-            >
-              <TriangleAlertIcon className="size-4" />
-              <AlertDescription className="text-center">
-                {/* 登录失败通常是可重试/可切换提供方的状态，不能用 destructive 红色误导为破坏性错误。
-                    这里统一用 warning 语义，并居中文案以匹配登录面板的居中视觉节奏。 */}
-                {oauthError || error}
-              </AlertDescription>
-            </Alert>
+              classNames={{ root: "justify-center", section: "text-center" }}
+            />
             <Button
               className="h-10 w-full text-ui-base"
               size="lg"

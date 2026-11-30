@@ -615,6 +615,8 @@ mod tests {
             browser: None,
             computer: None,
             offpeak: None,
+            zvec: None,
+            kernel: None,
         }
     }
     fn temp(name: &str) -> PathBuf {

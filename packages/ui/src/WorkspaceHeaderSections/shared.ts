@@ -52,7 +52,6 @@ export interface WorkspaceHeaderTitleSectionProps {
   isWindowsDesktop?: boolean;
   simplifyForNarrowRemote?: boolean;
   selectedEditor: EditorInfo | null;
-  compact?: boolean;
 }
 
 export interface WorkspaceHeaderActionSectionProps {

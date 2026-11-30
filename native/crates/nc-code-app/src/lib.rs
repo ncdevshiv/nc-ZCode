@@ -16,6 +16,7 @@ use nc_code_service_core::AppPaths;
 use nc_code_services_agent::automation_dispatch::AutomationDispatcher;
 use nc_code_services_agent::{AgentService, AgentServices};
 use nc_code_services_client::ClientServices;
+use nc_code_services_data_sync::DeviceSyncStateService;
 use nc_code_services_config::ConfigServices;
 use nc_code_services_conversation_share::ConversationShareService;
 use nc_code_services_extensions::ExtensionsServices;
@@ -23,7 +24,6 @@ use nc_code_services_feedback::FeedbackService;
 use nc_code_services_git::GitServices;
 use nc_code_services_git_checkpoint::GitCheckpointServices;
 use nc_code_services_mcp_sync::McpSyncService;
-use nc_code_services_oauth::OAuthService;
 use nc_code_services_offpeak::DisabledOffPeakTaskService;
 use nc_code_services_plugin_sync::PluginSyncService;
 use nc_code_services_plugins::PluginManagementService;
@@ -108,7 +108,10 @@ pub fn build_with_ports(
     let registry = Arc::new(ChannelRegistry::new());
     let config = ConfigServices::new(paths.clone());
     config.register(&registry)?;
-    let provider = ProviderServices::new(paths.clone());
+    let provider = ProviderServices::new(paths.clone())
+        // Hand config's setting to the runtime-config (coding-plan-subscription) channel so
+        // getDynamicWorkflowClientConfig applies the user's persisted dynamicWorkflowMode.
+        .with_runtime_config_setting(Arc::clone(&config.setting));
     provider.register(&registry)?;
     // provider-provisioning-target: the receiving end of cross Environment Provisioning (1-member apply).
     // It needs the provider's store/settings plus config's setting/credential (a cross-service transaction, see provisioning.rs).
@@ -121,12 +124,38 @@ pub fn build_with_ports(
             Arc::clone(&provider.settings),
         );
     registry.register("provider-provisioning-target", provisioning)?;
+    // Local vector store (zvec + self-hosted EmbeddingGemma embeddings). The zvec*
+    // flags are read live from the settings document, so toggling in Settings takes
+    // effect without a restart (specs/zvec-vector-store.md).
+    let zvec = nc_code_services_zvec::ZvecService::with_runtime(
+        &paths,
+        nc_code_services_zvec::embedding::embeddinggemma::new_embedder(
+            paths
+                .nc_code_data_root()
+                .join("models")
+                .join(nc_code_services_zvec::embedding::model_store::MODEL_ID),
+        ),
+        None,
+        Some({
+            let settings_file = paths.settings_file();
+            Arc::new(move || {
+                nc_code_services_zvec::runtime_config_from_settings_file(&settings_file)
+            })
+        }),
+    );
+    registry.register(
+        "zvec",
+        Arc::clone(&zvec) as Arc<dyn nc_code_channels::Channel>,
+    )?;
     let agent = AgentServices::new_with_ports(
         paths.clone(),
         Arc::clone(&provider.store),
         browser_port,
         computer_port,
+        Some(Arc::clone(&zvec)),
     );
+    // nc-tools model-facing surface: the runtime default is `Full` (模型自主拿到
+    // 全部内核工具); every per-workspace host inherits it without env plumbing.
     agent.register(&registry)?;
     let workspace = WorkspaceServices::new(paths.clone());
     workspace.register(&registry)?;
@@ -166,45 +195,7 @@ pub fn build_with_ports(
     // so it must be constructed after agent (the AGENTS.md single-owner rule).
     // Remote scopes resolve through the window registry (spec Â§2): one registry
     // per window host, fed by remote connects (SSH/WSL/Docker forwards).
-    let remotes = nc_code_services_client::RemoteConnectionRegistry::new();
-    // Cross-environment provider provisioning: the local store/settings/credential
-    // source feeds the remote host's `provider-provisioning-target` after connect
-    // (TS `ProviderProvisioningSource` -> target sync).
-    struct ProvisioningSourceAdapter(
-        Arc<nc_code_services_provider::provisioning::ProviderProvisioningSource>,
-    );
-    #[async_trait::async_trait]
-    impl nc_code_services_client::remote_registry::RemoteProvisioningSource
-        for ProvisioningSourceAdapter
-    {
-        async fn read(
-            &self,
-            sync_id: &str,
-        ) -> Result<serde_json::Value, nc_code_service_core::ServiceError> {
-            self.0.read(sync_id).await
-        }
-    }
-    remotes.set_provisioning_source(Arc::new(ProvisioningSourceAdapter(
-        nc_code_services_provider::provisioning::ProviderProvisioningSource::new(
-            paths.clone(),
-            Arc::clone(&provider.store),
-            Arc::clone(&config.setting),
-            Arc::clone(&config.credential),
-        ),
-    )));
-    // Provider mutations re-sync every connected remote environment, matching the
-    // TS `ProviderProvisioningEnvironmentCoordinator.requestAll` behavior.
-    struct ProviderChangeRefresh(Arc<nc_code_services_client::RemoteConnectionRegistry>);
-    #[async_trait::async_trait]
-    impl nc_code_services_provider::settings::ProviderSettingsChangeListener for ProviderChangeRefresh {
-        async fn provider_settings_changed(&self) {
-            self.0.reprovision_all("provider-settings-changed").await;
-        }
-    }
-    provider
-        .settings
-        .set_change_listener(Arc::new(ProviderChangeRefresh(Arc::clone(&remotes))));
-    let client = ClientServices::new(Arc::clone(&agent.tasks), Arc::clone(&remotes));
+    let client = ClientServices::new(Arc::clone(&agent.tasks));
     client.register(&registry)?;
     // The commit-message generator and the agent share the same provider store (single source of truth).
     let git = GitServices::new(Arc::clone(&provider.store));
@@ -216,14 +207,13 @@ pub fn build_with_ports(
     // the standalone SystemService here double-registered "system" and broke
     // composition. Single owner per the AGENTS.md rule.
     registry.register("conversation-share", ConversationShareService::new())?;
-    // oauth: account services are disabled in this product, but the channel must still
-    // exist with the same signed-out/empty contract the TS desktop served. Without it,
-    // renderer calls such as providerFamilyDomainMigration.getActiveProvider() reject
-    // with "Unknown channel" instead of seeing a signed-out result.
-    registry.register("oauth", OAuthService::new())?;
     // off-peak-task: cloud scheduling is disabled per user policy (specs/disabled-features.md Â§2.1).
     // The channel registers in disabled form; the frontend hides the entry based on feature_disabled from getCodingPlanSupport.
     registry.register("off-peak-task", DisabledOffPeakTaskService::new())?;
+    // coding-plan-subscription is registered by the provider family (RuntimeConfigService) —
+    // the single owner. It reads the user's persisted dynamicWorkflowMode from config.setting
+    // (handed over via with_runtime_config_setting above) on each call (launch.md); purchase
+    // mutations fail with CodingPlanPurchaseRemoved.
     registry.register(
         "prompt-attachment-transfer",
         PromptAttachmentTransferService::new(),
@@ -247,6 +237,36 @@ pub fn build_with_ports(
         FeedbackService::new_with_local_store(paths.feedback_root_dir()),
     )?;
     registry.register("settings-sync", SettingsSyncService::new())?;
+    // device-sync-state: host-local record of the last data-sync push per remote source
+    // server (`{sourceServerId → {lastSyncAt, lastResult}}`). Small on-disk file under
+    // `.zcode`; never synced remote. The settings data-sync UI reads it for "last synced".
+    registry.register(
+        "device-sync-state",
+        DeviceSyncStateService::new(paths.device_sync_state_file()),
+    )?;
+    // source-server: the local source-server + connection-profile store backing the SSH
+    // remote-device settings UI (`getSnapshot` + CRUD). Local persistence under `.zcode`;
+    // remote connect/deploy/migrate are typed errors until an SSH transport is assembled.
+    registry.register(
+        "source-server",
+        nc_code_services_source_server::SourceServerManagementService::new(
+            paths.source_server_store_file(),
+        ),
+    )?;
+    // user-config-sync: pushes local subagents/commands to a remote source server over the SSH
+    // transport (collect is local; the push writes remotely via `nc-code-services-remote-transport`).
+    registry.register(
+        "user-config-sync",
+        nc_code_services_user_config_sync::UserConfigSyncService::new(),
+    )?;
+    // source-server-workspace: resolves a stable, route-independent workspace identity and manages
+    // the legacy→canonical key migration (retry/abandon) over a local atomic JSON alias store.
+    registry.register(
+        "source-server-workspace",
+        nc_code_services_source_server_workspace::SourceServerWorkspaceService::new(
+            paths.source_server_workspace_alias_file(),
+        ),
+    )?;
     // file/file-watcher/media-preview + system are owned by WorkspaceServices
     // (spec Â§2.1); the standalone crates for the same channels are NOT
     // re-registered here (\"channel already registered\" broke composition).
@@ -295,7 +315,7 @@ mod tests {
             "git",
             "provider-settings",
             "model-selection",
-            "oauth",
+            "zvec",
         ] {
             assert!(
                 backend.registry.get(channel).is_some(),

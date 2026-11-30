@@ -423,6 +423,8 @@ mod tests {
             background: None,
             sessions: None,
             workflow: None,
+            zvec: None,
+            kernel: None,
         }
     }
     #[test]

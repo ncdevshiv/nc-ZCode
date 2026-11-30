@@ -2,13 +2,7 @@ import { Plus, X } from "lucide-react";
 import type { ZCodeSavedWorkflowArgType } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/switch.js";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -69,22 +63,17 @@ export function SavedWorkflowArgsTable({
                 onChange={(event) => onChange(row.key, { name: event.target.value })}
               />
               <Select
+                size="small"
+                className="w-full"
                 value={row.type}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onChange(row.key, { type: value as ZCodeSavedWorkflowArgType })
                 }
-              >
-                <SelectTrigger size="sm" className="h-7 w-full font-mono">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ARG_TYPES.map((type) => (
-                    <SelectItem key={type} value={type} className="font-mono">
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={ARG_TYPES.map((type) => ({
+                  value: type,
+                  label: <span className="font-mono">{type}</span>,
+                }))}
+              />
               <Switch
                 aria-label={intl.formatMessage({ id: "workflows.hub.detail.args.required" })}
                 checked={row.required}
@@ -92,24 +81,18 @@ export function SavedWorkflowArgsTable({
               />
               {row.type === "boolean" ? (
                 <Select
+                  size="small"
+                  className="w-full"
                   value={row.defaultText === "" ? "none" : row.defaultText}
-                  onValueChange={(value) =>
+                  onChange={(value) =>
                     onChange(row.key, { defaultText: value === "none" ? "" : value })
                   }
-                >
-                  <SelectTrigger size="sm" className="h-7 w-full font-mono">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">—</SelectItem>
-                    <SelectItem value="true" className="font-mono">
-                      true
-                    </SelectItem>
-                    <SelectItem value="false" className="font-mono">
-                      false
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={[
+                    { value: "none", label: "—" },
+                    { value: "true", label: <span className="font-mono">true</span> },
+                    { value: "false", label: <span className="font-mono">false</span> },
+                  ]}
+                />
               ) : (
                 <Input
                   aria-label={intl.formatMessage({ id: "workflows.hub.detail.args.default" })}

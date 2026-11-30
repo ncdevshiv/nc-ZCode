@@ -9,7 +9,7 @@ import {
   TID_SIDEBAR_CODING_PLAN_USAGE_BUTTON,
 } from "@zcode/shared";
 import { BarChart3Icon, RocketIcon } from "lucide-react";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu.js";
+import type { MenuProps } from "antd";
 import {
   resolveCodingPlanUsageRemainingState,
   type CodingPlanUsageAvailableProvider,
@@ -52,36 +52,6 @@ export {
 } from "@/WorkspaceSidebarFooterPlanBadgeHelpers.js";
 
 const TID_SIDEBAR_CODING_PLAN_UPGRADE_BUTTON = "sidebar-coding-plan-upgrade-button";
-
-export function WorkspaceSidebarFooterUsageSummary({
-  enabled,
-  onUsageClick,
-  onUpgradeClick,
-  workspaceIdentity,
-  workspacePath,
-}: {
-  enabled: boolean;
-  onUsageClick?: () => void;
-  onUpgradeClick?: (
-    providerId: SidebarUsageCodingPlanProviderId,
-    funnelContext: CodingPlanFunnelContext,
-  ) => void;
-  workspaceIdentity?: string;
-  workspacePath?: string;
-}) {
-  const state = useWorkspaceSidebarFooterUsageSummaryState({
-    enabled,
-    workspaceIdentity,
-    workspacePath,
-  });
-  return (
-    <WorkspaceSidebarFooterUsageSummaryContent
-      state={state}
-      onUsageClick={onUsageClick}
-      onUpgradeClick={onUpgradeClick}
-    />
-  );
-}
 
 export function useWorkspaceSidebarFooterUsageSummaryState({
   enabled,
@@ -415,7 +385,9 @@ type WorkspaceSidebarFooterUsageSummaryState = ReturnType<
   typeof useWorkspaceSidebarFooterUsageSummaryState
 >;
 
-export function WorkspaceSidebarFooterUsageSummaryContent({
+/** 账号菜单内的用量/升级两项：返回 antd Menu items 与按 key 分发的选择处理，
+    由 WorkspaceSidebarFooter 的 Dropdown menu 统一渲染。 */
+export function useWorkspaceSidebarFooterUsageSummaryMenu({
   state,
   onUsageClick,
   onUpgradeClick,
@@ -437,48 +409,50 @@ export function WorkspaceSidebarFooterUsageSummaryContent({
     ? "sidebar.usage.plan.renew"
     : "sidebar.usage.plan.upgrade";
 
-  return (
-    <>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        data-testid={TID_SIDEBAR_CODING_PLAN_USAGE_BUTTON}
-        onSelect={() => {
-          setPendingSettingsUsageIntent();
-          onUsageClick?.();
-        }}
-      >
-        <BarChart3Icon className="size-4" />
-        {intl.formatMessage({ id: "sidebar.usage.plan.openStats" })}
-      </DropdownMenuItem>
-      {/* 产品要求：升级入口始终显示；未解析出当前套餐时由当前 provider family 决定品牌。 */}
-      <DropdownMenuItem
-        data-testid={TID_SIDEBAR_CODING_PLAN_UPGRADE_BUTTON}
-        disabled={entryGate.status === "loading"}
-        aria-busy={entryGate.status === "loading"}
-        onSelect={() => {
-          if (entryGate.status !== "ready") {
-            entryGate.retry?.();
-            return;
-          }
-          onUpgradeClick?.(
-            upgradeTargetProviderId,
-            createCodingPlanFunnelContext({
-              providerId: upgradeTargetProviderId,
-              upgradeSource: "profile_menu",
-              eventRegion: "app.profile",
-              eventText: intl.formatMessage({ id: upgradeActionLabelId }),
-              entryPlanState: resolveCodingPlanEntryPlanState({
-                snapshot: upgradeProviderSnapshot,
-              }),
-            }),
-          );
-        }}
-      >
-        <RocketIcon className="size-4" />
-        {entryGate.label ?? intl.formatMessage({ id: upgradeActionLabelId })}
-      </DropdownMenuItem>
-    </>
-  );
+  const items: MenuProps["items"] = [
+    { type: "divider" },
+    {
+      key: "sidebar-usage-stats",
+      icon: <BarChart3Icon className="size-4" />,
+      label: intl.formatMessage({ id: "sidebar.usage.plan.openStats" }),
+      "data-testid": TID_SIDEBAR_CODING_PLAN_USAGE_BUTTON,
+    },
+    // 产品要求：升级入口始终显示；未解析出当前套餐时由当前 provider family 决定品牌。
+    {
+      key: "sidebar-plan-upgrade",
+      icon: <RocketIcon className="size-4" />,
+      label: entryGate.label ?? intl.formatMessage({ id: upgradeActionLabelId }),
+      disabled: entryGate.status === "loading",
+      "data-testid": TID_SIDEBAR_CODING_PLAN_UPGRADE_BUTTON,
+    },
+  ];
+
+  const handleSelect = (key: string) => {
+    if (key === "sidebar-usage-stats") {
+      setPendingSettingsUsageIntent();
+      onUsageClick?.();
+      return;
+    }
+    if (key !== "sidebar-plan-upgrade") return;
+    if (entryGate.status !== "ready") {
+      entryGate.retry?.();
+      return;
+    }
+    onUpgradeClick?.(
+      upgradeTargetProviderId,
+      createCodingPlanFunnelContext({
+        providerId: upgradeTargetProviderId,
+        upgradeSource: "profile_menu",
+        eventRegion: "app.profile",
+        eventText: intl.formatMessage({ id: upgradeActionLabelId }),
+        entryPlanState: resolveCodingPlanEntryPlanState({
+          snapshot: upgradeProviderSnapshot,
+        }),
+      }),
+    );
+  };
+
+  return { items, handleSelect };
 }
 
 export function WorkspaceSidebarFooterPlanBadge({

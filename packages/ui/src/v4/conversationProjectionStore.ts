@@ -20,7 +20,20 @@ import {
 import { logger } from "@/logger.js";
 import type { ConversationTurnNavigatorHydrationResult } from "@/v4/conversationTurnNavigatorHelpers.js";
 import type { ConversationTransport } from "@/v4/transport.js";
+import { tracePendingInteractionsChange } from "@/v4/interactionProjectionTrace.js";
+import { recordInteractionGap } from "@/v4/interactionGapDiagnostics.js";
 import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
+
+/**
+ * 判断被丢弃的 delta 帧是否携 pendingInteractions 键（state.updated patch）。
+ * 断档探针用：确认被吞的帧本该清场/设置待交互，是幽灵对话框的根因证据。
+ */
+function deltasCarryPendingInteractions(frame: ConversationTopicFrame): boolean {
+  if (frame.payload.kind !== "deltas") return false;
+  return frame.payload.deltas.some(
+    (delta) => delta.op === "state.updated" && delta.patch.pendingInteractions !== undefined,
+  );
+}
 
 /**
  * runtime 换代打断 subscribe 后的退避节奏。
@@ -34,6 +47,15 @@ import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
 const RUNTIME_RECYCLE_RETRY_DELAYS_MS = [250, 1_000, 3_000] as const;
 
 /**
+ * recovery 帧超时后的自动重试次数（每次都是一个完整 logicalFrameAssemblyTimeoutMs 窗口）。
+ *
+ * 恢复帧走 bus 广播、ACK 走 RPC 响应，两条投递路径可能在挤兑/重连窗口里只活下来
+ * ACK——旧逻辑直接 fail-closed，一次丢帧就打死整个 pane（现场: fault.subscription.
+ * recoveryFrameTimedOut）。先原样补要一次，仍无帧才交给人工 Reconnect。
+ */
+const RECOVERY_FRAME_RETRIES = 1;
+
+/**
  * accepted ACK 后等待权威输入投影的宽限期。
  *
  * Core admission 的 ACK 不等待 TurnStarted/QueueItem/userInput 投影；正常情况下这两条
@@ -42,6 +64,26 @@ const RUNTIME_RECYCLE_RETRY_DELAYS_MS = [250, 1_000, 3_000] as const;
  */
 const ACCEPTED_INPUT_PROJECTION_GRACE_MS = 2_000;
 const ACCEPTED_INPUT_COMMAND_TYPES = new Set(["sendText"]);
+
+/**
+ * resolveInteraction ACK=accepted 后，等待权威清场帧落地的宽限窗口。
+ *
+ * 清场帧与 ACK 同一 FIFO 出队，正常只差一个 renderer round-trip；但若它被 seq gap
+ * 吞掉（approval 自身的 toolCall/turn 帧推进了 seq），resume 续传不会重放它，幽灵
+ * 对话框会一直挂着。窗口设为 2.5s：比 input watchdog 略长（escalate 成本是强制
+ * snapshot resync），既给正常 delta burst 留足落地时间，又能尽快收敛幽灵。
+ */
+const INTERACTION_RESOLUTION_GRACE_MS = 2_500;
+
+/**
+ * 单个 interactionId 允许的连续强制 snapshot 升级次数上限。
+ *
+ * 永久卡死的幽灵每 2.5s 触发一次 escalate 并重挂 watchdog，无上限就会一直强制
+ * snapshot 骚扰服务端。前 N 次保持原样（落升级意图 + 重挂），达到上限后停止重挂，
+ * 只记一条 warn 交由人工重连；权威投影清场或 store close 时重置计数，新一轮幽灵
+ * 仍可获得完整的 N 次收敛机会。
+ */
+const INTERACTION_RESOLUTION_MAX_ESCALATIONS = 3;
 
 /** 退避耗尽时展示给用户的 lastError（无底层 error 对象可引用的换代路径）。 */
 const RUNTIME_RECYCLED_ERROR = "ZCode agent runtime 已被回收，重连未成功";
@@ -300,10 +342,18 @@ export class ConversationProjectionStore {
     ackReceived: boolean;
     validFrameSeen: boolean;
     upgradePending: boolean;
+    /**
+     * 根因 C：watchdog 升级时若 recovery 已在途（ackMode=null/snapshot），旧的显式升级意图
+     * 无处落点，escalate 被静默丢弃。这里记一条"必须升级到强制 snapshot"的意图，
+     * settleRecovery 在 ACK 落地时兑现；watchdog 同时重挂，绝不无声丢失。
+     */
+    forceSnapshotUpgradeRequested: boolean;
     ackMode: "snapshot" | "resume" | null;
     forceSnapshot: boolean;
     postRecoveryGapPending: boolean;
     frameDeadline: ReturnType<typeof setTimeout> | null;
+    /** 已到期的 recovery 帧窗口数（不含首次等待）；>0 表示已重试过。 */
+    recoveryFrameRetry: number;
   } | null = null;
   private readonly offAssemblyFault: () => void;
   private readonly offRuntimeRestart: (() => void) | null = null;
@@ -316,6 +366,21 @@ export class ConversationProjectionStore {
   private planQueryPending = false;
   /** accepted input 的 projection confirmation watchdog；不承载命令，也不生成本地事实。 */
   private readonly acceptedInputProjectionTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /**
+   * resolveInteraction ACK=accepted 后的幽灵收敛 watchdog（interactionId → timer）。
+   * 与 acceptedInputProjectionTimers 同构：不承载命令、不生成本地事实，只在宽限期后
+   * 复用既有 recovery 强制 snapshot，让服务端权威 pendingInteractions 收敛幽灵。
+   */
+  private readonly interactionResolveTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
+  /**
+   * 每个 interactionId 已执行的连续强制 snapshot 升级次数。
+   * 与 timers map 同构（同键、随权威清场/close 回收）；前者管“何时再试”，这里管“还允许多少次”。
+   * 上限后 watchdog 停止重挂、该 id 不在 timers map 中，故清场回收需额外遍历本 map。
+   */
+  private readonly interactionResolveEscalations = new Map<string, number>();
   // hydrated/not-enough-queries 终态缓存。过去仅以
   // logEpoch 判定有效，同一 epoch 内追加 real-user query 后仍永久命中。现追加
   // directoryRevision——real-user query 增删会递增该 revision，使终态失效重探测。
@@ -659,6 +724,14 @@ export class ConversationProjectionStore {
         "snapshot",
       );
       // 规则 1：整体替换，扔掉手里的一切换新的。
+      // 埋点：引用变化才 diff，捕获幽灵 id 经由 snapshot 全量替换被加进/未被清掉的时机。
+      if (this.state.snapshot?.pendingInteractions !== frame.payload.snapshot.pendingInteractions) {
+        tracePendingInteractionsChange(
+          this.state.snapshot,
+          frame.payload.snapshot,
+          "snapshot",
+        );
+      }
       this.setState({
         snapshot: frame.payload.snapshot,
         planDirectoryRevision: this.state.planDirectoryRevision + 1,
@@ -668,6 +741,9 @@ export class ConversationProjectionStore {
       this.subscriptionHasAppliedBase = true;
       this.reconcileOptimistic(frame.payload.snapshot);
       this.reconcileAcceptedInputProjection(frame.payload.snapshot);
+      // 幽灵收敛（snapshot 路径）：强制 snapshot 回来的权威 pendingInteractions 一旦
+      // 不再含已 ack 的 id，立即收口 watchdog。
+      this.reconcileResolvedInteractions(frame.payload.snapshot);
       // initial 丢失时，publisher 允许完整 online snapshot 建立首个
       // applied base；其中的持久 transition 可能早于本次订阅，不能冒充实时新事件。
       // 首帧只播种观察基线，后续 online 跃迁才通知 pane。
@@ -697,6 +773,19 @@ export class ConversationProjectionStore {
     // recovery `(N,N]`，则只收口 flight，不重复 apply。
     if (current && frame.toSeq <= current.seq) {
       if (context.recovery) this.markRecoveryFrameSeen();
+      // 断档探针（迟丢弃）：这帧本该是 ACK 后的权威清场；若被当迟到帧丢掉且它确实
+      // 携 pendingInteractions，就是幽灵对话框的直接证据（prod logger 是 no-op，
+      // 故写 window 环形缓冲供 devtools/自动化读取）。
+      recordInteractionGap({
+        phase: "late-drop",
+        topic: this.topic,
+        frameFromSeq: frame.fromSeq,
+        frameToSeq: frame.toSeq,
+        snapshotSeq: current.seq,
+        carriesPendingInteractions: deltasCarryPendingInteractions(frame),
+        recoveryMode: this.recovery?.ackMode ?? null,
+        at: Date.now(),
+      });
       return;
     }
     if (!current || frame.fromSeq !== current.seq) {
@@ -706,6 +795,19 @@ export class ConversationProjectionStore {
       logger.warn(
         `[v4-store] ${this.topic} 帧断档 fromSeq=${frame.fromSeq} local=${current?.seq ?? "none"}，重订阅`,
       );
+      // 断档探针（gap 丢弃）：记录被丢弃帧是否携 pendingInteractions——这是
+      // "清场帧被 seq gap 吞掉 → 幽灵"的根因证据；后续 recovery 若走 resume
+      // 续传（只重放 base 之后的 delta），被吞的清场不会被重放。
+      recordInteractionGap({
+        phase: "gap-drop",
+        topic: this.topic,
+        frameFromSeq: frame.fromSeq,
+        frameToSeq: frame.toSeq,
+        snapshotSeq: current?.seq,
+        carriesPendingInteractions: deltasCarryPendingInteractions(frame),
+        recoveryMode: this.recovery?.ackMode ?? null,
+        at: Date.now(),
+      });
       if (context.subscribeMode !== null) {
         // fresh subscribe 的 resume initial 仍断档，换代订阅强制 snapshot；active
         // subscription 的 online/recovery gap 则保持 same-sub。
@@ -716,6 +818,10 @@ export class ConversationProjectionStore {
       return;
     }
     const applied = applyConversationDeltas(current, frame.payload.deltas);
+    // 埋点：引用变化才 diff，捕获幽灵 id 经由 delta 增量被加进/未被清掉的时机。
+    if (current.pendingInteractions !== applied.pendingInteractions) {
+      tracePendingInteractionsChange(current, applied, "deltas");
+    }
     // seq 是快照对齐水位，delta 帧应用完推进到帧右端点。
     const next = { ...applied, seq: frame.toSeq };
     logSubagentProjectionTransition(this.topic, current, next, "deltas");
@@ -749,6 +855,9 @@ export class ConversationProjectionStore {
     this.subscriptionHasAppliedBase = true;
     this.reconcileOptimistic(next);
     this.reconcileAcceptedInputProjection(next);
+    // 幽灵收敛：权威投影（delta 或 recovery snapshot）一旦不再含已 ack 的 interactionId，
+    // 立即收口对应 watchdog，避免无谓的强制 snapshot escalate。
+    this.reconcileResolvedInteractions(next);
     this.observeModelTransition(next, context.online);
     if (context.recovery) this.markRecoveryFrameSeen();
   }
@@ -815,12 +924,25 @@ export class ConversationProjectionStore {
       ackReceived: false,
       validFrameSeen: false,
       upgradePending: false,
+      forceSnapshotUpgradeRequested: false,
       ackMode: null,
       forceSnapshot: false,
       postRecoveryGapPending: false,
       frameDeadline: null,
+      recoveryFrameRetry: 0,
     };
     this.recovery = recovery;
+    // 断档探针（recovery 请求）：记录请求恢复时的快照水位 + 当前是否仍有待交互。
+    // 若 recovery 走 resume 续传，被 gap 吞掉的清场帧不会重放，幽灵仍在——这正是
+    // 诊断"为什么 gap recovery 治不好幽灵"的关键观测点。
+    recordInteractionGap({
+      phase: "recovery-requested",
+      topic: this.topic,
+      snapshotSeq: this.state.snapshot?.seq,
+      carriesPendingInteractions: (this.state.snapshot?.pendingInteractions?.length ?? 0) > 0,
+      recoveryMode: null,
+      at: Date.now(),
+    });
     this.issueRecovery(recovery, false);
   }
 
@@ -835,6 +957,7 @@ export class ConversationProjectionStore {
     recovery.ackReceived = false;
     recovery.ackMode = null;
     recovery.upgradePending = false;
+    recovery.forceSnapshotUpgradeRequested = false;
     recovery.validFrameSeen = false;
     recovery.forceSnapshot = effectiveForceSnapshot;
     recovery.postRecoveryGapPending = false;
@@ -855,6 +978,15 @@ export class ConversationProjectionStore {
         recovery.requestInFlight = false;
         recovery.ackReceived = true;
         recovery.ackMode = result.ack.mode;
+        // 断档探针（recovery ACK）：mode 决定能否重放被吞的清场——resume 只重放
+        // base 之后的 delta（清场不会重放），snapshot 才返回权威 pendingInteractions。
+        recordInteractionGap({
+          phase: "recovery-ack",
+          topic: this.topic,
+          snapshotSeq: this.state.snapshot?.seq,
+          recoveryMode: result.ack.mode,
+          at: Date.now(),
+        });
         this.settleRecovery(recovery);
       })
       .catch((error) => {
@@ -885,6 +1017,17 @@ export class ConversationProjectionStore {
 
   private settleRecovery(recovery: NonNullable<ConversationProjectionStore["recovery"]>): void {
     if (this.recovery !== recovery || !recovery.ackReceived || recovery.requestInFlight) return;
+    // 根因 C：兑现 watchdog 升级意图。ACK=resume（清场不会被重放）时立即升级为强制 snapshot；
+    // ACK 已是 snapshot（plain 或 forced）则权威 pendingInteractions 已随快照返回，意图满足，
+    // 继续正常收口。重挂的 watchdog 是最后的安全网，绝不静默丢弃这次 escalate。
+    if (recovery.forceSnapshotUpgradeRequested) {
+      recovery.forceSnapshotUpgradeRequested = false;
+      if (!recovery.forceSnapshot && recovery.ackMode === "resume") {
+        this.clearRecoveryDeadline(recovery);
+        this.issueRecovery(recovery, true);
+        return;
+      }
+    }
     if (recovery.upgradePending) {
       this.clearRecoveryDeadline(recovery);
       if (!recovery.forceSnapshot && recovery.ackMode === "resume") {
@@ -908,7 +1051,18 @@ export class ConversationProjectionStore {
       recovery.frameDeadline = null;
       if (this.closed || this.recovery !== recovery || recovery.validFrameSeen) return;
       if (!recovery.forceSnapshot) this.issueRecovery(recovery, true);
-      else this.failRecovery("fault.subscription.recoveryFrameTimedOut");
+      else if (recovery.recoveryFrameRetry < RECOVERY_FRAME_RETRIES) {
+        // 恢复帧与 ACK 走不同投递路径（bus 广播 vs RPC 响应），挤兑/重连窗口里
+        // ACK 能到而帧被丢。先原样再要一次（仍 forceSnapshot），重试窗口仍无帧
+        // 才 fail-closed——一次丢帧不应直接打死整个 pane。
+        recovery.recoveryFrameRetry += 1;
+        logger.warn(
+          `[v4-store] ${this.topic} recovery frame timeout #${recovery.recoveryFrameRetry}, resync again`,
+        );
+        this.issueRecovery(recovery, true);
+      } else {
+        this.failRecovery("fault.subscription.recoveryFrameTimedOut");
+      }
     }, PROTOCOL_V4_LIMITS.logicalFrameAssemblyTimeoutMs);
   }
 
@@ -1250,6 +1404,131 @@ export class ConversationProjectionStore {
     this.acceptedInputProjectionTimers.delete(commandId);
   }
 
+  /**
+   * resolveInteraction ACK=accepted 后登记“必须从权威投影中消失”的 interactionId。
+   *
+   * 根因（幽灵对话框）：清场帧与 ACK 同一 FIFO，但 approval 自身的 toolCall/turn 帧
+   * 会推进 snapshot.seq；若清场帧到达时 fromSeq 已 ≠ snapshot.seq，applyFrame 按规则 2
+   * 丢帧并 requestRecovery，而 recovery 默认走 resume 续传（只重放 base 之后的 delta），
+   * 被吞的清场不会被重放 → interactionId 永远留在 pendingInteractions，对话框永不关闭。
+   *
+   * 这里不伪造清场、不直接改 pendingInteractions（store 唯一写入方仍是订阅推送），
+   * 只在宽限期后复用既有 same-sub recovery 并**强制 snapshot**，让服务端返回权威列表。
+   * 幂等：同一 interactionId 只挂一个 timer；重放/重复 ack 不叠加。
+   */
+  expectInteractionResolution(interactionId: string): void {
+    if (this.closed || this.interactionResolveTimers.has(interactionId)) return;
+    const timer = setTimeout(() => {
+      this.interactionResolveTimers.delete(interactionId);
+      this.reconcileResolvedInteraction(interactionId);
+    }, INTERACTION_RESOLUTION_GRACE_MS);
+    this.interactionResolveTimers.set(interactionId, timer);
+  }
+
+  /** 权威投影不再含该 id（清场已生效）→ 立即收口 watchdog，避免无谓 escalate。 */
+  private clearInteractionResolveWatch(interactionId: string): void {
+    const timer = this.interactionResolveTimers.get(interactionId);
+    if (timer !== undefined) clearTimeout(timer);
+    this.interactionResolveTimers.delete(interactionId);
+    // 清场即重置升级预算：同一 id 的新一轮幽灵仍可获得完整的 N 次收敛机会。
+    this.interactionResolveEscalations.delete(interactionId);
+  }
+
+  /** 每次权威投影更新后调用：幽灵一旦消失就收口对应 watchdog。 */
+  private reconcileResolvedInteractions(snapshot: ConversationSnapshot): void {
+    if (this.interactionResolveTimers.size === 0 && this.interactionResolveEscalations.size === 0)
+      return;
+    const pending = new Set(
+      (snapshot.pendingInteractions ?? []).map((item) => item.interactionId),
+    );
+    for (const interactionId of this.interactionResolveTimers.keys()) {
+      if (pending.has(interactionId)) continue;
+      this.clearInteractionResolveWatch(interactionId);
+    }
+    // 已达上限的 id 已无 watchdog 可收口，仍需随权威清场回收升级计数，避免 map 泄漏。
+    for (const interactionId of this.interactionResolveEscalations.keys()) {
+      if (pending.has(interactionId)) continue;
+      this.interactionResolveEscalations.delete(interactionId);
+    }
+  }
+
+  /** watchdog 到期：若 id 仍在权威投影里（幽灵），强制 snapshot 收敛。 */
+  private reconcileResolvedInteraction(interactionId: string): void {
+    if (this.closed) return;
+    const snapshot = this.state.snapshot;
+    if (!snapshot) return;
+    const stillPending = (snapshot.pendingInteractions ?? []).some(
+      (item) => item.interactionId === interactionId,
+    );
+    if (!stillPending) return; // 已收敛（reconcileResolvedInteractions 可能尚未跑）
+    logger.warn(
+      `[v4-store] ${this.topic} resolveInteraction 已 ack 但 interactionId=${interactionId} 仍在 pendingInteractions，强制 snapshot 收敛幽灵`,
+    );
+    // 断档探针：记录 escalate 时机，与 gap-drop/recovery-ack 串成完整证据链。
+    recordInteractionGap({
+      phase: "reconcile-escalate",
+      topic: this.topic,
+      snapshotSeq: snapshot.seq,
+      carriesPendingInteractions: true,
+      recoveryMode: this.recovery?.ackMode ?? null,
+      at: Date.now(),
+    });
+    this.requestForcedSnapshotRecovery(interactionId);
+  }
+
+  /**
+   * 幽灵收敛专用：对活跃订阅强制一次 snapshot resync（same-sub），让服务端返回权威
+   * pendingInteractions。与 requestRecovery 的 fault/upgrade 语义解耦——这里只负责
+   * “把权威清场拉回来”，不引入新的失效判定；无订阅时退化为 fresh subscribe 强制 snapshot。
+   */
+  private requestForcedSnapshotRecovery(interactionId: string): void {
+    // 有界升级：前 N 次完全保持既有行为（落强制 snapshot 升级意图 + 重挂 watchdog），
+    // 达到上限后不再重挂、不再升级，只记一条 warn 交由人工重连。因不再重挂，本分支
+    // 对每个卡死的 id 只会命中一次，warn 天然只输出一条。
+    const escalations = this.interactionResolveEscalations.get(interactionId) ?? 0;
+    if (escalations >= INTERACTION_RESOLUTION_MAX_ESCALATIONS) {
+      logger.warn(
+        `[v4-store] ${this.topic} resolveInteraction interactionId=${interactionId} 强制 snapshot 升级已达上限 ${INTERACTION_RESOLUTION_MAX_ESCALATIONS} 次，停止重挂 watchdog，交由人工重连`,
+      );
+      return;
+    }
+    this.interactionResolveEscalations.set(interactionId, escalations + 1);
+    // 根因 C：escalate 一触发就重挂 watchdog（幂等，同 id 不叠加）。即便强制 snapshot
+    // 仍未把幽灵清掉，下一周期会再次升级，绝不静默停摆。
+    this.expectInteractionResolution(interactionId);
+    const subscriptionId = this.state.subscriptionId;
+    if (!subscriptionId) {
+      void this.connect({ forceSnapshot: true });
+      return;
+    }
+    const existing = this.recovery;
+    if (existing) {
+      // 根因 C：ackMode=null（ACK 未到）或 "snapshot" 时旧实现直接 return，escalate 被吞。
+      // 现在先在途 recovery 上落显式升级意图，由 settleRecovery 在 ACK 落地时兑现为
+      // 强制 snapshot；已知 resume 则立即升级。re-arm 的 watchdog 覆盖其余时序。
+      existing.forceSnapshotUpgradeRequested = true;
+      if (!existing.forceSnapshot && existing.ackMode === "resume") {
+        this.issueRecovery(existing, true);
+      }
+      return;
+    }
+    const recovery = {
+      subscriptionId,
+      requestInFlight: false,
+      ackReceived: false,
+      validFrameSeen: false,
+      upgradePending: false,
+      forceSnapshotUpgradeRequested: false,
+      ackMode: null,
+      forceSnapshot: true,
+      postRecoveryGapPending: false,
+      frameDeadline: null,
+      recoveryFrameRetry: 0,
+    };
+    this.recovery = recovery;
+    this.issueRecovery(recovery, true);
+  }
+
   /** 命令被拒/失败等本地收口时移除 overlay。 */
   settleCommand(commandId: string): void {
     this.clearAcceptedInputProjectionWatch(commandId);
@@ -1320,6 +1599,11 @@ export class ConversationProjectionStore {
     this.clearRuntimeRecycleRetry();
     for (const timer of this.acceptedInputProjectionTimers.values()) clearTimeout(timer);
     this.acceptedInputProjectionTimers.clear();
+    // 幽灵收敛 watchdog 的 timer 一并清理，防止 close 后仍触发 escalate。
+    for (const timer of this.interactionResolveTimers.values()) clearTimeout(timer);
+    this.interactionResolveTimers.clear();
+    // 升级预算随 store 生命周期回收，避免已 cap 的卡死 id 残留计数。
+    this.interactionResolveEscalations.clear();
     this.modelTransitionListeners.clear();
     this.discardRecovery();
     this.awaitingInitial = null;

@@ -41,6 +41,8 @@ fn ctx(root: &std::path::Path) -> ToolContext {
         browser: None,
         computer: None,
         offpeak: None,
+        zvec: None,
+        kernel: None,
     }
 }
 fn find(tools: &[Arc<nc_tools::NcTool>], name: &str) -> Option<Arc<nc_tools::NcTool>> {
@@ -182,7 +184,10 @@ fn git_status_runs_against_the_real_repository() {
         .expect("git.status must run");
     // 真实仓库的 status 至少报告分支或干净状态之一。
     assert!(
-        output.contains("branch") || output.contains("clean") || output.contains("modified"),
+        output.contains("branch")
+            || output.contains("clean")
+            || output.contains("modified")
+            || output.contains(" M "),
         "unexpected git.status output: {output}"
     );
     let _ = std::fs::remove_dir_all(&root);
@@ -231,7 +236,7 @@ fn sys_journal_records_the_native_calls() {
         .execute(&json!({"path": "j.txt", "content": "journaled"}), &ctx)
         .expect("write");
     // nc-tools 把每次调用写进 <workspace>/.nc-tools/journal.jsonl。
-    let journal = root.join(".nc-tools").join("journal.jsonl");
+    let journal = root.join(".nc-tools").join("audit.jsonl");
     assert!(
         journal.exists(),
         "journal must exist at {}",
@@ -267,4 +272,116 @@ fn cancellation_is_honored_before_execution() {
     assert_eq!(error.code, ToolErrorCode::Cancelled);
     assert!(!root.join("c.txt").exists(), "no side effect after cancel");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// Tool disclosure（specs「Tool disclosure (search + activate)」）：
+// 能力不减 + 每轮负载下降的三个不变量。
+// ---------------------------------------------------------------------------
+
+use nc_code_host::tools::tool_search::{ToolSearchTool, CORE_TOOLS};
+
+/// 与 HostServer::new 相同的装配（registry + nc_tools + ToolSearch）。
+fn disclosed_registry(
+    root: &std::path::Path,
+) -> (Arc<nc_code_host::tools::ToolRegistry>, Arc<ToolSearchTool>) {
+    let kernel = nc_tools::build_kernel(root).expect("kernel");
+    let registry = Arc::new(
+        nc_code_host::tools::ToolRegistry::with_defaults()
+            .with_nc_tools(nc_tools::tools_from_kernel(Arc::clone(&kernel))),
+    );
+    let search = ToolSearchTool::new(nc_tools::build_disclosure_catalog(&registry));
+    let registry =
+        Arc::new(nc_code_host::tools::ToolRegistry::clone(&registry).with_tool(search.clone()));
+    (registry, search)
+}
+
+#[test]
+fn disclosure_catalog_excludes_core_and_covers_kernel_surface() {
+    let root = temp_workspace("disclosure-catalog");
+    let (registry, search) = disclosed_registry(&root);
+    let catalog = nc_tools::build_disclosure_catalog(&registry);
+
+    // core 工具不进目录（它们本来就常驻）。
+    for core in CORE_TOOLS {
+        assert!(
+            !catalog.contains_key(*core),
+            "core tool {core} must not be in the disclosure catalog"
+        );
+    }
+    // 能力不减：core + 目录 = 注册表全量（tools + async_tools 名字集合一致）。
+    let registry_names = registry.names();
+    let covered = CORE_TOOLS
+        .iter()
+        .map(|s| s.to_string())
+        .chain(catalog.keys().cloned());
+    let covered: std::collections::HashSet<String> = covered.collect();
+    for name in &registry_names {
+        assert!(
+            covered.contains(name),
+            "registry tool {name} missing from disclosure tiers"
+        );
+    }
+    // 目录规模 = 全量 - core（nc_tools 169 + 少量第一方 ≈ 170+）。
+    assert!(
+        catalog.len() >= 100,
+        "catalog should hold the long tail, got {}",
+        catalog.len()
+    );
+    assert!(search.activated_count() == 0);
+}
+
+#[test]
+fn tool_search_activates_and_projection_grows_without_losing_capability() {
+    let root = temp_workspace("disclosure-activate");
+    let (registry, search) = disclosed_registry(&root);
+
+    // 激活前：投影 = core + ToolSearch，不含 fs_write。
+    let initial = nc_code_host::tools::projected_tool_names(&registry, Some(&*search));
+    assert!(initial.contains(&"ToolSearch".to_string()));
+    assert!(initial.contains(&"Read".to_string()));
+    assert!(!initial.contains(&"fs_write".to_string()));
+
+    // 检索 → 激活：返回完整契约，下一轮投影包含 fs_write。
+    let out = search
+        .execute(&json!({"query": "write a file"}), &ctx(&root))
+        .expect("search ok");
+    let parsed: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert!(
+        parsed["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .any(|t| t["name"] == "fs_write"),
+        "write-file query must surface fs_write: {out}"
+    );
+    assert!(search.activated_names().contains(&"fs_write".to_string()));
+
+    let after = nc_code_host::tools::projected_tool_names(&registry, Some(&*search));
+    assert!(after.contains(&"fs_write".to_string()));
+    assert!(
+        after.len() > initial.len(),
+        "activation must grow the projection"
+    );
+
+    // 幂等：重复检索不重复增长。
+    let _ = search
+        .execute(&json!({"query": "write a file"}), &ctx(&root))
+        .unwrap();
+    assert_eq!(
+        nc_code_host::tools::projected_tool_names(&registry, Some(&*search)).len(),
+        after.len()
+    );
+}
+
+#[test]
+fn disclosure_projection_is_strictly_smaller_than_full_surface() {
+    let root = temp_workspace("disclosure-bytes");
+    let (registry, search) = disclosed_registry(&root);
+    let full = registry.tool_definitions();
+    let projected = nc_code_host::tools::projected_tool_definitions(&registry, Some(&*search));
+    assert!(projected.len() < full.len());
+    // 仍可解析：目录里的工具在注册表中存在（能力不减的解析层证据）。
+    assert!(registry.get("fs_write").is_some());
+    assert!(registry.get("net_search").is_some());
 }

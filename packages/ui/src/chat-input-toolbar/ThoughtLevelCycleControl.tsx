@@ -7,10 +7,10 @@ import {
   type ZCodeProvider,
 } from "@zcode/shared";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
+import { Select } from "antd";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select.js";
 import type { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   isCoarseTouchDevice,
@@ -160,20 +160,6 @@ export function ThoughtLevelCycleControl({
     onValueChange(nextEntry.value);
   };
 
-  const armCurrentValueCommit = (value: string) => {
-    if (!onCurrentValueCommit || value !== String(option.currentValue)) {
-      return;
-    }
-    pendingCurrentValueCommitRef.current = value;
-    // Radix 对 typeahead Space 不执行选择。只在同一轮交互确实关闭
-    // Select 时提交当前值，未关闭的键盘意图在微任务中作废。
-    queueMicrotask(() => {
-      if (pendingCurrentValueCommitRef.current === value) {
-        pendingCurrentValueCommitRef.current = null;
-      }
-    });
-  };
-
   const handleSelectOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
       pendingCurrentValueCommitRef.current = null;
@@ -182,6 +168,18 @@ export function ThoughtLevelCycleControl({
       pendingCurrentValueCommitRef.current = null;
       if (committedValue) {
         onCurrentValueCommit?.(committedValue);
+      }
+      // 等价旧 SelectContent onCloseAutoFocus：关闭后焦点回到触发器；
+      // 桌面端直接恢复到聊天输入框（rc-select 默认不主动归还焦点）。
+      // 无 restoreFocusSelector 时保持 antd 默认，触屏不打断当前焦点。
+      if (
+        restoreFocusSelector &&
+        shouldRestoreChatInputFocusAfterPickerClose({
+          isCoarseTouchDevice: isCoarseTouchDevice(),
+        })
+      ) {
+        const input = document.querySelector<HTMLElement>(restoreFocusSelector);
+        input?.focus();
       }
     }
     onOpenChange?.(nextOpen);
@@ -237,29 +235,36 @@ export function ThoughtLevelCycleControl({
 
   if (interactionMode === "select") {
     return (
-      <Select
-        open={open}
-        onOpenChange={handleSelectOpenChange}
-        value={String(option.currentValue)}
-        onValueChange={(value) => {
-          // Radix Select 在受控值与子项注册竞争时可能发出空值等未渲染值；
-          // 直接上抛会被调用方误当成用户切换档位。只接受已渲染 entries 中的值。
-          if (!entries.some((entry) => entry.value === value)) {
-            return;
-          }
-          onValueChange(value);
-        }}
-        disabled={disabled}
+      <ControlHintTooltip
+        title={effectiveTooltipTitle}
+        shortcut={shortcutLabel}
+        triggerRef={triggerRef}
       >
-        <ControlHintTooltip
-          title={effectiveTooltipTitle}
-          shortcut={shortcutLabel}
-          triggerRef={triggerRef}
-        >
-          <SelectTrigger
-            variant="ghost"
-            size="default"
-            indicator={
+        {/* antd Select 的 ref 是命令式句柄而非 DOM 节点，Tooltip/cloneElement
+            需要真实元素做锚点与 triggerRef 落点，故包一层 span。 */}
+        <span className="inline-flex shrink-0">
+          <Select
+            open={open}
+            onOpenChange={handleSelectOpenChange}
+            value={String(option.currentValue)}
+            onChange={(value) => {
+              // antd 对未渲染值同样可能回调；只接受已渲染 entries 中的值。
+              if (!entries.some((entry) => entry.value === value)) {
+                return;
+              }
+              onValueChange(value);
+            }}
+            onSelect={(next) => {
+              // antd onSelect 对同值重选也会触发（onChange 不会），覆盖鼠标与键盘；
+              // 等价旧 SelectItem 上的 armCurrentValueCommit 交互——重选当前值视为显式确认。
+              if (String(next) === String(option.currentValue)) {
+                pendingCurrentValueCommitRef.current = String(next);
+              }
+            }}
+            disabled={disabled}
+            variant="borderless"
+            size="middle"
+            suffixIcon={
               <ChevronDownIcon
                 className={cn(
                   "pointer-events-none size-3.5 text-foreground-subtle",
@@ -267,70 +272,32 @@ export function ThoughtLevelCycleControl({
                 )}
               />
             }
-            className={cn("gap-1 rounded-lg px-1.5 py-1.5 text-ui-base", triggerClassName)}
+            className={cn("gap-1 rounded-lg text-ui-base", triggerClassName)}
             aria-label={currentLabel}
             data-chat-toolbar-popover-trigger="true"
             data-testid={TID_CHAT_THOUGHT_LEVEL_SELECT_TRIGGER}
-          >
-            {triggerContent}
-          </SelectTrigger>
-        </ControlHintTooltip>
-        <SelectContent
-          position="popper"
-          side="top"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          onCloseAutoFocus={(event) => {
-            if (!restoreFocusSelector) {
-              // Automations 没有聊天输入框可恢复；保留 Radix 默认行为，
-              // 让键盘焦点回到触发器，而不是 preventDefault 后掉到 body。
-              return;
-            }
-            event.preventDefault();
-            if (
-              !shouldRestoreChatInputFocusAfterPickerClose({
-                isCoarseTouchDevice: isCoarseTouchDevice(),
-              })
-            ) {
-              return;
-            }
-            const input = document.querySelector<HTMLElement>(restoreFocusSelector);
-            input?.focus();
-          }}
-        >
-          {entries.map((entry) => (
-            <SelectItem
-              key={entry.value}
-              value={entry.value}
-              onClick={onCurrentValueCommit ? () => armCurrentValueCommit(entry.value) : undefined}
-              onPointerUp={
-                onCurrentValueCommit
-                  ? (event) => {
-                      if (event.button === 0 && event.pointerType === "mouse") {
-                        armCurrentValueCommit(entry.value);
-                      }
-                    }
-                  : undefined
-              }
-              onKeyDown={
-                onCurrentValueCommit
-                  ? (event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        armCurrentValueCommit(entry.value);
-                      }
-                    }
-                  : undefined
-              }
-              data-testid={testId(TID_CHAT_THOUGHT_LEVEL_SELECT_ITEM, entry.value)}
-            >
-              <span className="first-letter:uppercase">
-                {getThoughtLevelLabel(intl, provider, option, entry)}
+            // 旧实现 popper 触发器宽度 + 顶部左对齐展开。
+            placement="topLeft"
+            options={entries.map((entry) => ({
+              value: entry.value,
+              label: getThoughtLevelLabel(intl, provider, option, entry),
+            }))}
+            labelRender={() => (
+              <span className="inline-flex h-full min-w-0 items-center gap-1">
+                {triggerContent}
               </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+            )}
+            optionRender={(opt) => (
+              <span
+                className="first-letter:uppercase"
+                data-testid={testId(TID_CHAT_THOUGHT_LEVEL_SELECT_ITEM, String(opt.value))}
+              >
+                {opt.label}
+              </span>
+            )}
+          />
+        </span>
+      </ControlHintTooltip>
     );
   }
 

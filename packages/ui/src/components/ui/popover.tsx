@@ -1,5 +1,8 @@
 "use client";
 
+// antd 迁移说明：保留 Radix Popover。WorkflowRunSettingsPopover 与
+// ChatPromptActionMenu 依赖 PopoverAnchor virtualRef（antd 无虚拟锚点 API），
+// pptx-preview-viewer / pptx-selection-action-bar 为锚点与内容耦合的簇。
 import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 
@@ -27,7 +30,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         className={cn(
           // Popover 与 tooltip 同为 z-50 时，后挂载的辅助提示会覆盖正在操作的浮层。
-          "z-[60] flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-xl bg-popover p-2.5 text-ui-base text-popover-foreground shadow-md border border-border overflow-hidden outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-[1100] flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-xl bg-popover p-2.5 text-ui-base text-popover-foreground shadow-md border border-border overflow-hidden outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}

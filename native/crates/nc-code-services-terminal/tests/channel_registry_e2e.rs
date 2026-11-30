@@ -2,35 +2,38 @@
 //! `nc_code_channels` registry and connection runtime with the exact message shapes the
 //! TypeScript client sends (`ProxyChannel.toService` → positional argument array,
 //! `listen(name, arg)` for `onDynamic…` events).
+//!
+//! The registry/connection are per-test (channel identity must be isolated), but the
+//! `TerminalService` is the process-wide warmed one from `common` — its shell spawn
+//! is the expensive part, and these tests only assert wire behaviour, not global
+//! terminal-map state.
+
+mod common;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use nc_code_channels::{ChannelConnection, ChannelContext, ChannelRegistry, ClientMode};
 use nc_code_rpc::{ChannelMessage, WireValue};
-use nc_code_service_core::AppPaths;
-use nc_code_services_terminal::{TerminalService, TerminalServices};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+use common::shared_service;
+
 struct Harness {
     connection: ChannelConnection,
     outbound: mpsc::UnboundedReceiver<Vec<u8>>,
-    service: Arc<TerminalService>,
+    /// The shared warmed service, re-registered under this test's own registry.
+    service: Arc<nc_code_services_terminal::TerminalService>,
     registry: Arc<ChannelRegistry>,
-    /// Keeps the registered services alive for the whole test.
-    _services: TerminalServices,
 }
 
-fn harness() -> Harness {
+fn harness_with(service: Arc<nc_code_services_terminal::TerminalService>) -> Harness {
     let registry = Arc::new(ChannelRegistry::new());
-    let home = std::env::temp_dir().join(format!("zcode-terminal-channel-{}", std::process::id()));
-    let services = TerminalServices::new(AppPaths::new(&home, &home));
-    services
-        .register(&registry)
+    registry
+        .register("terminal", service.clone())
         .expect("the terminal channel registers once");
-    let service = Arc::clone(&services.terminal);
     let (sender, receiver) = mpsc::unbounded_channel();
     let connection = ChannelConnection::new(
         Arc::clone(&registry),
@@ -42,8 +45,12 @@ fn harness() -> Harness {
         outbound: receiver,
         service,
         registry,
-        _services: services,
     }
+}
+
+/// Most tests only need the wire behaviour; give them the warm shared service.
+async fn harness() -> Harness {
+    harness_with(shared_service().await)
 }
 
 fn promise(id: u32, method: &str, args: Vec<WireValue>) -> Vec<u8> {
@@ -115,7 +122,7 @@ async fn create_terminal(harness: &mut Harness, request_id: u32, cols: u32, rows
 
 #[tokio::test]
 async fn initialize_is_sent_immediately_and_the_channel_is_registered() {
-    let mut harness = harness();
+    let mut harness = harness().await;
     assert!(harness.registry.contains("terminal"));
     assert_eq!(harness.registry.names(), vec!["terminal".to_string()]);
 
@@ -129,24 +136,29 @@ async fn initialize_is_sent_immediately_and_the_channel_is_registered() {
 #[tokio::test]
 async fn registering_the_same_channel_twice_is_a_startup_error() {
     let registry = Arc::new(ChannelRegistry::new());
-    let services = TerminalServices::new(AppPaths::new(std::env::temp_dir(), std::env::temp_dir()));
-    services.register(&registry).expect("first registration");
-    let error = services
-        .register(&registry)
+    let service = shared_service().await;
+    registry
+        .register("terminal", service.clone())
+        .expect("first registration");
+    let error = registry
+        .register("terminal", service)
         .expect_err("duplicate registration must fail");
     assert_eq!(error.name, "terminal");
 }
 
 #[tokio::test]
 async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
-    let mut harness = harness();
+    let mut harness = harness().await;
     harness.connection.start().expect("start");
     let initialize = next_message(&mut harness, Duration::from_secs(5)).await;
     assert_eq!(initialize, Some(ChannelMessage::Initialize));
 
     let created = create_terminal(&mut harness, 0, 96, 28).await;
     let id = created["id"].as_str().expect("id").to_string();
-    assert_eq!(id, "0");
+    // The service is shared across this binary's tests, so ids keep counting up;
+    // pinning the exact value would be asserting fixture state, not product
+    // behaviour. What matters: ids are unique non-empty strings.
+    assert!(!id.is_empty(), "create must assign a terminal id");
     assert!(!created["shell"].as_str().expect("shell").is_empty());
 
     // onDynamicData is subscribed with the terminal id as the listen argument.
@@ -316,7 +328,7 @@ async fn create_write_resize_and_dispose_round_trip_over_the_connection() {
 
 #[tokio::test]
 async fn unknown_methods_fail_like_the_typescript_channel() {
-    let mut harness = harness();
+    let mut harness = harness().await;
     harness.connection.start().expect("start");
     let _ = next_message(&mut harness, Duration::from_secs(5)).await;
 
@@ -356,7 +368,7 @@ async fn unknown_methods_fail_like_the_typescript_channel() {
 
 #[tokio::test]
 async fn listening_to_an_unknown_event_is_dropped_silently() {
-    let mut harness = harness();
+    let mut harness = harness().await;
     harness.connection.start().expect("start");
     let _ = next_message(&mut harness, Duration::from_secs(5)).await;
 
@@ -377,7 +389,7 @@ async fn listening_to_an_unknown_event_is_dropped_silently() {
 
 #[tokio::test]
 async fn an_unregistered_channel_fails_fast() {
-    let mut harness = harness();
+    let mut harness = harness().await;
     harness.connection.start().expect("start");
     let _ = next_message(&mut harness, Duration::from_secs(5)).await;
 

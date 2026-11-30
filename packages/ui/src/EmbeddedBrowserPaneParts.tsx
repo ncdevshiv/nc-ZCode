@@ -27,12 +27,7 @@ import {
 } from "@zcode/shared";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { Input } from "@/components/ui/input.js";
 import {
   isDefaultBrowserOpenableUrl,
@@ -166,9 +161,36 @@ function BrowserToolbarMoreMenu({
 }) {
   const moreLabel = formatMessage({ id: "browser.more" });
   return (
-    <DropdownMenu>
-      <ControlHintTooltip title={moreLabel}>
-        <DropdownMenuTrigger asChild>
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      classNames={{ root: "w-52" }}
+      menu={{
+        items: [
+          {
+            key: "open-external",
+            icon: <ExternalLink className="size-4" />,
+            label: <span>{formatMessage({ id: "browser.openExternal" })}</span>,
+            disabled: !canOpenExternal,
+            "data-testid": TID_BROWSER_OPEN_EXTERNAL_ITEM,
+          },
+          {
+            key: "devtools",
+            icon: <Bug className="size-4" />,
+            label: <span>{formatMessage({ id: "browser.devtools" })}</span>,
+            disabled: !canOpenDevTools,
+            "data-testid": TID_BROWSER_DEVTOOLS_BUTTON,
+          },
+        ],
+        onClick: ({ key }) => {
+          if (key === "open-external") onOpenExternal();
+          else if (key === "devtools") onOpenDevTools();
+        },
+      }}
+    >
+      {/* ControlHintTooltip 不转发 ref/触发器属性，用 inline-flex span 承接 Dropdown 触发器。 */}
+      <span className="inline-flex">
+        <ControlHintTooltip title={moreLabel}>
           <Button
             type="button"
             size="icon-md"
@@ -178,27 +200,9 @@ function BrowserToolbarMoreMenu({
           >
             <Ellipsis className="size-4" />
           </Button>
-        </DropdownMenuTrigger>
-      </ControlHintTooltip>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuItem
-          data-testid={TID_BROWSER_OPEN_EXTERNAL_ITEM}
-          disabled={!canOpenExternal}
-          onSelect={onOpenExternal}
-        >
-          <ExternalLink className="size-4" />
-          <span>{formatMessage({ id: "browser.openExternal" })}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid={TID_BROWSER_DEVTOOLS_BUTTON}
-          disabled={!canOpenDevTools}
-          onSelect={onOpenDevTools}
-        >
-          <Bug className="size-4" />
-          <span>{formatMessage({ id: "browser.devtools" })}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </ControlHintTooltip>
+      </span>
+    </Dropdown>
   );
 }
 

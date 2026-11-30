@@ -9,14 +9,12 @@
 import { Button } from "../ui/button.js";
 import { ButtonGroup, ButtonGroupText } from "../ui/button-group.js";
 import { cn } from "../lib/utils.js";
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { createMathPlugin } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
+import { Mermaid } from "@ant-design/x";
+import { XMarkdown, type XMarkdownProps } from "@ant-design/x-markdown";
+import * as latexModule from "@ant-design/x-markdown/plugins/Latex/index.js";
 import type { EditorInfo, FileStat, OpenInEditorOptions } from "@zcode/shared";
 import type { UIMessage } from "ai";
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
-import remarkCjkFriendlyGfmStrikethrough from "remark-cjk-friendly-gfm-strikethrough";
 import type {
   ComponentProps,
   ErrorInfo,
@@ -38,16 +36,9 @@ import {
   useState,
 } from "react";
 import type { BundledTheme } from "shiki";
-import { defaultRehypePlugins, defaultRemarkPlugins, Streamdown } from "streamdown";
-import type { Pluggable, PluggableList } from "unified";
+import type { MarkedExtension, TokenizerAndRendererExtension } from "marked";
 import { CodeBlock, CodeBlockHeader } from "@/components/ai-elements/code-block.js";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu.js";
+import { Dropdown } from "antd";
 import { MarkdownBlockquote } from "@/components/ai-elements/markdown-blockquote.js";
 import {
   MarkdownListItem,
@@ -68,7 +59,6 @@ import {
   normalizeConsecutiveMarkdownImageBlocks,
   type MarkdownImageProps,
 } from "@/components/ai-elements/markdown-image.js";
-import { STREAMDOWN_CONTROLS } from "@/components/ai-elements/streamdown-controls.js";
 import { resolveMessageLinkOpenTarget } from "@/embeddedBrowserHelpers.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { persistLastSelectedEditorId, readLastSelectedEditorId } from "@/lib/editorPreference.js";
@@ -77,19 +67,15 @@ import {
   FOLDER_FILE_ICON_SRC,
   resolveFileDisplayDescriptor,
 } from "@/lib/fileDisplay.js";
-import {
-  normalizeWorkspaceRelativeFilePath,
-  parseMarkdownFileLinkTarget,
-  resolveMarkdownFileLink,
-} from "@/lib/markdownFileLink.js";
+import { resolveMarkdownFileLink } from "@/lib/markdownFileLink.js";
 import { stripBalancedAssistantPathQuotes } from "@/lib/assistantPathQuotes.js";
+import { resolveInlineCodeFileLink } from "@/lib/inlineCodeFileLink.js";
 import { getPathLeaf } from "@/lib/path.js";
 import { getWorkspaceFileRelativePath } from "@/workspace-file-tree/model.js";
 import { resolveWorkspaceEditorSelection } from "@/lib/workspaceEditorSelection.js";
 import { sortInstalledEditorsForFileTree } from "@/workspace-file-tree/helpers.js";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
-import { useZCodeStore } from "@/store/StoreProvider.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useOptionalPlatform, usePlatform } from "@/hooks/usePlatform.js";
 import { useFileContextActions } from "@/hooks/useFileContextActions.js";
@@ -98,9 +84,9 @@ import { useOptionalServices } from "@/hooks/useServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import type { Theme } from "@/useTheme.js";
-import { createZCodeFileCitationRemarkPlugin } from "@/lib/zcodeFileCitationRemarkPlugin.js";
-import { windowsFileLinkEscapeRemarkPlugin } from "@/lib/windowsFileLinkEscapeRemarkPlugin.js";
 import { projectZCodeFileCitations } from "@/lib/zcodeFileCitation.js";
+import { projectZCodeFileCitationMarkdown } from "@/lib/zcodeFileCitationMarkdown.js";
+import { windowsFileLinkEscapeMarkedExtension } from "@/lib/windowsFileLinkEscapeMarkedExtension.js";
 import { rewriteMarkdownArtifactImageSources } from "@zcode/shared";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
@@ -397,44 +383,14 @@ export interface MessageFileLinkTarget {
   workspaceRemoteSessionId?: string;
 }
 
-// @streamdown/math 默认不解析 `$...$` 行内公式，导致客户消息里块级 `$$...$$`
-// 能渲染而 `$c(\mathbf{r})$` 会原样显示；聊天消息需要兼容常见 Markdown/LaTeX 输出。
-const messageMathPlugin = createMathPlugin({ singleDollarTextMath: true });
-
-function disableSingleTilde(plugin: Pluggable): Pluggable {
-  if (!Array.isArray(plugin)) {
-    return typeof plugin === "function" ? [plugin, { singleTilde: false }] : plugin;
-  }
-
-  const [attacher, existingOptions] = plugin;
-  return [
-    attacher,
-    {
-      ...(typeof existingOptions === "object" && existingOptions !== null ? existingOptions : {}),
-      singleTilde: false,
-    },
-  ];
-}
-
-const messageCjkRemarkPluginsAfter = cjk.remarkPluginsAfter.map((plugin) => {
-  const attacher = Array.isArray(plugin) ? plugin[0] : plugin;
-  return attacher === remarkCjkFriendlyGfmStrikethrough ? disableSingleTilde(plugin) : plugin;
-});
-const messageCjkPlugin: typeof cjk = {
-  ...cjk,
-  remarkPlugins: [...cjk.remarkPluginsBefore, ...messageCjkRemarkPluginsAfter],
-  remarkPluginsAfter: messageCjkRemarkPluginsAfter,
-};
-const streamdownPlugins = { cjk: messageCjkPlugin, code, math: messageMathPlugin, mermaid };
-const messageLinkSafety = { enabled: false } as const;
 // `decoration-dashed` 会把原有的细圆点下划线绘制成短线段；这里只改变下划线的
 // 出现时机，继续使用 `dotted` 保留原视觉形态。
 const messageLinkClassName =
-  "wrap-anywhere text-ui-base font-medium text-icon-blue no-underline decoration-dotted underline-offset-4 hover:underline";
+  "wrap-anywhere text-ui-base font-medium text-icon-blue no-underline decoration-dotted underline-offset-4 transition-colors hover:underline";
 // `items-center` 让 inline-flex 使用浏览器合成的基线，固定 top 偏移又会随平台字体产生漂移。
 // 改为由文字子项提供真实 baseline；图标只在链接自身行盒内居中，桌面和移动 Web 共用同一语义。
 const messageFileLinkClassName =
-  "inline-flex max-w-full items-baseline gap-1 align-baseline text-icon-blue text-ui-base no-underline decoration-dotted underline-offset-4 hover:underline";
+  "inline-flex max-w-full items-baseline gap-1 align-baseline text-icon-blue text-ui-base no-underline decoration-dotted underline-offset-4 transition-colors hover:underline";
 // Markdown 之前继承紧凑 UI 字号，正文、标题、链接和表格缺少独立的阅读层级。
 // 这里显式定义字号层级，并让标题跟随 UI 字号 Token 缩放，确保聊天、预览和工具面板复用 MessageResponse 时保持一致。
 const messageMarkdownHeadingClassNames = {
@@ -445,16 +401,32 @@ const messageMarkdownHeadingClassNames = {
   h5: "mt-6 mb-4 text-ui-base font-medium",
   h6: "mt-6 mb-4 text-ui-base font-normal",
 } as const;
+// XMarkdown 的 DOMPurify 默认 URI 白名单不含 Windows 盘符路径与 file: 协议，
+// 聊天里的本地文件链接（`C:\foo`、`file:///...`）会在净化阶段被剥掉 href。
+// 这里在默认规则上补这两类，其余脚本/数据协议仍被拦截。
+const XMARKDOWN_ALLOWED_URI_REGEXP =
+  /^(?:(?:(?:f|ht)tps?|file|mailto|tel|callto|sms|cid|xmpp|matrix):|[a-z]:[\\/]|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+const xmarkdownDompurifyConfig = { ALLOWED_URI_REGEXP: XMARKDOWN_ALLOWED_URI_REGEXP };
+// x-markdown 的 plugins 入口在 nodenext 下把 default import 解析成模块命名空间，
+// 这里显式取 `.default` 并收窄为 LaTeX 扩展工厂（本仓库只用默认配置调用）。
+const Latex = (latexModule as unknown as { default: () => TokenizerAndRendererExtension[] })
+  .default;
+// marked 扩展：LaTeX 公式 + Windows 路径链接 href 还原（remark 版插件的对等实现）。
+const xmarkdownMarkedConfig: MarkedExtension = {
+  extensions: Latex(),
+  walkTokens: windowsFileLinkEscapeMarkedExtension.walkTokens ?? undefined,
+};
+// XMarkdown 自带的 pre/code/table/img 默认样式会与 CodeBlock/MarkdownTable/MarkdownImage
+// 的既有视觉层叠加；p/ul/ol/li/hr 等排版默认值保留。
+const XMARKDOWN_DISABLE_DEFAULT_STYLES: XMarkdownProps["disableDefaultStyles"] = [
+  "pre",
+  "code",
+  "table",
+  "th",
+  "td",
+  "img",
+];
 const languageClassNamePattern = /(?:^|\s)language-([^\s]+)/;
-const fileUrlProtocolPattern = /^file:\/\//i;
-const windowsDriveAbsolutePathPattern = /^[a-zA-Z]:[\\/]/;
-const knownExtensionlessFileNames = new Set([
-  "dockerfile",
-  "gemfile",
-  "license",
-  "makefile",
-  "readme",
-]);
 const markdownFencePattern = /^(?: {0,3})(`{3,}|~{3,})/;
 const likelyMathSyntaxPattern = /[\\{}^_=+\-*/<>|()[\]∇∂∫∑√∞≈≠≤≥±×÷πΠα-ωΑ-Ω]/u;
 const texCommandPattern = /\\[A-Za-z]+/;
@@ -464,21 +436,23 @@ const compactCurrencyAmountStartPattern = /^(?:\d|\.\d)/;
 
 type MarkdownCodeProps = ComponentProps<"code"> & {
   node?: unknown;
+  domNode?: unknown;
+  streamStatus?: unknown;
+  block?: boolean;
+  lang?: string;
   "data-block"?: unknown;
 };
 type MarkdownHeadingProps = ComponentProps<"h1"> & {
   node?: unknown;
+  domNode?: unknown;
+  streamStatus?: unknown;
 };
 type MarkdownStrongProps = ComponentProps<"strong"> & {
   node?: unknown;
+  domNode?: unknown;
+  streamStatus?: unknown;
 };
 type MessageStreamdownMode = "static" | "streaming";
-type HastElementNode = {
-  type?: string;
-  tagName?: string;
-  properties?: Record<string, unknown>;
-  children?: HastElementNode[];
-};
 type MessageResponseBoundaryScope = {
   markdownLength: number;
   mode: MessageStreamdownMode;
@@ -747,98 +721,6 @@ class MessageResponseMarkdownBoundary extends Component<
   }
 }
 
-function formatMarkdownFileLinkTargetHref(href: string): string {
-  const parsedTarget = parseMarkdownFileLinkTarget(href);
-  // Windows 盘符的 `C:` 会被 rehype-harden 当成未知 URI scheme，
-  // 在自定义文件链接 renderer 运行前直接替换成 `[blocked]`。临时补成 `/C:/...`
-  // 让安全层按普通 path 放行；resolveMarkdownFileLink 会在 Windows Host 上对称还原。
-  const path = windowsDriveAbsolutePathPattern.test(parsedTarget.path)
-    ? `/${parsedTarget.path.replaceAll("\\", "/")}`
-    : fileUrlProtocolPattern.test(href)
-      ? parsedTarget.path
-      : parsedTarget.path.startsWith("./") ||
-          parsedTarget.path.startsWith("/") ||
-          parsedTarget.path.startsWith("#") ||
-          parsedTarget.path.startsWith("../") ||
-          /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(parsedTarget.path)
-        ? parsedTarget.path
-        : `./${parsedTarget.path}`;
-  if (parsedTarget.lineNumber === null) {
-    return path;
-  }
-
-  if (parsedTarget.columnNumber === null) {
-    return `${path}:${parsedTarget.lineNumber}`;
-  }
-
-  return `${path}:${parsedTarget.lineNumber}:${parsedTarget.columnNumber}`;
-}
-
-function shouldRewriteMarkdownFileLinkHref(href: string): boolean {
-  if (resolveMarkdownFileLink(undefined, href)) {
-    return true;
-  }
-
-  const parsedTarget = parseMarkdownFileLinkTarget(href);
-  return (
-    Boolean(parsedTarget.path) &&
-    !parsedTarget.path.startsWith("/") &&
-    !parsedTarget.path.startsWith("#") &&
-    !parsedTarget.path.startsWith("../") &&
-    !/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(parsedTarget.path) &&
-    // 越界路径若先经过 rehype rewrite/harden，`..` 可能被 URL 归一后丢失，
-    // 点击层就无法还原原始逃逸意图；必须在改写前复用相对路径词法边界校验。
-    normalizeWorkspaceRelativeFilePath(parsedTarget.path) !== null &&
-    // `[README.md](README.md)` 这类裸文件名链接以前不会在 harden 前改写，
-    // Streamdown 会把它当成不安全链接渲染成 `[blocked]`。有扩展名的裸路径按工作区文件处理，
-    // 先规整成 `./README.md`，再交给统一的文件链接打开逻辑解析。
-    (parsedTarget.path.includes("/") ||
-      parsedTarget.path.includes("\\") ||
-      hasFileExtension(getPathLeaf(parsedTarget.path)))
-  );
-}
-
-function rewriteLocalFileMarkdownTargetsRehypePlugin() {
-  return (tree: HastElementNode) => {
-    const visitNode = (node: HastElementNode) => {
-      const targetProperty = node.tagName === "a" ? "href" : node.tagName === "img" ? "src" : null;
-      if (
-        node.type === "element" &&
-        targetProperty &&
-        typeof node.properties?.[targetProperty] === "string" &&
-        shouldRewriteMarkdownFileLinkHref(node.properties[targetProperty])
-      ) {
-        // markdown 图片和链接一样会先经过 rehype-harden。`file://` 会被安全层硬拦，
-        // 裸文件名又会被当成未知 URL；这里在 harden 前统一规整成本地路径/相对路径。
-        node.properties[targetProperty] = formatMarkdownFileLinkTargetHref(
-          node.properties[targetProperty],
-        );
-      }
-
-      node.children?.forEach(visitNode);
-    };
-
-    visitNode(tree);
-  };
-}
-
-const messageRehypePlugins: PluggableList = [
-  rewriteLocalFileMarkdownTargetsRehypePlugin,
-  ...Object.values(defaultRehypePlugins),
-];
-
-const messageDefaultRemarkPlugins: PluggableList = Object.entries(defaultRemarkPlugins).map(
-  ([name, plugin]) => {
-    if (name !== "gfm") {
-      return plugin;
-    }
-
-    // remark-gfm 与 Streamdown CJK 删除线扩展都默认开启 singleTilde，
-    // 后者还会覆盖前者的解析结果；两处必须同时关闭，才能让 `~text~` 按 GFM 规范保留原文。
-    return disableSingleTilde(plugin);
-  },
-);
-
 function resolveMessageCodeTheme(
   theme: Theme,
   codePreviewSettings: { lightTheme: BundledTheme; darkTheme: BundledTheme },
@@ -919,10 +801,6 @@ function extractCodeText(children: ReactNode): string {
 
 function extractLinkLabelText(children: ReactNode): string {
   return extractCodeText(children).trim();
-}
-
-function hasFileExtension(pathLeaf: string): boolean {
-  return /\.[^./\\]+$/.test(pathLeaf);
 }
 
 function isExplicitDirectoryMarkdownLink(path: string, href: string): boolean {
@@ -1047,35 +925,47 @@ function MessageExternalLink({
   );
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            messageLinkClassName,
-            "cursor-pointer bg-transparent p-0 text-left",
-            className,
-          )}
-          title={href}
-          {...props}
-          // markdown 外链之前被统一降级成 span，用户看得到链接却点不开。
-          // 这里仍阻断原生 a 标签跳转，但不再把所有 http/https 都默认送进内置浏览器。
-          onClick={handleClick}
-        >
-          {children}
-        </button>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
-        <ContextMenuItem onSelect={() => handleOpen({ forceInApp: true })}>
-          {intl.formatMessage({ id: "common.open" })}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => handleOpen({ forceExternal: true })}>
-          <ExternalLinkIcon className="size-4" />
-          <span>{intl.formatMessage({ id: "chat.previewCards.openExternal" })}</span>
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <Dropdown
+      trigger={["contextMenu"]}
+      classNames={{ root: "w-44" }}
+      menu={{
+        items: [
+          {
+            key: "open",
+            label: intl.formatMessage({ id: "common.open" }),
+          },
+          { type: "divider" },
+          {
+            key: "open-external",
+            icon: <ExternalLinkIcon className="size-4" />,
+            label: intl.formatMessage({ id: "chat.previewCards.openExternal" }),
+          },
+        ],
+        onClick: ({ key }) => {
+          if (key === "open") {
+            handleOpen({ forceInApp: true });
+          } else {
+            handleOpen({ forceExternal: true });
+          }
+        },
+      }}
+    >
+      <button
+        type="button"
+        className={cn(
+          messageLinkClassName,
+          "cursor-pointer bg-transparent p-0 text-left",
+          className,
+        )}
+        title={href}
+        {...props}
+        // markdown 外链之前被统一降级成 span，用户看得到链接却点不开。
+        // 这里仍阻断原生 a 标签跳转，但不再把所有 http/https 都默认送进内置浏览器。
+        onClick={handleClick}
+      >
+        {children}
+      </button>
+    </Dropdown>
   );
 }
 
@@ -1203,56 +1093,78 @@ function MessageFileLink({ className, fileIconSrc, fileLink, onOpen }: MessageFi
   };
 
   return (
-    <ContextMenu onOpenChange={(open) => open && void loadEditors()}>
-      <ContextMenuTrigger asChild>
-        <MessageFileLinkButton
-          className={className}
-          fileIconSrc={fileIconSrc}
-          fileLink={fileLink}
-          onOpen={onOpen}
-        >
-          {fileLink.label}
-        </MessageFileLinkButton>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={onOpen}>
-          {intl.formatMessage({ id: "common.open" })}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        {selectedEditor ? (
-          sortedEditors.map((editor) => (
-            <ContextMenuItem key={editor.id} onSelect={() => handleOpenInEditor(editor)}>
-              <img src={editor.iconDataUrl} alt={editor.name} className="size-4 shrink-0" />
-              <span>{editor.name}</span>
-            </ContextMenuItem>
-          ))
-        ) : (
-          <ContextMenuItem disabled>
-            {intl.formatMessage({
-              id: loadingEditors ? "common.loading" : "chat.previewCards.noOpenApps",
-            })}
-          </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          onSelect={() => void fileActions.copyAbsolutePath({ path: fileLink.path })}
-        >
-          <CopyIcon className="size-4" />
-          {intl.formatMessage({ id: "fileActions.copyAbsolutePath" })}
-        </ContextMenuItem>
-        <ContextMenuItem
-          onSelect={() =>
+    <Dropdown
+      trigger={["contextMenu"]}
+      classNames={{ root: "w-52" }}
+      onOpenChange={(open) => {
+        if (open) {
+          void loadEditors();
+        }
+      }}
+      menu={{
+        items: [
+          { key: "open", label: intl.formatMessage({ id: "common.open" }) },
+          { type: "divider" },
+          ...(selectedEditor
+            ? sortedEditors.map((editor) => ({
+                key: `editor:${editor.id}`,
+                label: (
+                  <span className="flex items-center gap-2">
+                    <img src={editor.iconDataUrl} alt={editor.name} className="size-4 shrink-0" />
+                    <span>{editor.name}</span>
+                  </span>
+                ),
+              }))
+            : [
+                {
+                  key: "no-editors",
+                  label: intl.formatMessage({
+                    id: loadingEditors ? "common.loading" : "chat.previewCards.noOpenApps",
+                  }),
+                  disabled: true,
+                },
+              ]),
+          { type: "divider" },
+          {
+            key: "copy-absolute-path",
+            icon: <CopyIcon className="size-4" />,
+            label: intl.formatMessage({ id: "fileActions.copyAbsolutePath" }),
+          },
+          {
+            key: "copy-relative-path",
+            icon: <CopyIcon className="size-4" />,
+            label: intl.formatMessage({ id: "fileActions.copyRelativePath" }),
+          },
+        ],
+        onClick: ({ key }) => {
+          const keyString = String(key);
+          if (keyString === "open") {
+            onOpen();
+          } else if (keyString.startsWith("editor:")) {
+            const editor = sortedEditors.find((item) => `editor:${item.id}` === keyString);
+            if (editor) {
+              handleOpenInEditor(editor);
+            }
+          } else if (keyString === "copy-absolute-path") {
+            void fileActions.copyAbsolutePath({ path: fileLink.path });
+          } else if (keyString === "copy-relative-path") {
             void fileActions.copyRelativePath({
               path: fileLink.path,
               relativePath: fileLink.relativePath ?? fileLink.label,
-            })
+            });
           }
-        >
-          <CopyIcon className="size-4" />
-          {intl.formatMessage({ id: "fileActions.copyRelativePath" })}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+        },
+      }}
+    >
+      <MessageFileLinkButton
+        className={className}
+        fileIconSrc={fileIconSrc}
+        fileLink={fileLink}
+        onOpen={onOpen}
+      >
+        {fileLink.label}
+      </MessageFileLinkButton>
+    </Dropdown>
   );
 }
 
@@ -1260,6 +1172,8 @@ function MessageMarkdownHeading({
   className,
   headingLevel,
   node: _node,
+  domNode: _domNode,
+  streamStatus: _streamStatus,
   ...props
 }: MarkdownHeadingProps & {
   headingLevel: keyof typeof messageMarkdownHeadingClassNames;
@@ -1340,30 +1254,21 @@ export const MessageResponse = memo(
           : rawMarkdown,
       [rawMarkdown, renderStreaming, renderZCodeFileCitations],
     );
-    const targetMarkdown = useMemo(
-      () =>
-        rewriteMarkdownArtifactImageSources(
-          normalizeMessageSingleDollarMath(
-            normalizeConsecutiveMarkdownImageBlocks(projectedCitationMarkdown),
-          ),
+    const targetMarkdown = useMemo(() => {
+      const rendered = rewriteMarkdownArtifactImageSources(
+        normalizeMessageSingleDollarMath(
+          normalizeConsecutiveMarkdownImageBlocks(projectedCitationMarkdown),
         ),
-      [projectedCitationMarkdown],
-    );
+      );
+      // remark 版 citation 插件在 AST 层把闭合指令改写成 link；marked/XMarkdown
+      // 没有等价改写点，这里在渲染前做同样的字符串级投影（代码区间内保持原文）。
+      return renderZCodeFileCitations && workspacePath
+        ? projectZCodeFileCitationMarkdown(rendered, workspacePath, {
+            homePath: workspaceHomePath,
+          })
+        : rendered;
+    }, [projectedCitationMarkdown, renderZCodeFileCitations, workspaceHomePath, workspacePath]);
     const streamdownMode = resolveMessageStreamdownMode(renderStreaming);
-    const messageRemarkPlugins = useMemo<PluggableList>(
-      () => [
-        // 显式传 remarkPlugins 会覆盖 Streamdown 默认插件；
-        // citation 必须和默认 GFM 插件一起传入，否则表格会退化成普通段落。
-        ...messageDefaultRemarkPlugins,
-        // Windows 绝对路径链接里的 `\.` 会在 remark 解析期被当成标点转义吃掉
-        // rehype 阶段已经看不到原文。这条还原必须无条件生效，不能挂在 citation 开关下。
-        windowsFileLinkEscapeRemarkPlugin,
-        ...(renderZCodeFileCitations && workspacePath
-          ? [createZCodeFileCitationRemarkPlugin(workspacePath, workspaceHomePath)]
-          : []),
-      ],
-      [renderZCodeFileCitations, workspaceHomePath, workspacePath],
-    );
     const responseClassName = cn(
       "size-full text-ui-base leading-[1.75] tracking-wide [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
       className,
@@ -1387,14 +1292,6 @@ export const MessageResponse = memo(
     const codeBlockTheme = useMemo(
       () => resolveMessageCodeTheme(theme, codePreviewSettings),
       [codePreviewSettings, theme],
-    );
-    const shikiTheme = useMemo(
-      () =>
-        [codePreviewSettings.lightTheme, codePreviewSettings.darkTheme] as [
-          BundledTheme,
-          BundledTheme,
-        ],
-      [codePreviewSettings.lightTheme, codePreviewSettings.darkTheme],
     );
     const streamdownRenderKey = useMemo(() => {
       return (
@@ -1424,173 +1321,260 @@ export const MessageResponse = memo(
       workspaceIdentity,
       workspaceRemoteSessionId,
     ]);
-    const messageComponents = useMemo(
-      () => ({
-        a: ({
-          children,
-          className: linkClassName,
-          href,
-          node: _node,
-        }: ComponentProps<"a"> & { node?: unknown }) => {
-          const resolvedHref =
-            typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
-          const fileLink = resolveMarkdownFileLink(workspacePath, resolvedHref, {
-            homePath: workspaceHomePath,
-          });
-
-          if (fileLink && (onOpenFileLink || onOpenCodeViewer)) {
-            const descriptor = resolveFileDisplayDescriptor(fileLink.path);
-            const fileName = descriptor.fileName || getPathLeaf(fileLink.path);
-            const labelText = extractLinkLabelText(children) || fileName;
-            const fileLinkTarget = buildMessageFileLinkTarget({
-              href: resolvedHref,
-              path: fileLink.path,
-              label: labelText,
-              workspacePath,
-              workspaceIdentity,
-              workspaceRemoteSessionId,
+    const xmarkdownStreaming = useMemo<XMarkdownProps["streaming"]>(
+      () =>
+        renderStreaming
+          ? {
+              // 流式期间：按标题分段增量解析、半截语法按已完成文本呈现、
+              // 尾部光标 + 自适应打字机速度，避免整篇重排与内容闪现。
+              hasNextChunk: true,
+              incremental: true,
+              incompleteMarkdown: "complete",
+              tail: true,
+              typewriter: true,
+            }
+          : false,
+      [renderStreaming],
+    );
+    const messageComponents = useMemo<XMarkdownProps["components"]>(
+      () =>
+        ({
+          a: ({
+            children,
+            className: linkClassName,
+            href,
+            node: _node,
+            domNode: _domNode,
+            streamStatus: _streamStatus,
+          }: ComponentProps<"a"> & {
+            node?: unknown;
+            domNode?: unknown;
+            streamStatus?: unknown;
+          }) => {
+            const resolvedHref =
+              typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
+            const fileLink = resolveMarkdownFileLink(workspacePath, resolvedHref, {
+              homePath: workspaceHomePath,
             });
-            const fileIconSrc =
-              fileLinkTarget.pathKind === "directory"
-                ? FOLDER_FILE_ICON_SRC
-                : descriptor.fileIconSrc;
-            return (
-              <MessageFileLink
-                className={linkClassName}
-                fileIconSrc={fileIconSrc}
-                fileLink={fileLinkTarget}
-                onOpen={() => {
-                  if (onOpenFileLink) {
-                    onOpenFileLink(fileLinkTarget);
-                    return;
-                  }
-                  onOpenCodeViewer?.({
-                    type: "file",
-                    title: getPathLeaf(fileLink.path),
-                    path: fileLink.path,
-                    workspacePath,
-                    workspaceIdentity,
-                    workspaceRemoteSessionId,
-                  });
-                }}
-              />
-            );
-          }
 
-          if (isExternalWebHref(resolvedHref) && onOpenExternalUrl) {
+            if (fileLink && (onOpenFileLink || onOpenCodeViewer)) {
+              const descriptor = resolveFileDisplayDescriptor(fileLink.path);
+              const fileName = descriptor.fileName || getPathLeaf(fileLink.path);
+              const labelText = extractLinkLabelText(children) || fileName;
+              const fileLinkTarget = buildMessageFileLinkTarget({
+                href: resolvedHref,
+                path: fileLink.path,
+                label: labelText,
+                workspacePath,
+                workspaceIdentity,
+                workspaceRemoteSessionId,
+              });
+              const fileIconSrc =
+                fileLinkTarget.pathKind === "directory"
+                  ? FOLDER_FILE_ICON_SRC
+                  : descriptor.fileIconSrc;
+              return (
+                <MessageFileLink
+                  className={linkClassName}
+                  fileIconSrc={fileIconSrc}
+                  fileLink={fileLinkTarget}
+                  onOpen={() => {
+                    if (onOpenFileLink) {
+                      onOpenFileLink(fileLinkTarget);
+                      return;
+                    }
+                    onOpenCodeViewer?.({
+                      type: "file",
+                      title: getPathLeaf(fileLink.path),
+                      path: fileLink.path,
+                      workspacePath,
+                      workspaceIdentity,
+                      workspaceRemoteSessionId,
+                    });
+                  }}
+                />
+              );
+            }
+
+            if (isExternalWebHref(resolvedHref) && onOpenExternalUrl) {
+              return (
+                <MessageExternalLink
+                  className={linkClassName}
+                  href={resolvedHref}
+                  onOpenExternalUrl={onOpenExternalUrl}
+                >
+                  {children}
+                </MessageExternalLink>
+              );
+            }
+
             return (
-              <MessageExternalLink
-                className={linkClassName}
-                href={resolvedHref}
-                onOpenExternalUrl={onOpenExternalUrl}
+              <span
+                className={cn(messageLinkClassName, linkClassName)}
+                title={resolvedHref || undefined}
               >
                 {children}
-              </MessageExternalLink>
+              </span>
             );
-          }
+          },
+          img: (imageProps: MarkdownImageProps) => (
+            <MarkdownImage
+              {...imageProps}
+              workspacePath={workspacePath}
+              workspaceHomePath={workspaceHomePath}
+              sessionId={sessionId}
+              readAttachment={readAttachment}
+            />
+          ),
+          p: MarkdownImageParagraph,
+          h1: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h1" />
+          ),
+          h2: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h2" />
+          ),
+          h3: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h3" />
+          ),
+          h4: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h4" />
+          ),
+          h5: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h5" />
+          ),
+          h6: (headingProps: MarkdownHeadingProps) => (
+            <MessageMarkdownHeading {...headingProps} headingLevel="h6" />
+          ),
+          strong: ({
+            className: strongClassName,
+            node: _node,
+            domNode: _domNode,
+            streamStatus: _streamStatus,
+            ...strongProps
+          }: MarkdownStrongProps) => (
+            <strong className={cn("font-medium", strongClassName)} {...strongProps} />
+          ),
+          // marked 的块级代码是 <pre><code>，pre 只负责包裹；剥掉外层
+          // 让 CodeBlock/Mermaid 自己提供完整的代码块视觉，不再叠一层 pre 样式。
+          pre: ({ children }: { children?: ReactNode }) => <>{children}</>,
+          code: ({
+            children,
+            className: codeClassName,
+            node: _node,
+            domNode: _domNode,
+            streamStatus: _streamStatus,
+            block,
+            lang,
+            ...codeProps
+          }: MarkdownCodeProps) => {
+            const isBlockCode = block === true || "data-block" in codeProps;
 
-          return (
-            <span
-              className={cn(messageLinkClassName, linkClassName)}
-              title={resolvedHref || undefined}
-            >
-              {children}
-            </span>
-          );
-        },
-        img: (imageProps: MarkdownImageProps) => (
-          <MarkdownImage
-            {...imageProps}
-            workspacePath={workspacePath}
-            workspaceHomePath={workspaceHomePath}
-            sessionId={sessionId}
-            readAttachment={readAttachment}
-          />
-        ),
-        p: MarkdownImageParagraph,
-        h1: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h1" />
-        ),
-        h2: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h2" />
-        ),
-        h3: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h3" />
-        ),
-        h4: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h4" />
-        ),
-        h5: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h5" />
-        ),
-        h6: (headingProps: MarkdownHeadingProps) => (
-          <MessageMarkdownHeading {...headingProps} headingLevel="h6" />
-        ),
-        strong: ({
-          className: strongClassName,
-          node: _node,
-          ...strongProps
-        }: MarkdownStrongProps) => (
-          <strong className={cn("font-medium", strongClassName)} {...strongProps} />
-        ),
-        code: ({
-          children,
-          className: codeClassName,
-          node: _node,
-          ...codeProps
-        }: MarkdownCodeProps) => {
-          const isBlockCode = "data-block" in codeProps;
+            if (!isBlockCode) {
+              const inlineCodeClassName = cn(
+                "rounded-md bg-markdown-inline-code/50 mx-0.5 px-1.5 py-0.5 font-mono text-ui-sm",
+                codeClassName,
+              );
+              // 行内代码经常承载文件引用（`docs/specs/x.md`、`resources/glm`）。
+              // 命中文件启发式时改用与 a 链接一致的 MessageFileLink，点击即可打开文件。
+              const inlineCodeText = extractCodeText(children).trim();
+              const inlineFileLink = resolveInlineCodeFileLink(workspacePath, inlineCodeText, {
+                homePath: workspaceHomePath,
+              });
 
-          if (!isBlockCode) {
+              if (inlineFileLink && (onOpenFileLink || onOpenCodeViewer)) {
+                const descriptor = resolveFileDisplayDescriptor(inlineFileLink.path);
+                const fileLinkTarget = buildMessageFileLinkTarget({
+                  href: inlineFileLink.href,
+                  path: inlineFileLink.path,
+                  label: inlineCodeText,
+                  workspacePath,
+                  workspaceIdentity,
+                  workspaceRemoteSessionId,
+                });
+                const fileIconSrc =
+                  fileLinkTarget.pathKind === "directory"
+                    ? FOLDER_FILE_ICON_SRC
+                    : descriptor.fileIconSrc;
+                return (
+                  <MessageFileLink
+                    className={inlineCodeClassName}
+                    fileIconSrc={fileIconSrc}
+                    fileLink={fileLinkTarget}
+                    onOpen={() => {
+                      if (onOpenFileLink) {
+                        onOpenFileLink(fileLinkTarget);
+                        return;
+                      }
+                      onOpenCodeViewer?.({
+                        type: "file",
+                        title: getPathLeaf(inlineFileLink.path),
+                        path: inlineFileLink.path,
+                        workspacePath,
+                        workspaceIdentity,
+                        workspaceRemoteSessionId,
+                      });
+                    }}
+                  />
+                );
+              }
+
+              return (
+                <code className={inlineCodeClassName} {...codeProps}>
+                  {children}
+                </code>
+              );
+            }
+
+            const codeText = trimCodeFenceTrailingNewlines(extractCodeText(children));
+            const language =
+              getCodeLanguage(codeClassName) || lang?.trim().split(/\s+/)[0] || "text";
+
+            // 流式期间 mermaid 源码还在增长，等消息完成再交给图表渲染，
+            // 与旧 CodeBlock renderMermaid={!renderStreaming} 的门禁一致。
+            if (language === "mermaid" && !renderStreaming) {
+              return (
+                <Mermaid
+                  actions={{ enableCopy: true, enableDownload: true, enableZoom: true }}
+                  className="my-4"
+                >
+                  {codeText}
+                </Mermaid>
+              );
+            }
+
             return (
-              <code
-                className={cn(
-                  "rounded-md bg-markdown-inline-code/50 mx-0.5 px-1.5 py-0.5 font-mono text-ui-sm",
-                  codeClassName,
-                )}
-                {...codeProps}
-              >
-                {children}
-              </code>
-            );
-          }
-
-          const codeText = trimCodeFenceTrailingNewlines(extractCodeText(children));
-          const language = getCodeLanguage(codeClassName);
-
-          return (
-            <CodeBlock
-              className="my-4 border border-border bg-card"
-              code={codeText}
-              // 流式消息里的代码围栏会被 Streamdown 反复拆分/重挂载。
-              // 高亮等消息完成后再启动，避免 async highlighter 和消息流更新叠加触发 React #185。
-              enableSyntaxHighlighting={!renderStreaming}
-              fontSizePx={codePreviewSettings.fontSizePx}
-              language={language}
-              renderMermaid={!renderStreaming}
-              theme={codeBlockTheme}
-              appTheme={theme}
-              wrapLongLines={wrapLongLines}
-            >
-              <CodeBlockHeader
-                className="pl-3 pr-2 pt-2"
+              <CodeBlock
+                className="my-4 border border-border bg-card"
+                code={codeText}
+                // 流式消息里的代码围栏会被 XMarkdown 反复拆分/重挂载。
+                // 高亮等消息完成后再启动，避免 async highlighter 和消息流更新叠加触发 React #185。
+                enableSyntaxHighlighting={!renderStreaming}
+                fontSizePx={codePreviewSettings.fontSizePx}
                 language={language}
-                showWrapButton={!forceCodeWrap}
-              />
-            </CodeBlock>
-          );
-        },
-        blockquote: MarkdownBlockquote,
-        li: MarkdownListItem,
-        ol: MarkdownOrderedList,
-        table: MarkdownTable,
-        tbody: MarkdownTableBody,
-        td: MarkdownTableCell,
-        th: MarkdownTableHead,
-        thead: MarkdownTableHeader,
-        tr: MarkdownTableRow,
-        ul: MarkdownUnorderedList,
-      }),
+                renderMermaid={false}
+                theme={codeBlockTheme}
+                appTheme={theme}
+                wrapLongLines={wrapLongLines}
+              >
+                <CodeBlockHeader
+                  className="pl-3 pr-2 pt-2"
+                  language={language}
+                  showWrapButton={!forceCodeWrap}
+                />
+              </CodeBlock>
+            );
+          },
+          blockquote: MarkdownBlockquote,
+          li: MarkdownListItem,
+          ol: MarkdownOrderedList,
+          table: MarkdownTable,
+          tbody: MarkdownTableBody,
+          td: MarkdownTableCell,
+          th: MarkdownTableHead,
+          thead: MarkdownTableHeader,
+          tr: MarkdownTableRow,
+          ul: MarkdownUnorderedList,
+        }) as unknown as XMarkdownProps["components"],
       [
         codeBlockTheme,
         codePreviewSettings.fontSizePx,
@@ -1617,42 +1601,22 @@ export const MessageResponse = memo(
         resetKey={boundaryResetKey}
         scope={boundaryScope}
       >
-        <Streamdown
+        <XMarkdown
           key={streamdownRenderKey}
           className={responseClassName}
-          // Streamdown 自身是 memo，比较函数不看 components。app light/dark 切换时
-          // codeBlockTheme 只存在于自定义 code renderer 闭包里，若不改 key，当前 task 已挂载的
-          // markdown 代码块不会重新执行 renderer；切换 task 触发重建后才会恢复正确主题。
-          // Artifact reader/session 同样只存在于 img renderer 闭包里。权限上下文变化时必须重挂载
-          // markdown 子树，释放旧 blob URL，并确保后续读取只使用当前会话的 reader。
-          // 已结束消息之前也一直走 streaming mode，会触发 remend 对正文做“未闭合 markdown 补全”。
-          // 遇到 `./src/**/*` 这类代码片段时，remend 会误判成未闭合粗体并在末尾补出 `**`。
-          // 性能优化曾让长历史消息也启用 block streaming 模式复用分块缓存；虚拟滚动/懒渲染会
-          // 频繁重挂载历史消息，生产上遇到部分 markdown 会在 Streamdown 内部触发 React #185。
-          // 这里重新收敛为：只有真实流式输出走 streaming 解析，完成态一律 static。
-          mode={streamdownMode}
+          // 主题/会话/附件 reader 只存在于 components 闭包里。app light/dark 切换或
+          // 权限上下文变化时必须重挂载 markdown 子树，否则已挂载的代码块、图片
+          // 仍持有旧主题与旧 reader，blob URL 也无法释放。
           components={messageComponents}
-          parseIncompleteMarkdown={streaming}
-          // Streamdown 内置 code renderer 的 highlighted-body 会在代码高亮结果和 raw fallback
-          // 之间反复 setState，部分历史消息恢复时会触发 React #185。这里保留 markdown 解析能力，
-          // 但代码块改走本项目自己的稳定 CodeBlock 渲染器。
-          // 说明：这里继续关掉 Streamdown 默认链接行为，统一改由上面的自定义 a 渲染器接管。
-          // 这样工作区文件链接和 http/https 外链都能走我们自己的安全分流，其它协议仍保持不可点击。
-          linkSafety={messageLinkSafety}
-          plugins={streamdownPlugins}
-          controls={STREAMDOWN_CONTROLS}
-          // Streamdown 的 harden 插件会在自定义 a renderer 之前把 file:// 标成 [blocked]。
-          // 这里先把 file URI 规整成本地路径 href，让后续 resolveMarkdownFileLink 统一走预览/文件树打开逻辑。
-          rehypePlugins={messageRehypePlugins}
-          remarkPlugins={messageRemarkPlugins}
-          shikiTheme={shikiTheme}
-          // markdown 正文流式淡入会在重渲染时让历史文本整段重新闪烁。
-          // 这里保留 streaming 解析模式，但彻底关闭 Streamdown/正文 rehype 动画。
-          animated={false}
-          isAnimating={false}
+          config={xmarkdownMarkedConfig}
+          disableDefaultStyles={XMARKDOWN_DISABLE_DEFAULT_STYLES}
+          dompurifyConfig={xmarkdownDompurifyConfig}
+          // 只有真实流式输出进入 streaming 解析；完成态一次性渲染，
+          // 避免历史消息重挂载时重复参与增量更新。
+          streaming={xmarkdownStreaming}
         >
           {targetMarkdown}
-        </Streamdown>
+        </XMarkdown>
       </MessageResponseMarkdownBoundary>
     );
   },

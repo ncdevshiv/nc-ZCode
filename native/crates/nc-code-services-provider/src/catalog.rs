@@ -873,7 +873,8 @@ fn merge_entry(raw: &Value, heuristic: Value) -> Value {
         .or_else(|| raw.get("max_model_len"))
         .and_then(Value::as_u64);
     let catalog_output = raw
-        .get("max_tokens")
+        .get("max_output_tokens")
+        .or_else(|| raw.get("max_tokens"))
         .or_else(|| raw.get("maxOutputTokens"))
         .and_then(Value::as_u64);
     let catalog_tools = raw
@@ -946,6 +947,45 @@ fn normalize_entry(raw: &Value) -> Option<Value> {
     }
     if let Some(created) = raw.get("created").and_then(Value::as_i64) {
         entry["created"] = json!(created);
+    }
+    // ProxyHub rich metadata: copy raw blocks verbatim (null-safe, shape-agnostic). The
+    // model config projection in `to_model_config` reads the subset that has product use.
+    for key in [
+        "object",
+        "kind",
+        "description",
+        "context_length_source",
+        "max_output_source",
+        "inferred_context_length",
+        "context_length_override",
+        "max_output_override",
+        "context",
+        "capabilities",
+        "thinking",
+        "supported_parameters",
+        "model_type",
+        "modality",
+        "sources",
+        "pricing",
+        "pricing_source",
+        "reference",
+        "category",
+        "tags",
+        "featured",
+        "provider_display",
+        "hide_provider",
+        "access",
+        "provider",
+        "provider_prefix",
+    ] {
+        if let Some(value) = raw.get(key) {
+            entry[key] = value.clone();
+        }
+    }
+    if entry.get("context_length").is_none() {
+        if let Some(context_length) = raw.get("context_length") {
+            entry["context_length"] = context_length.clone();
+        }
     }
     Some(entry)
 }
@@ -1317,6 +1357,76 @@ pub fn to_model_config(model: &Value) -> Value {
             let _ = specs;
         }
     }
+    // ProxyHub rich metadata → model config properties (additive, null-safe). Keep the key
+    // names identical to the ZCode 3.17.2 `modelPropertiesDataSchema` so config files are
+    // cross-readable between the two hosts.
+    let props = config.get_mut("properties").and_then(Value::as_object_mut);
+    if let Some(props) = props {
+        let source = model
+            .get("context_length_source")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                model
+                    .get("context")
+                    .and_then(|c| c.get("source"))
+                    .and_then(Value::as_str)
+            });
+        if let Some(source) = source {
+            props.insert("source".to_string(), json!(source));
+        }
+        let max_output_source = model.get("max_output_source").and_then(Value::as_str);
+        if let (Some(source), Some(output_source)) = (source, max_output_source) {
+            if output_source != source {
+                props.insert(
+                    "sourceDetail".to_string(),
+                    json!(format!("context={source}; output={output_source}")),
+                );
+            }
+        }
+        if let Some(pricing) = model.get("pricing").and_then(Value::as_object) {
+            for (src, dst) in [
+                ("input_cost_per_mtok", "pricingInputPerMtok"),
+                ("output_cost_per_mtok", "pricingOutputPerMtok"),
+            ] {
+                if let Some(value) = pricing.get(src).and_then(Value::as_f64) {
+                    props.insert(dst.to_string(), json!(value));
+                }
+            }
+            if let Some(currency) = pricing.get("currency").and_then(Value::as_str) {
+                props.insert("pricingCurrency".to_string(), json!(currency));
+            }
+        }
+        if let Some(thinking) = model.get("thinking").and_then(Value::as_object) {
+            if let Some(supported) = thinking.get("supported").and_then(Value::as_bool) {
+                props.insert("thinkingSupported".to_string(), json!(supported));
+            }
+            if let Some(efforts) = thinking.get("efforts").and_then(Value::as_array) {
+                props.insert("thinkingEfforts".to_string(), Value::Array(efforts.clone()));
+            }
+        }
+        if let Some(reference) = model.get("reference").and_then(Value::as_object) {
+            if let Some(score) = reference.get("score").and_then(Value::as_f64) {
+                props.insert("referenceScore".to_string(), json!(score));
+            }
+            if let Some(drift) = reference.get("drift").and_then(Value::as_array) {
+                props.insert("referenceDrift".to_string(), Value::Array(drift.clone()));
+            }
+        }
+        if let Some(prefix) = model.get("provider_prefix").and_then(Value::as_str) {
+            props.insert("providerPrefix".to_string(), json!(prefix));
+        }
+        if let Some(capabilities) = model.get("capabilities").and_then(Value::as_object) {
+            let compact = json!({
+                "vision": capabilities.get("vision").and_then(Value::as_bool).unwrap_or(false),
+                "toolCalling": capabilities.get("tool_calling").and_then(Value::as_bool).unwrap_or(false),
+                "structuredOutput": capabilities.get("structured_output").and_then(Value::as_bool).unwrap_or(false),
+                "reasoning": capabilities.get("reasoning").and_then(Value::as_bool).unwrap_or(false),
+                "embedding": capabilities.get("embedding").and_then(Value::as_bool).unwrap_or(false),
+                "streaming": capabilities.get("streaming").and_then(Value::as_bool).unwrap_or(false),
+            });
+            props.insert("capabilities".to_string(), compact);
+        }
+    }
     config
 }
 
@@ -1454,5 +1564,80 @@ mod tests {
     fn catalog_ttl_is_a_bounded_window() {
         assert_eq!(CATALOG_TTL_MS, 900_000);
         assert!(now_ms() > 0);
+    }
+
+    /// Sanitized shape from the ProxyHub `/v1/models` payload: string health, array
+    /// drift/features/endpoints, object access, null pricing, nested context with nulls.
+    #[test]
+    fn proxyhub_rich_row_is_parsed_and_projected_into_model_config() {
+        let models = parse_catalog(&json!({"data": [{
+            "id": "nous/tencent/hy4-flash",
+            "object": "model",
+            "kind": "model",
+            "display_name": "Hy4 flash",
+            "created": 1_794_076_476,
+            "context_length": 1_000_000,
+            "context_length_source": "modelsdev",
+            "max_output_tokens": 65_536,
+            "max_output_source": "modelsdev",
+            "context": {"window_tokens": 1_000_000, "max_input_tokens": 983_040, "max_output_tokens": 65_536, "source": "modelsdev"},
+            "capabilities": {"vision": true, "tool_calling": true, "structured_output": true, "reasoning": true, "embedding": false, "streaming": true},
+            "thinking": {"supported": true, "efforts": ["low", "high"], "source": "discovered"},
+            "supported_parameters": ["tools", "thinking"],
+            "pricing": {"input_cost_per_mtok": 0.08, "output_cost_per_mtok": 0.32, "currency": "USD"},
+            "pricing_source": "modelsdev",
+            "reference": {"score": 100, "drift": ["pricing"]},
+            "provider_prefix": "nous",
+            "provider": {"id": "nous", "name": "Nous", "prefix": "nous", "health": "degraded", "auth": "custom", "features": ["chat_completions"], "endpoints": ["https://example/v1/models"]},
+            "access": {"free": true, "payg": false, "min_balance_micros": 0, "plan_ids": []}
+        }]}));
+        assert_eq!(models.len(), 1);
+        let model = &models[0];
+        assert_eq!(model["maxOutputTokens"], json!(65_536));
+        assert_eq!(model["context_length_source"], json!("modelsdev"));
+        assert_eq!(model["provider"]["health"], json!("degraded"));
+        assert_eq!(model["reference"]["drift"], json!(["pricing"]));
+        let config = to_model_config(model);
+        let props = &config["properties"];
+        assert_eq!(props["source"], json!("modelsdev"));
+        assert_eq!(props["pricingInputPerMtok"], json!(0.08));
+        assert_eq!(props["pricingOutputPerMtok"], json!(0.32));
+        assert_eq!(props["pricingCurrency"], json!("USD"));
+        assert_eq!(props["thinkingSupported"], json!(true));
+        assert_eq!(props["thinkingEfforts"], json!(["low", "high"]));
+        assert_eq!(props["referenceScore"].as_f64(), Some(100.0));
+        assert_eq!(props["referenceDrift"], json!(["pricing"]));
+        assert_eq!(props["providerPrefix"], json!("nous"));
+        assert_eq!(props["capabilities"]["vision"], json!(true));
+        assert_eq!(props["capabilities"]["toolCalling"], json!(true));
+        assert_eq!(
+            config["optionSpecs"]["maxOutputTokens"]["max"],
+            json!(65_536)
+        );
+    }
+
+    #[test]
+    fn null_rich_blocks_do_not_panic_and_are_not_projected() {
+        let models = parse_catalog(&json!({"data": [{
+            "id": "nv/unknown-model",
+            "context_length": null,
+            "max_output_tokens": null,
+            "pricing": null,
+            "reference": null,
+            "context": {"window_tokens": null, "source": "unknown"}
+        }]}));
+        let config = to_model_config(&models[0]);
+        assert!(config["properties"].get("pricingInputPerMtok").is_none());
+        assert!(config["properties"].get("referenceScore").is_none());
+        assert_eq!(config["properties"]["source"], json!("unknown"));
+    }
+
+    #[test]
+    fn max_output_tokens_alias_is_honored() {
+        let models = parse_catalog(&json!({"data": [{
+            "id": "m",
+            "max_output_tokens": 131_072
+        }]}));
+        assert_eq!(models[0]["maxOutputTokens"], json!(131_072));
     }
 }

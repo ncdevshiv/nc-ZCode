@@ -30,7 +30,6 @@ use serde_json::{json, Map, Value};
 use crate::controller_projection::{
     scope_key_remote, task_key_remote, Projection, TOPIC_TASKS, TOPIC_WORKSPACES,
 };
-use crate::remote_registry::RemoteConnectionRegistry;
 
 pub struct WindowControllerService {
     handle: Handle,
@@ -42,14 +41,13 @@ pub struct WindowControllerService {
 #[derive(Clone)]
 struct Handle {
     tasks: Arc<TaskService>,
-    remotes: Arc<RemoteConnectionRegistry>,
     ctx: ChannelContext,
     state: Arc<Mutex<Projection>>,
     bus: EventBus,
 }
 
 impl WindowControllerService {
-    pub fn new(tasks: Arc<TaskService>, remotes: Arc<RemoteConnectionRegistry>) -> Arc<Self> {
+    pub fn new(tasks: Arc<TaskService>) -> Arc<Self> {
         let sequence = now_ms();
         let bus = EventBus::default();
         let projection = Projection::new(
@@ -59,7 +57,6 @@ impl WindowControllerService {
         Arc::new(Self {
             handle: Handle {
                 tasks,
-                remotes,
                 ctx: ChannelContext::new(
                     format!("window-controller-{sequence}"),
                     ClientMode::DesktopContinuous,
@@ -129,22 +126,19 @@ impl Handle {
     fn resolve_tasks(
         &self,
         remote: Option<&str>,
-        path: &str,
-        identity: Option<&str>,
+        _path: &str,
+        _identity: Option<&str>,
     ) -> Result<Arc<dyn Channel>, ServiceError> {
+        // Remote features are removed (plan W5): a remote scope can no longer be
+        // routed, so it fails closed instead of silently serving local services.
         match remote {
             None => {
                 let tasks: Arc<dyn Channel> = self.tasks.clone();
                 Ok(tasks)
             }
-            Some(id) => {
-                let identity = identity.ok_or_else(|| {
-                    ServiceError::invalid_params(
-                        "workspaceIdentity is required for a remote source",
-                    )
-                })?;
-                self.remotes.resolve_scoped(id, path, identity)
-            }
+            Some(_) => Err(ServiceError::invalid_params(
+                "remote scope is not configured",
+            )),
         }
     }
 

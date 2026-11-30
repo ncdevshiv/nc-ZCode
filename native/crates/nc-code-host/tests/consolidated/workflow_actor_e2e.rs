@@ -217,6 +217,7 @@ impl Harness {
             Some(provider_config),
             true,
             vec![],
+            nc_code_host::nc_tools::NcToolset::Curated,
         )
         .expect("host");
         // Frame outlet: an in-process assembly has no stdout writer, so drain it (we care about the session rows, not the frames).

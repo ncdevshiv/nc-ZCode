@@ -13,14 +13,7 @@ import {
   type BrowserViewportZoom,
 } from "@/browser-use/browserViewportZoom.js";
 import { Input } from "@/components/ui/input.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.js";
+import { Select, Tooltip } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 type ViewportDimension = "height" | "width";
@@ -140,34 +133,36 @@ export function BrowserViewportToolbar({
       className="flex h-8 shrink-0 items-center justify-center gap-1 overflow-x-auto border-y border-border bg-background px-2"
       data-testid={TID_BROWSER_RESPONSIVE_TOOLBAR}
     >
-      {/* TooltipContent 通过 Portal 挂到 body；不可见 tab 的触发器处于 display:none，
-          仍保持 open 会让浮层拿到 0×0 锚点并泄漏到窗口左上角。只在当前视图可见时展示。 */}
-      <Tooltip open={isVisible && invalidDrafts.width}>
-        <TooltipTrigger asChild>
-          <Input
-            aria-invalid={invalidDrafts.width || undefined}
-            aria-label={intl.formatMessage({ id: "browser.responsive.width" })}
-            className="h-7 w-14 shrink-0 border-transparent bg-transparent px-1 text-center font-sans text-ui-base font-medium tabular-nums hover:border-transparent hover:bg-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive"
-            data-testid={TID_BROWSER_RESPONSIVE_WIDTH_INPUT}
-            inputMode="numeric"
-            max={BROWSER_VIEWPORT_LIMITS.maxWidth}
-            min={BROWSER_VIEWPORT_LIMITS.minWidth}
-            onBlur={() => commitDraft("width")}
-            onChange={(event) => handleDraftChange("width", event.target.value)}
-            onKeyDown={(event) => handleDimensionKeyDown("width", event)}
-            size="sm"
-            spellCheck={false}
-            value={widthDraft}
-          />
-        </TooltipTrigger>
-        <TooltipContent
-          align="center"
-          className="border-destructive bg-popover text-destructive"
-          side="bottom"
-          sideOffset={4}
-        >
-          {getRangeError("width")}
-        </TooltipContent>
+      {/* antd Tooltip 浮层同样 portal 到 body；不可见 tab 的触发器处于 display:none，
+          仍保持 open 会让浮层拿到 0×0 锚点并泄漏到窗口左上角。只在当前视图可见时展示。
+          open 恒为受控布尔：仅非法草稿时出现，不响应 hover。 */}
+      <Tooltip
+        open={isVisible && invalidDrafts.width}
+        placement="bottom"
+        color="var(--color-popover)"
+        styles={{
+          container: {
+            border: "1px solid var(--color-destructive)",
+            color: "var(--color-destructive)",
+          },
+        }}
+        title={getRangeError("width")}
+      >
+        <Input
+          aria-invalid={invalidDrafts.width || undefined}
+          aria-label={intl.formatMessage({ id: "browser.responsive.width" })}
+          className="h-7 w-14 shrink-0 border-transparent bg-transparent px-1 text-center font-sans text-ui-base font-medium tabular-nums hover:border-transparent hover:bg-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive"
+          data-testid={TID_BROWSER_RESPONSIVE_WIDTH_INPUT}
+          inputMode="numeric"
+          max={BROWSER_VIEWPORT_LIMITS.maxWidth}
+          min={BROWSER_VIEWPORT_LIMITS.minWidth}
+          onBlur={() => commitDraft("width")}
+          onChange={(event) => handleDraftChange("width", event.target.value)}
+          onKeyDown={(event) => handleDimensionKeyDown("width", event)}
+          size="sm"
+          spellCheck={false}
+          value={widthDraft}
+        />
       </Tooltip>
       {invalidDrafts.width ? (
         <span className="sr-only" role="alert">
@@ -177,62 +172,61 @@ export function BrowserViewportToolbar({
       <span aria-hidden="true" className="shrink-0 text-ui-base text-foreground-subtle">
         ×
       </span>
-      <Tooltip open={isVisible && invalidDrafts.height}>
-        <TooltipTrigger asChild>
-          <Input
-            aria-invalid={invalidDrafts.height || undefined}
-            aria-label={intl.formatMessage({ id: "browser.responsive.height" })}
-            className="h-7 w-14 shrink-0 border-transparent bg-transparent px-1 text-center font-sans text-ui-base font-medium tabular-nums hover:border-transparent hover:bg-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive"
-            data-testid={TID_BROWSER_RESPONSIVE_HEIGHT_INPUT}
-            inputMode="numeric"
-            max={BROWSER_VIEWPORT_LIMITS.maxHeight}
-            min={BROWSER_VIEWPORT_LIMITS.minHeight}
-            onBlur={() => commitDraft("height")}
-            onChange={(event) => handleDraftChange("height", event.target.value)}
-            onKeyDown={(event) => handleDimensionKeyDown("height", event)}
-            size="sm"
-            spellCheck={false}
-            value={heightDraft}
-          />
-        </TooltipTrigger>
-        <TooltipContent
-          align="center"
-          className="border-destructive bg-popover text-destructive"
-          side="bottom"
-          sideOffset={4}
-        >
-          {getRangeError("height")}
-        </TooltipContent>
+      <Tooltip
+        open={isVisible && invalidDrafts.height}
+        placement="bottom"
+        color="var(--color-popover)"
+        styles={{
+          container: {
+            border: "1px solid var(--color-destructive)",
+            color: "var(--color-destructive)",
+          },
+        }}
+        title={getRangeError("height")}
+      >
+        <Input
+          aria-invalid={invalidDrafts.height || undefined}
+          aria-label={intl.formatMessage({ id: "browser.responsive.height" })}
+          className="h-7 w-14 shrink-0 border-transparent bg-transparent px-1 text-center font-sans text-ui-base font-medium tabular-nums hover:border-transparent hover:bg-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive"
+          data-testid={TID_BROWSER_RESPONSIVE_HEIGHT_INPUT}
+          inputMode="numeric"
+          max={BROWSER_VIEWPORT_LIMITS.maxHeight}
+          min={BROWSER_VIEWPORT_LIMITS.minHeight}
+          onBlur={() => commitDraft("height")}
+          onChange={(event) => handleDraftChange("height", event.target.value)}
+          onKeyDown={(event) => handleDimensionKeyDown("height", event)}
+          size="sm"
+          spellCheck={false}
+          value={heightDraft}
+        />
       </Tooltip>
       {invalidDrafts.height ? (
         <span className="sr-only" role="alert">
           {getRangeError("height")}
         </span>
       ) : null}
-      <Select value={zoom} onValueChange={(value) => onZoomChange(value as BrowserViewportZoom)}>
-        <SelectTrigger
-          aria-label={intl.formatMessage({ id: "browser.responsive.zoom" })}
-          className="min-w-24 shrink-0 font-medium tabular-nums"
-          data-testid={TID_BROWSER_RESPONSIVE_ZOOM_SELECT}
-          size="default"
-          variant="ghost"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {BROWSER_VIEWPORT_ZOOM_OPTIONS.map((option) => (
-            <SelectItem
-              data-testid={`${TID_BROWSER_RESPONSIVE_ZOOM_OPTION}-${option}`}
-              key={option}
-              value={option}
-            >
-              {option === "fit"
-                ? intl.formatMessage({ id: "browser.responsive.fitToWindow" })
-                : `${option}%`}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Select
+        variant="borderless"
+        size="middle"
+        className="min-w-24 shrink-0 font-medium tabular-nums"
+        aria-label={intl.formatMessage({ id: "browser.responsive.zoom" })}
+        data-testid={TID_BROWSER_RESPONSIVE_ZOOM_SELECT}
+        value={zoom}
+        onChange={(value) => onZoomChange(value as BrowserViewportZoom)}
+        options={BROWSER_VIEWPORT_ZOOM_OPTIONS.map((option) => ({
+          value: option,
+          label:
+            option === "fit"
+              ? intl.formatMessage({ id: "browser.responsive.fitToWindow" })
+              : `${option}%`,
+        }))}
+        optionRender={(option) => (
+          <span data-testid={`${TID_BROWSER_RESPONSIVE_ZOOM_OPTION}-${String(option.value)}`}>
+            {option.label}
+          </span>
+        )}
+        placement="bottomRight"
+      />
     </div>
   );
 }

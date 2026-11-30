@@ -433,10 +433,16 @@ export function PermissionDialog({
   provider,
   responding = false,
   responseError,
+  responseStartedAt,
 }: {
   request: ZCodePermissionRequest;
   responding?: boolean;
   responseError?: string;
+  /**
+   * 单调钟 click 时刻（performance.now）。等待权威清场期间据此渲染可见耗时；
+   * 这是 renderer-local 视图状态，不参与交互的创建/清除。
+   */
+  responseStartedAt?: number;
   onRespond: (requestId: string, option: ZCodePermissionOption, feedback?: string) => void;
   workspacePath: string;
   provider?: ZCodeProvider;
@@ -493,6 +499,22 @@ export function PermissionDialog({
   const displayReason = useMemo(() => getPermissionDisplayReason(request), [request]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [feedback, setFeedback] = useState("");
+  // 等待权威清场期间的可见耗时：每个 pending 交互只有一个 interval，
+  // 在 settle / 卸载时由 effect cleanup 清理，帧处理热路径零分配、不在 render 里读 Date.now。
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const awaitingClear = responding && responseStartedAt !== undefined;
+  useEffect(() => {
+    if (!awaitingClear || responseStartedAt === undefined) {
+      setElapsedMs(0);
+      return;
+    }
+    const tick = () => setElapsedMs(Math.max(0, Math.round(performance.now() - responseStartedAt)));
+    tick();
+    const timer = setInterval(tick, 100);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [awaitingClear, responseStartedAt]);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const feedbackInputRef = useRef<HTMLTextAreaElement | null>(null);
   const feedbackCompositionActiveRef = useRef(false);
@@ -507,8 +529,24 @@ export function PermissionDialog({
   // 反馈行的应答目标：工作流确认窗是 Refine（拒绝 + 修改意见升级为真实 user message），
   // 其他确认窗是 Deny（拒绝 + 反馈）。两种确认窗共用同一行输入，只换应答目标与文案，
   // 不再各画一套输入框——同一停靠区里两种反馈输入长得不一样是设计债。
+  // 缺陷 K：协议声明 freeText=true 但没有 reject 选项时，必须合成一个反馈应答目标，
+  // 否则 @mention/自由文本无处落盘。用稳定的 deny 选项（fail-closed 语义：非 allow 即 deny）。
+  const syntheticFeedbackOption = useMemo<ZCodePermissionOption | null>(
+    () =>
+      request.freeText === true && !denyOption && !refineOption
+        ? {
+            optionId: "deny",
+            kind: "rejectOnce",
+            name: "Deny",
+            response: { decision: "deny" },
+          }
+        : null,
+    [request.freeText, denyOption, refineOption],
+  );
   // 原因：复用 Deny 索引会让拒绝按钮和输入框同时高亮；输入行独立导航，提交才用目标选项。
-  const feedbackOption = refineOption ?? (request.freeText === true ? denyOption : undefined);
+  const feedbackOption =
+    refineOption ??
+    (request.freeText === true ? (denyOption ?? syntheticFeedbackOption ?? undefined) : undefined);
   const hasFeedbackInput = Boolean(feedbackOption);
   const feedbackIndex = orderedOptions.length;
   const selectableCount = orderedOptions.length + (hasFeedbackInput ? 1 : 0);
@@ -622,6 +660,9 @@ export function PermissionDialog({
       if (hasFeedbackInput && event.key === String(feedbackIndex + 1)) {
         event.preventDefault();
         setSelectedIndex(feedbackIndex);
+        // 缺陷 J：数字键选中反馈行必须把焦点真正交给 textarea，否则用户接着打字无反应。
+        feedbackInputFocusedRef.current = true;
+        feedbackInputRef.current?.focus();
         return;
       }
       if (event.key === "1" || event.key === "2" || event.key === "3") {
@@ -700,6 +741,21 @@ export function PermissionDialog({
               </p>
               <InteractionRequestOriginBadge origin={request.origin} />
             </div>
+            {awaitingClear ? (
+              // 用户决策：ACK 后不乐观关闭弹窗，保留卡片并显示可见耗时，直到权威清场落地。
+              // 计时器来自 renderer-local awaiting 标记，不代表交互已被删除。
+              <p
+                role="status"
+                data-testid="permission-awaiting-elapsed"
+                className="flex items-center gap-2 text-ui-base text-foreground-subtle"
+              >
+                <LoaderIcon className="size-3.5 shrink-0 animate-spin" />
+                <span>{intl.formatMessage({ id: "chat.permission.awaitingApproval" })}</span>
+                <span className="font-mono tabular-nums text-foreground">
+                  {(elapsedMs / 1000).toFixed(1)}s
+                </span>
+              </p>
+            ) : null}
             {!shouldUseSwitchModePlaceholder &&
             !shouldUseWorkflowBlock &&
             !shouldUseSaveWorkflowBlock &&

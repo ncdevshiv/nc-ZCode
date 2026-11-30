@@ -71,6 +71,11 @@ pub struct TurnDeps {
     pub host: std::sync::OnceLock<std::sync::Weak<crate::HostServer>>,
     /// Per-run model/tool round ceiling. `None` = the host default (64).
     pub max_tool_rounds: Option<usize>,
+    /// 进程内 nc-tools engine：第一方工具吸收 engine 能力的统一入口。
+    pub kernel: Option<Arc<nc_code_native_tools::ToolEngine>>,
+    /// 工具披露（specs「Tool disclosure」）：`None` = 全量披露（ENTRY 170 行为）。
+    /// `Some` = core 常驻 + 目录按需激活；激活集是 per-session 状态。
+    pub tool_search: Option<Arc<crate::tools::tool_search::ToolSearchTool>>,
 }
 
 struct RoundResult {
@@ -321,6 +326,39 @@ async fn run_turn_request(
     // timestamp below are the per-turn facts the app-usage aggregate reads.
     session.begin_turn_usage();
     lines.extend(session.project_turn_started(turn_id, source_command_id, origin, &history_input));
+    // zvec「首条消息自动嵌入」：会话第一条用户输入就触发 workspace 全量索引，
+    // 不等回合结束。桌面运行时 + zvecEnabled + autoIndexWorkspaceFiles 全开才执行；
+    // 失败只记日志，绝不影响本轮（与 turn 关闭时的 session 索引同一容错语义）。
+    if matches!(input, TurnInput::User { .. }) {
+        if let Some(host) = deps.host.get().and_then(|weak| weak.upgrade()) {
+            if let Some(zvec) = host.zvec_service() {
+                let config = zvec.config();
+                if config.enabled
+                    && config.auto_index_workspace_files
+                    && zvec.is_desktop_runtime()
+                    && !session.has_completed_turn()
+                {
+                    let zvec = Arc::clone(&zvec);
+                    let workspace_root = session.workspace_root.clone();
+                    let session_id = session.id.clone();
+                    tokio::spawn(async move {
+                        match nc_code_services_zvec::indexer::index_workspace(&zvec, &workspace_root)
+                            .await
+                        {
+                            Ok(stats) => eprintln!(
+                                "[zcode-host] zvec first-message index (session {session_id}): {} files, {} chunks, {} unchanged",
+                                stats.files_seen, stats.chunks_upserted, stats.skipped_unchanged
+                            ),
+                            Err(error) => eprintln!(
+                                "[zcode-host] zvec first-message index failed: {}",
+                                error.message
+                            ),
+                        }
+                    });
+                }
+            }
+        }
+    }
     if let Some((text, client_id, attachments)) = &user_row {
         lines.extend(session.project_user_input_with_origin(
             turn_id,
@@ -553,6 +591,37 @@ async fn run_turn_request(
         final_throughput.as_ref(),
     ));
 
+    // Auto-index the closed turn into the local vector store (fire-and-forget;
+    // failures are logged and never fail the turn — specs/zvec-vector-store.md §4).
+    if let Some(host) = deps.host.get().and_then(|weak| weak.upgrade()) {
+        if let Some(zvec) = host.zvec_service() {
+            let config = zvec.config();
+            if config.enabled && config.auto_index_sessions {
+                let document = nc_code_services_zvec::handoff::DocumentInput {
+                    id: format!("session-history:{}:{turn_id}:assistant", session.id),
+                    text: truncate_index_text(&final_text),
+                    metadata: serde_json::json!({
+                        "kind": "assistant-turn",
+                        "sessionId": session.id,
+                        "turnId": turn_id,
+                        "createdAt": now_ms(),
+                    }),
+                };
+                tokio::spawn(async move {
+                    if let Err(error) = zvec
+                        .index_documents(
+                            nc_code_services_zvec::handoff::SESSION_HISTORY_COLLECTION,
+                            vec![document],
+                        )
+                        .await
+                    {
+                        eprintln!("[zcode-host] zvec session index failed: {}", error.message);
+                    }
+                });
+            }
+        }
+    }
+
     let (header_state, turn_phase, status, reason_code, result) = if stopped {
         (
             "completedInterrupted",
@@ -751,6 +820,51 @@ pub(crate) fn resolved_auth_style(
 /// ä¿æŒåŒæ­¥ã€‚åŽ‹ç¼©åªæ”¹ `history`ï¼Œå¹¶åœ¨ `compacted` é‡Œå›žæŠ¥å®ƒç¡®å®žé‡å†™äº†â€”â€”è°ƒç”¨æ–¹
 /// æ®æ­¤å†³å®šæ˜¯ã€Œè¿½åŠ å¢žé‡ã€è¿˜æ˜¯ã€Œæ•´ä½“æ›¿æ¢ã€ï¼Œä¸éœ€è¦æŒ‰ä½ç½®çŒœå·®é›†ã€‚
 #[allow(clippy::too_many_arguments)]
+/// Caps auto-indexed turn text so one huge response cannot dominate the store.
+fn truncate_index_text(text: &str) -> String {
+    const MAX_CHARS: usize = 8_000;
+    if text.chars().count() <= MAX_CHARS {
+        text.to_string()
+    } else {
+        text.chars().take(MAX_CHARS).collect()
+    }
+}
+
+/// 工具披露投影（specs「Tool disclosure」）：
+/// - 无 `ToolSearch`（tests / 全量档）：注册表全量定义，行为与 ENTRY 170 一致；
+/// - 有 `ToolSearch`：core 常驻 + 本会话已激活工具。目录工具的 schema 不进请求，
+///   模型通过 `ToolSearch` 自主检索；命中即激活（幂等、per-session、只增）。
+/// 每轮重算：激活集只在轮间增长，投影结果单调扩张。
+fn project_tool_surface(deps: &TurnDeps) -> Vec<ToolDefinition> {
+    let search = deps.tool_search.as_deref();
+    let defs = crate::tools::tool_search::projected_tool_definitions(&deps.registry, search);
+    let Some(search) = search else {
+        return defs;
+    };
+    // W4 遥测：披露档位的实际负载可观测（bytes ≈ name+desc+schema 的 JSON 字节数；
+    // ToolDefinition 未实现 Serialize，用各字段长度估算，与请求体同量级）。
+    let tools_bytes: usize = defs
+        .iter()
+        .map(|def| {
+            def.name.len()
+                + def.description.as_deref().map(str::len).unwrap_or_default()
+                + def.input_schema.to_string().len()
+        })
+        .sum();
+    crate::telemetry_spans::record_event(
+        "tools.disclosure",
+        json!({
+            "tools.arrayBytes": tools_bytes,
+            "tools.advertised": defs.len(),
+            "tools.activated": search.activated_count(),
+            "tools.searchCalls": search.search_calls(),
+        }),
+    );
+    defs
+}
+// The agent loop mirrors the TS turn pipeline argument-for-argument; a params
+// struct is a deliberate follow-up refactor, not an oversight.
+#[allow(clippy::too_many_arguments)]
 async fn run_agent_loop(
     session: &Arc<Session>,
     config: &ProviderConfig,
@@ -764,7 +878,9 @@ async fn run_agent_loop(
     row_id: u64,
     lines: &mut Vec<String>,
 ) -> Result<(), AdapterError> {
-    let tools = deps.registry.tool_definitions();
+    // 工具披露：无 ToolSearch = 全量（ENTRY 170 行为不变）；有 = core 常驻 +
+    // 会话激活集增长式投影。tools 数组每轮重算（激活只增不减）。
+    let mut tools;
     let mut last_signature: Option<String> = None;
     let mut repeated = 0usize;
     let mut stop_hook_count: u32 = 0;
@@ -799,6 +915,7 @@ async fn run_agent_loop(
                 }
             }
         }
+        tools = project_tool_surface(deps);
         let round = run_model_roundtrip(
             session, config, deps, &tools, history, row_id, turn_id, lines,
         )
@@ -1121,6 +1238,31 @@ fn to_tool_call_requests(calls: &[ModelToolCall]) -> Vec<ToolCallRequest> {
 }
 
 /// æƒé™é—¸é—¨ + æ‰§è¡Œã€‚é”™è¯¯ä»¥ç¨³å®šæ–‡æœ¬å›žçŒæ¨¡åž‹ï¼ˆæ¨¡åž‹éœ€è¦èƒ½æ®æ­¤ä¿®æ­£ï¼Œè€Œä¸æ˜¯çŒœï¼‰ã€‚
+/// 文件编辑族工具（edit 模式免审批面，specs/permission-mode-gate.md 规则表）。
+/// 按名称分类与契约解耦是有意的：这三个工具的全部调用形态都是写文件，
+/// 不存在「同名只读调用」需要 is_read_only_invocation 细分的情形。
+pub(crate) fn is_file_edit_tool_name(name: &str) -> bool {
+    matches!(name, "Write" | "Edit" | "ApplyPatch")
+}
+
+/// 生效授权（按调用现算）= 进程启动 flag 或会话级一次性授权或协作模式豁免：
+/// - yolo：全部非只读工具免审批；
+/// - edit：仅文件编辑族免审批，其余（Bash 等）照常走审批闸门；
+/// - plan/build/auto/autoEdit：无模式豁免（plan 的拒绝规则在闸门内更靠前）。
+/// auto/autoEdit 在实时闸门中刻意按 build 语义处理——它们不可用户切换，
+/// headless 自动化场景的语义需先对齐产品规则（见 spec「明确不做」）。
+pub(crate) fn effective_full_access(
+    spawn_full_access: bool,
+    session_grant: bool,
+    mode: &str,
+    tool_name: &str,
+) -> bool {
+    spawn_full_access
+        || session_grant
+        || mode == "yolo"
+        || (mode == "edit" && is_file_edit_tool_name(tool_name))
+}
+
 async fn execute_tool(
     call: &ModelToolCall,
     session: &Arc<Session>,
@@ -1131,16 +1273,32 @@ async fn execute_tool(
     let sync_tool = deps.registry.get(&call.name);
     let async_tool = deps.registry.get_async(&call.name);
     if sync_tool.is_none() && async_tool.is_none() {
+        // 失败模型（specs「Tool disclosure」）：目录里的工具未激活时，错误要
+        // 给出恢复路径（ToolSearch），而不是只报“不存在”。
+        let hint = if deps.tool_search.is_some() {
+            "; it may be in the tool catalog — call ToolSearch with a short query to activate it"
+        } else {
+            ""
+        };
         return Err(ToolError::new(
             ToolErrorCode::InvalidInput,
-            format!("no tool named {} in this host increment", call.name),
+            format!("no tool named {} in this host increment{hint}", call.name),
         ));
     }
     let host = deps.host.get().and_then(|weak| weak.upgrade());
     let ctx = ToolContext {
         workspace_root: session.workspace_root.clone(),
         // ç”Ÿæ•ˆæŽˆæƒ = å¯åŠ¨ flag æˆ–ç”¨æˆ·åœ¨ permission äº¤äº’é‡ŒæŽˆäºˆçš„ä¼šè¯çº§æŽˆæƒã€‚
-        full_access: deps.full_access || session.full_access_granted(),
+        // 修复（specs/permission-mode-gate.md）：协作模式此前从不进入授权闸门——
+        // yolo/edit 在 UI 可切换、会话 meta 也持久化，但闸门只看启动 flag 与一次性
+        // 会话授权，导致 Full access 模式下每次工具调用仍弹审批。模式是可逆开关，
+        // 必须按调用现算（切换模式下一个调用即生效），不能折叠进一次性 flag。
+        full_access: effective_full_access(
+            deps.full_access,
+            session.full_access_granted(),
+            &session.collaboration_mode(),
+            &call.name,
+        ),
         // æœ‰è®¢é˜…è€…æ‰å¯èƒ½æœ‰äººåº”ç­” permissionï¼›headless æ—¶å·¥å…·å±‚ fail-closedã€‚
         interactive: session.has_subscribers(),
         trace_id: session.log_epoch(),
@@ -1183,7 +1341,9 @@ async fn execute_tool(
         automation: host.as_ref().and_then(|host| host.automation_port()),
         browser: host.as_ref().and_then(|host| host.browser_port()),
         computer: host.as_ref().and_then(|host| host.computer_port()),
+        zvec: host.as_ref().and_then(|host| host.zvec_service()),
         offpeak: None,
+        kernel: deps.kernel.clone(),
     };
     let authorization = match (&sync_tool, &async_tool) {
         (Some(tool), _) => deps.registry.authorize(tool.as_ref(), &call.input, &ctx),
@@ -1286,6 +1446,14 @@ async fn execute_tool(
         &call.input,
     );
     let input = call.input.clone();
+    // Span for this tool call: chains the UI trace_id down to the actual work
+    // and measures the real duration (plan W4). Recorded on drop/finish.
+    let tool_span = crate::telemetry_spans::SpanGuard::start(
+        &ctx.trace_id,
+        None,
+        &format!("tool/{}", contract.name),
+        "tool",
+    );
     let result = if let Some(tool) = sync_tool {
         // é˜»å¡žæ± ï¼šåŒæ­¥å·¥å…·ä¼šè·‘å­è¿›ç¨‹ / nc-tools Kernel / HTTPï¼Œä¸èƒ½å ä½ turn çš„
         // async è¿è¡Œæ—¶çº¿ç¨‹ï¼›ä¸²è¡Œè¯­ä¹‰ç”±è°ƒç”¨ç‚¹ä¿è¯ã€‚
@@ -1304,6 +1472,10 @@ async fn execute_tool(
     } else {
         unreachable!("checked above")
     };
+    match &result {
+        Ok(_) => tool_span.finish("ok"),
+        Err(error) => tool_span.fail(&error.message),
+    }
     // åªæœ‰å·¥å…·çœŸçš„æˆåŠŸæ‰è®°è´¦ï¼šå¤±è´¥çš„è°ƒç”¨æ²¡æœ‰æ”¹å˜å·¥ä½œåŒºï¼Œè®°è¿›åŽ»ä¼šè®© rewind
     // åŽ»"æ¢å¤"ä¸€ä¸ªä»Žæœªå­˜åœ¨è¿‡çš„ç‰ˆæœ¬ã€‚
     if let (Some(pending), Ok(_)) = (pending_change, &result) {
@@ -1918,6 +2090,54 @@ fn settle(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yolo_mode_bypasses_every_tool() {
+        // specs/permission-mode-gate.md 场景 1：yolo 下任何工具（含非编辑族）免审批。
+        for tool in ["Bash", "Write", "Edit", "ApplyPatch", "Read", "mcp_some_server"] {
+            assert!(
+                effective_full_access(false, false, "yolo", tool),
+                "yolo must cover {tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn edit_mode_covers_only_file_edit_tools() {
+        // 场景 2：edit 免文件编辑族审批，Bash 等非编辑族照常走闸门。
+        for tool in ["Write", "Edit", "ApplyPatch"] {
+            assert!(effective_full_access(false, false, "edit", tool), "edit must cover {tool}");
+        }
+        for tool in ["Bash", "Read", "mcp_some_server"] {
+            assert!(
+                !effective_full_access(false, false, "edit", tool),
+                "edit must not cover {tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn build_mode_has_no_mode_exemption() {
+        // 场景 3：build 维持原义——只有 flag/授权位能豁免。
+        assert!(!effective_full_access(false, false, "build", "Write"));
+        assert!(!effective_full_access(false, false, "build", "Bash"));
+    }
+
+    #[test]
+    fn spawn_flag_and_session_grant_still_apply_in_any_mode() {
+        // 既有两条豁免路径不受模式影响（含 build/plan）。
+        assert!(effective_full_access(true, false, "build", "Bash"));
+        assert!(effective_full_access(false, true, "build", "Bash"));
+    }
+
+    #[test]
+    fn unknown_and_auto_modes_fall_back_to_build_semantics() {
+        // auto/autoEdit/垃圾值：实时闸门按 build 处理（spec「明确不做」）。
+        for mode in ["auto", "autoEdit", "garbage", ""] {
+            assert!(!effective_full_access(false, false, mode, "Write"), "{mode} must not exempt");
+            assert!(!effective_full_access(false, false, mode, "Bash"), "{mode} must not exempt");
+        }
+    }
 
     #[test]
     fn auth_headers_match_provider_shape() {

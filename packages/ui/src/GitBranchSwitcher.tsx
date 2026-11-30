@@ -9,7 +9,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command.js";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
+import { Popover } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import {
   GitBranchCreateDialog,
@@ -168,169 +168,176 @@ export function GitBranchSwitcher({
     return null;
   }
 
+  const popoverPlacement = (
+    {
+      top: "topLeft",
+      bottom: "bottomLeft",
+      left: "leftTop",
+      right: "rightTop",
+    } as const
+  )[popoverSide];
+
   return (
     <>
       <div
         data-workspace-header-branch={markAsWorkspaceHeaderBranch ? "true" : undefined}
         className={cn("flex items-center px-1 pt-2", className)}
       >
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size={"default"}
-              disabled={mutationPending}
-              aria-label={intl.formatMessage({
-                id: "git.branchSwitcher.trigger.ariaLabel",
-              })}
-              className={cn(
-                "min-w-0 rounded-full text-ui-base/relaxed",
-                "max-w-full pl-3 pr-2",
-                triggerClassName,
-              )}
-            >
-              <GitBranchIcon
-                data-branch-switcher-primary-icon="true"
-                className="size-4 text-foreground-subtle"
-              />
-              <>
-                <span className="min-w-0 max-w-25 truncate text-left">{triggerLabel}</span>
-                {loadingBranches || mutationPending ? (
-                  <LoaderIcon
-                    data-branch-switcher-trailing-icon="true"
-                    className="size-3.5 animate-spin text-foreground-subtle"
-                  />
-                ) : (
-                  <ChevronDownIcon
-                    data-branch-switcher-trailing-icon="true"
-                    className="size-3.5 text-foreground-subtle"
-                  />
-                )}
-              </>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            side={popoverSide}
-            avoidCollisions={avoidPopoverCollisions}
-            className={cn("w-80 gap-0 bg-menu p-0", popoverClassName)}
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              if (isCoarseTouchDevice()) {
-                // 手机触控设备打开分支列表时，自动聚焦搜索框会拉起系统键盘遮挡列表。
-                // 移动端保留触发器焦点，用户需要搜索时再手动点输入框；桌面端继续自动进入搜索。
-                return;
-              }
-
-              const target = event.currentTarget;
-              if (!(target instanceof HTMLElement)) {
-                return;
-              }
-              const searchInput = target.querySelector<HTMLElement>('[data-slot="command-input"]');
-              searchInput?.focus();
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
+        <Popover
+          open={open}
+          onOpenChange={(nextOpen) => {
+            setOpen(nextOpen);
+            if (!nextOpen) {
+              // 关闭后焦点回到聊天输入框（原 Radix onCloseAutoFocus 行为）；延后一拍等浮层收起。
               if (
-                !shouldRestoreChatInputFocusAfterPickerClose({
+                shouldRestoreChatInputFocusAfterPickerClose({
                   isCoarseTouchDevice: isCoarseTouchDevice(),
                 })
               ) {
-                return;
+                setTimeout(() => {
+                  document.querySelector<HTMLElement>('[data-testid="chat-input"]')?.focus();
+                }, 0);
               }
-              const input = document.querySelector<HTMLElement>('[data-testid="chat-input"]');
-              input?.focus();
-            }}
-          >
-            <Command
-              className="bg-transparent p-0 text-foreground"
-              filter={branchSearchFilter}
-              onKeyDown={handleContentKeyDown}
-            >
-              <CommandInput
-                placeholder={intl.formatMessage({
-                  id: "git.branchSwitcher.searchPlaceholder",
-                })}
-                className="h-8"
-              />
-              <CommandList ref={commandListRef} className={cn("max-h-72", branchListClassName)}>
-                <CommandEmpty className="px-4 py-5 text-foreground-subtle">
-                  {loadingBranches
-                    ? intl.formatMessage({ id: "common.loading" })
-                    : intl.formatMessage({ id: "git.branchSwitcher.empty" })}
-                </CommandEmpty>
-                <CommandGroup
-                  heading={intl.formatMessage({
-                    id: "git.branchSwitcher.section.branches",
+            }
+          }}
+          trigger="click"
+          placement={popoverPlacement}
+          arrow={false}
+          destroyOnHidden
+          autoAdjustOverflow={avoidPopoverCollisions}
+          classNames={{
+            container: cn(
+              "!w-80 !max-w-[calc(100vw-2rem)] !rounded-xl !border !border-border !bg-menu !p-0 !text-popover-foreground",
+              popoverClassName,
+            ),
+          }}
+          content={
+            <>
+              <Command
+                className="bg-transparent p-0 text-foreground"
+                filter={branchSearchFilter}
+                onKeyDown={handleContentKeyDown}
+              >
+                <CommandInput
+                  placeholder={intl.formatMessage({
+                    id: "git.branchSwitcher.searchPlaceholder",
                   })}
-                  className="space-y-0.5 p-1 **:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:py-2 **:[[cmdk-group-heading]]:text-ui-base **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-foreground-subtle"
-                >
-                  {(branchesResult?.branches ?? []).map((branch) => {
-                    const isCurrent = branch.name === displayedCurrentBranchName;
-                    return (
-                      <CommandItem
-                        key={branch.name}
-                        value={branch.name}
-                        data-checked={isCurrent ? "true" : undefined}
-                        data-branch-current={isCurrent ? "true" : undefined}
-                        disabled={mutationPending}
-                        className={cn("items-start gap-3 rounded-lg px-3 py-2 text-ui-base")}
-                        onSelect={() => {
-                          void switchBranch(branch.name);
-                        }}
-                      >
-                        <GitBranchIcon className="mt-0.5 size-4 text-foreground-subtle" />
-                        <div className="min-w-0 flex-1 flex flex-col gap-1 text-left">
-                          <div className="truncate text-ui-base font-medium text-foreground">
-                            {branch.name}
+                  // 桌面端打开即聚焦搜索（原 Radix onOpenAutoFocus）；触屏跳过避免拉起键盘。
+                  autoFocus={!isCoarseTouchDevice()}
+                  className="h-8"
+                />
+                <CommandList ref={commandListRef} className={cn("max-h-72", branchListClassName)}>
+                  <CommandEmpty className="px-4 py-5 text-foreground-subtle">
+                    {loadingBranches
+                      ? intl.formatMessage({ id: "common.loading" })
+                      : intl.formatMessage({ id: "git.branchSwitcher.empty" })}
+                  </CommandEmpty>
+                  <CommandGroup
+                    heading={intl.formatMessage({
+                      id: "git.branchSwitcher.section.branches",
+                    })}
+                    className="space-y-0.5 p-1 **:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:py-2 **:[[cmdk-group-heading]]:text-ui-base **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-foreground-subtle"
+                  >
+                    {(branchesResult?.branches ?? []).map((branch) => {
+                      const isCurrent = branch.name === displayedCurrentBranchName;
+                      return (
+                        <CommandItem
+                          key={branch.name}
+                          value={branch.name}
+                          data-checked={isCurrent ? "true" : undefined}
+                          data-branch-current={isCurrent ? "true" : undefined}
+                          disabled={mutationPending}
+                          className={cn("items-start gap-3 rounded-lg px-3 py-2 text-ui-base")}
+                          onSelect={() => {
+                            void switchBranch(branch.name);
+                          }}
+                        >
+                          <GitBranchIcon className="mt-0.5 size-4 text-foreground-subtle" />
+                          <div className="min-w-0 flex-1 flex flex-col gap-1 text-left">
+                            <div className="truncate text-ui-base font-medium text-foreground">
+                              {branch.name}
+                            </div>
+                            {isCurrent && currentBranchDirtyLabel ? (
+                              <p className="pt-0.5 text-ui-base text-foreground-subtle">
+                                {currentBranchDirtyLabel}
+                              </p>
+                            ) : null}
                           </div>
-                          {isCurrent && currentBranchDirtyLabel ? (
-                            <p className="pt-0.5 text-ui-base text-foreground-subtle">
-                              {currentBranchDirtyLabel}
-                            </p>
-                          ) : null}
-                        </div>
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-            {showFooterActions ? (
-              <div className="border-t border-border p-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="lg"
-                  className="w-full justify-start px-2 text-foreground hover:bg-menu-hover hover:text-foreground"
-                  disabled={mutationPending}
-                  onClick={() => {
-                    setOpen(false);
-                    setCreateDialogOpen(true);
-                  }}
-                >
-                  <PlusIcon className="size-4 text-foreground-subtle" />
-                  {intl.formatMessage({
-                    id: "git.branchSwitcher.createAction",
-                  })}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="lg"
-                  className="w-full justify-start px-2 text-foreground hover:bg-menu-hover hover:text-foreground"
-                  onClick={() => {
-                    setOpen(false);
-                    setGitGraphDialogOpen(true);
-                  }}
-                >
-                  <GitGraph className="size-4 text-foreground-subtle" />
-                  {intl.formatMessage({ id: "gitGraph.menuAction" })}
-                </Button>
-              </div>
-            ) : null}
-          </PopoverContent>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+              {showFooterActions ? (
+                <div className="border-t border-border p-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="w-full justify-start px-2 text-foreground hover:bg-menu-hover hover:text-foreground"
+                    disabled={mutationPending}
+                    onClick={() => {
+                      setOpen(false);
+                      setCreateDialogOpen(true);
+                    }}
+                  >
+                    <PlusIcon className="size-4 text-foreground-subtle" />
+                    {intl.formatMessage({
+                      id: "git.branchSwitcher.createAction",
+                    })}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="w-full justify-start px-2 text-foreground hover:bg-menu-hover hover:text-foreground"
+                    onClick={() => {
+                      setOpen(false);
+                      setGitGraphDialogOpen(true);
+                    }}
+                  >
+                    <GitGraph className="size-4 text-foreground-subtle" />
+                    {intl.formatMessage({ id: "gitGraph.menuAction" })}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          }
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size={"default"}
+            disabled={mutationPending}
+            aria-label={intl.formatMessage({
+              id: "git.branchSwitcher.trigger.ariaLabel",
+            })}
+            className={cn(
+              "min-w-0 rounded-full text-ui-base/relaxed",
+              "max-w-full pl-3 pr-2",
+              triggerClassName,
+            )}
+          >
+            <GitBranchIcon
+              data-branch-switcher-primary-icon="true"
+              className="size-4 text-foreground-subtle"
+            />
+            <>
+              <span className="min-w-0 max-w-25 truncate text-left">{triggerLabel}</span>
+              {loadingBranches || mutationPending ? (
+                <LoaderIcon
+                  data-branch-switcher-trailing-icon="true"
+                  className="size-3.5 animate-spin text-foreground-subtle"
+                />
+              ) : (
+                <ChevronDownIcon
+                  data-branch-switcher-trailing-icon="true"
+                  className="size-3.5 text-foreground-subtle"
+                />
+              )}
+            </>
+          </Button>
         </Popover>
       </div>
 
@@ -338,12 +345,6 @@ export function GitBranchSwitcher({
         open={createDialogOpen}
         branchName={createBranchName}
         mutationPending={mutationPending}
-        onOpenChange={(nextOpen) => {
-          setCreateDialogOpen(nextOpen);
-          if (!nextOpen) {
-            setCreateBranchName("");
-          }
-        }}
         onBranchNameChange={setCreateBranchName}
         onCancel={() => {
           setCreateDialogOpen(false);

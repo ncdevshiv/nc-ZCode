@@ -202,6 +202,14 @@ impl SessionsIndex {
         }
     }
 
+    /// 所有权校验：订阅必须由该连接持有（与 conversation resync 的 notOwned 语义一致）。
+    pub fn owns_subscription(&self, subscription_id: &str, connection_id: &str) -> bool {
+        self.subscriptions
+            .get(subscription_id)
+            .map(|subscription| subscription.connection_id == connection_id)
+            .unwrap_or(false)
+    }
+
     fn can_resume_from(&self, seq: u64) -> bool {
         if seq > self.seq {
             return false;

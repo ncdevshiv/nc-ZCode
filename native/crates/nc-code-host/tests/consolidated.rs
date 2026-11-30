@@ -77,6 +77,8 @@ mod nws_authoring_e2e;
 mod pdf_pages_e2e;
 #[path = "consolidated/permission_hardening_integration.rs"]
 mod permission_hardening_integration;
+#[path = "consolidated/permission_resume_e2e.rs"]
+mod permission_resume_e2e;
 #[path = "consolidated/plan_mode_e2e.rs"]
 mod plan_mode_e2e;
 #[path = "consolidated/protocol_comprehensive_e2e.rs"]
@@ -91,12 +93,16 @@ mod provider_handoff_e2e;
 mod queue_mutations_e2e;
 #[path = "consolidated/read_session_context_e2e.rs"]
 mod read_session_context_e2e;
+#[path = "consolidated/resolve_interaction_unknown_id_e2e.rs"]
+mod resolve_interaction_unknown_id_e2e;
 #[path = "consolidated/session_events_e2e.rs"]
 mod session_events_e2e;
 #[path = "consolidated/session_management_comprehensive_e2e.rs"]
 mod session_management_comprehensive_e2e;
 #[path = "consolidated/session_memory_e2e.rs"]
 mod session_memory_e2e;
+#[path = "consolidated/sessions_index_e2e.rs"]
+mod sessions_index_e2e;
 #[path = "consolidated/share_attachment_e2e.rs"]
 mod share_attachment_e2e;
 #[path = "consolidated/throughput_e2e.rs"]

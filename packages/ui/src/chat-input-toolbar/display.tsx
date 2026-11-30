@@ -2,7 +2,6 @@
 import {
   useCallback,
   useMemo,
-  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
@@ -18,13 +17,7 @@ import {
   type ZCodeProvider,
 } from "@zcode/shared";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
+import { Select } from "antd";
 import {
   isCoarseTouchDevice,
   shouldRestoreChatInputFocusAfterPickerClose,
@@ -49,8 +42,29 @@ export {
   getRenderableTaskUsage,
 } from "@/chat-input-toolbar/contextUsage.js";
 
-type ConfigSelectTriggerSize = ComponentProps<typeof SelectTrigger>["size"];
-type ConfigSelectTriggerVariant = ComponentProps<typeof SelectTrigger>["variant"];
+// 旧 selectTriggerVariants 的 variant/size 词汇保留给调用方；antd Select 只认
+// outlined/borderless/filled 与 small/middle/large，映射在 ConfigSelect 内完成。
+type ConfigSelectTriggerVariant =
+  | "input"
+  | "default"
+  | "outline"
+  | "secondary"
+  | "ghost"
+  | "destructive";
+type ConfigSelectTriggerSize = "xs" | "sm" | "default" | "lg";
+
+function toAntdSelectVariant(
+  variant: ConfigSelectTriggerVariant,
+): "outlined" | "borderless" | "filled" {
+  if (variant === "ghost") return "borderless";
+  if (variant === "secondary") return "filled";
+  // input/default/outline/destructive 在 antd 没有等价纯色变体，统一 outlined。
+  return "outlined";
+}
+
+function toAntdSelectSize(size: ConfigSelectTriggerSize): "small" | "middle" {
+  return size === "xs" || size === "sm" ? "small" : "middle";
+}
 
 /** Radix Select 在受控值与子项注册竞争时可能发出空值等未渲染值；直接上抛会把
  * 系统事件误当成用户选择（如 Automations 编辑页仅打开详情就被标记未保存修改）。
@@ -262,26 +276,30 @@ export function ConfigSelect({
   // 本组件这次渲染执行的 hook 数量和上次不一致，React 会抛
   // "Rendered fewer hooks than expected" 导致工具栏区域崩溃。
   // 修复方式：early return 下移到所有 hook 之后，保证 hook 调用顺序稳定。
-  const handleContentKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const handleContentKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") {
       return;
     }
 
-    const highlightedItem =
-      event.currentTarget.querySelector<HTMLElement>(
-        '[data-slot="select-item"][data-highlighted]',
-      ) ??
-      event.currentTarget.querySelector<HTMLElement>(
-        '[data-slot="select-item"][data-state="checked"]',
-      ) ??
-      event.currentTarget.querySelector<HTMLElement>('[data-slot="select-item"]');
+    // antd Select 焦点常驻 selector（combobox 模式），aria-activedescendant 直接给出
+    // 高亮 option 的 DOM id；依次回退到已选中项与第一个可选项，等价旧 Radix
+    // highlighted → checked → first 的查找链。弹层关闭时这些属性不存在，
+    // 直接放行让 Tab 走原生焦点移动。
+    const input = event.currentTarget.querySelector<HTMLElement>("[aria-activedescendant]");
+    const activeDescendantId = input?.getAttribute("aria-activedescendant");
+    const listId = input?.getAttribute("aria-controls");
+    const list = listId ? document.getElementById(listId) : null;
+    const target =
+      (activeDescendantId ? document.getElementById(activeDescendantId) : null) ??
+      list?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+      list?.querySelector<HTMLElement>('[role="option"]');
 
-    if (!highlightedItem) {
+    if (!target) {
       return;
     }
 
     event.preventDefault();
-    highlightedItem.click();
+    target.click();
   }, []);
 
   // early return 必须在所有 hook 之后（见上方注释说明的崩溃原因）
@@ -307,19 +325,13 @@ export function ConfigSelect({
     shouldShowHighPermissionModeIcon && "text-warning",
   );
 
-  const selectContentProps = shouldUseToolbarFloatingSelect
-    ? {
-        // 聊天工具栏底部的 mode / thought_level 选单如果继续使用默认 item-aligned，
-        // 会因为触发器靠近窗口底边而压缩可视高度，导致展开方向和可见区域不一致。
-        // 这里统一改成 popper 向上展开，并收敛成一致的 4px 间距，保证两个菜单表现一致。
-        position: "popper" as const,
-        side: "top" as const,
-        align: "start" as const,
-        sideOffset: 4,
-        collisionPadding: 8,
-        className: option.category === "mode" ? "w-64" : undefined,
-      }
-    : undefined;
+  // 旧实现：mode/thought_level 浮动菜单统一 popper 向上展开（4px 间距），mode 固定 w-64。
+  // antd Select 恒为 popper 模式；placement="topLeft" 对应 side=top align=start，
+  // mode 的固定宽度经 popupClassName + popupMatchSelectWidth=false 复刻。
+  const selectPlacement = shouldUseToolbarFloatingSelect ? ("topLeft" as const) : undefined;
+  const selectPopupMatchWidth = option.category !== "mode";
+  // 选项数组提前取出：optionRender 闭包内 TS 不保留 optional narrowing。
+  const selectOptions = option.options;
   const triggerTestId = getConfigSelectTriggerTestId(option);
   const currentEntry = option.options.find((entry) => entry.value === option.currentValue);
   const currentValueLabel = currentEntry
@@ -328,30 +340,52 @@ export function ConfigSelect({
   const thoughtLevelTextClassName =
     option.category === "thought_level" ? "first-letter:uppercase" : undefined;
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    onOpenChange?.(nextOpen);
+    // 等价旧 SelectContent onCloseAutoFocus：关闭后焦点回到触发器；
+    // 桌面端恢复到目标输入框（rc-select 默认不主动归还焦点）。
+    // 无 restoreFocusSelector 时保持 antd 默认，触屏不打断当前焦点。
+    if (
+      !nextOpen &&
+      restoreFocusSelector &&
+      shouldRestoreChatInputFocusAfterPickerClose({
+        isCoarseTouchDevice: isCoarseTouchDevice(),
+      })
+    ) {
+      const input = document.querySelector<HTMLElement>(restoreFocusSelector);
+      logger.debug("[ConfigSelect] picker focus handoff", {
+        category: option.category,
+        restoreFocusSelector,
+        targetFound: Boolean(input),
+      });
+      input?.focus();
+    }
+  };
+
   return (
-    <Select
-      open={open}
-      onOpenChange={onOpenChange}
-      value={String(option.currentValue)}
-      onValueChange={(value) => {
-        // 见 isConfigSelectValueInOptions：值域外的回调来自 Radix 内部竞争，不是用户选择。
-        if (!isConfigSelectValueInOptions(option, value)) {
-          logger.warn("[ConfigSelect] 忽略值域外的选择回调", {
-            category: option.category,
-            value,
-          });
-          return;
-        }
-        onValueChange(value);
-      }}
-      disabled={disabled}
-    >
-      <ControlHintTooltip title={tooltipTitle} shortcut={shortcutLabel} triggerRef={triggerRef}>
-        <SelectTrigger
-          variant={triggerVariant}
-          size={triggerSize}
-          className={resolvedTriggerClassName}
-          indicator={
+    <ControlHintTooltip title={tooltipTitle} shortcut={shortcutLabel} triggerRef={triggerRef}>
+      {/* antd Select 的 ref 是命令式句柄而非 DOM 节点，Tooltip cloneElement
+          需要真实元素做锚点与 triggerRef 落点，故包一层 span。 */}
+      <span className="inline-flex shrink-0">
+        <Select
+          open={open}
+          onOpenChange={handleOpenChange}
+          value={String(option.currentValue)}
+          onChange={(value) => {
+            // 见 isConfigSelectValueInOptions：值域外的回调来自内部竞争，不是用户选择。
+            if (!isConfigSelectValueInOptions(option, value)) {
+              logger.warn("[ConfigSelect] 忽略值域外的选择回调", {
+                category: option.category,
+                value,
+              });
+              return;
+            }
+            onValueChange(value);
+          }}
+          disabled={disabled}
+          variant={toAntdSelectVariant(triggerVariant)}
+          size={toAntdSelectSize(triggerSize)}
+          suffixIcon={
             <ChevronDownIcon
               className={cn(
                 "pointer-events-none size-3.5 text-foreground-subtle",
@@ -359,55 +393,39 @@ export function ConfigSelect({
               )}
             />
           }
+          className={resolvedTriggerClassName}
           aria-label={tooltipTitle}
           data-testid={triggerTestId}
-        >
-          {ResolvedLeadingIcon ? (
-            <ResolvedLeadingIcon className={resolvedLeadingIconClassName} />
-          ) : null}
-          <span className={labelVisibilityClassName}>
-            {/* mode 菜单项现在是“图标 + 标题 + 描述”的复合内容。
-            如果继续让 Radix 从 ItemText 自动回填，trigger 会把描述也塞进按钮里。 */}
-            {option.category === "mode" ? (
-              <RollingToolbarLabel label={currentValueLabel} />
-            ) : (
-              <SelectValue>
-                <span className={thoughtLevelTextClassName}>{currentValueLabel}</span>
-              </SelectValue>
-            )}
-          </span>
-        </SelectTrigger>
-      </ControlHintTooltip>
-      <SelectContent
-        {...selectContentProps}
-        onKeyDown={handleContentKeyDown}
-        onCloseAutoFocus={(event) => {
-          if (!restoreFocusSelector) {
-            // Automations 权限选择器没有聊天输入框可恢复；之前无条件
-            // preventDefault 会把 Radix 默认的“回焦到 trigger”一并吃掉，键盘焦点
-            // 关闭菜单后掉到 body。null 时保留默认行为，让焦点回到触发器。
-            return;
-          }
-          event.preventDefault();
-          if (
-            !shouldRestoreChatInputFocusAfterPickerClose({
-              isCoarseTouchDevice: isCoarseTouchDevice(),
-            })
-          ) {
-            return;
-          }
-          // ConfigSelect 被非聊天界面复用时，关闭菜单不能强制抢焦点到聊天输入框。
-          const input = document.querySelector<HTMLElement>(restoreFocusSelector);
-          logger.debug("[ConfigSelect] picker focus handoff", {
-            category: option.category,
-            restoreFocusSelector,
-            targetFound: Boolean(input),
-          });
-          input?.focus();
-        }}
-      >
-        {option.category === "mode"
-          ? option.options.map((entry) => {
+          onKeyDown={handleContentKeyDown}
+          placement={selectPlacement}
+          popupMatchSelectWidth={selectPopupMatchWidth}
+          // mode 两行选项需要可变行高；选项都很少，统一关闭虚拟列表。
+          virtual={false}
+          classNames={option.category === "mode" ? { popup: { root: "w-64" } } : undefined}
+          options={selectOptions.map((entry) => ({
+            value: entry.value,
+            label: getConfigOptionEntryLabel(intl, provider, option, entry),
+          }))}
+          labelRender={() => (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {ResolvedLeadingIcon ? (
+                <ResolvedLeadingIcon className={resolvedLeadingIconClassName} />
+              ) : null}
+              <span className={labelVisibilityClassName}>
+                {/* mode 菜单项是“图标 + 标题 + 描述”的复合内容；
+                    触发器只回填标题，描述不进按钮。 */}
+                {option.category === "mode" ? (
+                  <RollingToolbarLabel label={currentValueLabel} />
+                ) : (
+                  <span className={thoughtLevelTextClassName}>{currentValueLabel}</span>
+                )}
+              </span>
+            </span>
+          )}
+          optionRender={(opt) => {
+            const entry = selectOptions.find((item) => item.value === String(opt.value));
+            const itemTestId = entry ? getConfigSelectItemTestId(option, entry) : undefined;
+            if (option.category === "mode" && entry) {
               const ModeIcon = resolveModeOptionIcon(entry.value);
               const optionLabel = getConfigOptionEntryLabel(intl, provider, option, entry);
               const optionDescription = getConfigOptionEntryDescription(
@@ -416,42 +434,30 @@ export function ConfigSelect({
                 option,
                 entry,
               );
-
               return (
-                <SelectItem
-                  key={entry.value}
-                  value={entry.value}
-                  className="min-h-13 items-start gap-3 py-2 pl-2 pr-8"
-                  data-testid={getConfigSelectItemTestId(option, entry)}
-                >
-                  <span className="flex min-w-0 items-start gap-3">
-                    <ModeIcon className="mt-0.5 size-4.5 shrink-0 text-foreground" />
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-ui-base/relaxed text-foreground">
-                        {optionLabel}
-                      </span>
-                      {optionDescription?.trim() ? (
-                        <span className="line-clamp-2 text-ui-sm/relaxed text-foreground-subtle whitespace-nowrap">
-                          {optionDescription}
-                        </span>
-                      ) : null}
+                <div className="flex min-w-0 items-start gap-3 py-1" data-testid={itemTestId}>
+                  <ModeIcon className="mt-0.5 size-4.5 shrink-0 text-foreground" />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-ui-base/relaxed text-foreground">
+                      {optionLabel}
                     </span>
+                    {optionDescription?.trim() ? (
+                      <span className="line-clamp-2 text-ui-sm/relaxed text-foreground-subtle whitespace-nowrap">
+                        {optionDescription}
+                      </span>
+                    ) : null}
                   </span>
-                </SelectItem>
+                </div>
               );
-            })
-          : option.options.map((entry) => (
-              <SelectItem
-                key={entry.value}
-                value={entry.value}
-                data-testid={getConfigSelectItemTestId(option, entry)}
-              >
-                <span className={thoughtLevelTextClassName}>
-                  {getConfigOptionEntryLabel(intl, provider, option, entry)}
-                </span>
-              </SelectItem>
-            ))}
-      </SelectContent>
-    </Select>
+            }
+            return (
+              <span className={thoughtLevelTextClassName} data-testid={itemTestId}>
+                {opt.label}
+              </span>
+            );
+          }}
+        />
+      </span>
+    </ControlHintTooltip>
   );
 }

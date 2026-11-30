@@ -9,12 +9,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import { ZCODE_AGENT_PROVIDER, type ZCodeConfigOption } from "@zcode/shared";
 import { ThoughtLevelCycleControl } from "@/chat-input-toolbar/ThoughtLevelCycleControl.js";
 import { cn } from "@/components/lib/utils.js";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group.js";
+import { Button, Input, Space } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
   MODEL_CONFIG_SELECT_BADGE_CLASS_NAME,
@@ -169,23 +164,19 @@ export function WorkflowRunSettingsBoundField({
         {intl.formatMessage({ id: "chat.toolCall.workflow.run.settings.limit" })}
       </FieldLabel>
       <div className="flex items-center gap-2">
-        <InputGroup className="w-auto shrink-0">
-          <InputGroupAddon align="inline-start">
-            <InputGroupButton
-              aria-label={intl.formatMessage({
-                id: "chat.toolCall.workflow.run.settings.limit.decrease",
-              })}
-              data-testid="workflow-run-settings-bound-decrease"
-              disabled={disabled || bound === null || bound <= 1}
-              onClick={() =>
-                bound !== null && onChange(clampWorkflowRunSettingsBound(bound - 1, ceiling))
-              }
-              size="icon-xs"
-            >
-              <MinusIcon className="size-3.5" />
-            </InputGroupButton>
-          </InputGroupAddon>
-          <InputGroupInput
+        <Space.Compact size="small" className="w-auto shrink-0">
+          <Button
+            aria-label={intl.formatMessage({
+              id: "chat.toolCall.workflow.run.settings.limit.decrease",
+            })}
+            data-testid="workflow-run-settings-bound-decrease"
+            disabled={disabled || bound === null || bound <= 1}
+            onClick={() =>
+              bound !== null && onChange(clampWorkflowRunSettingsBound(bound - 1, ceiling))
+            }
+            icon={<MinusIcon className="size-3.5" />}
+          />
+          <Input
             aria-label={intl.formatMessage({ id: "chat.toolCall.workflow.run.settings.limit" })}
             className="h-7 w-9 px-0 text-center font-mono tabular-nums"
             data-testid="workflow-run-settings-bound-value"
@@ -198,22 +189,18 @@ export function WorkflowRunSettingsBoundField({
             placeholder="—"
             value={bound === null ? "" : String(bound)}
           />
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              aria-label={intl.formatMessage({
-                id: "chat.toolCall.workflow.run.settings.limit.increase",
-              })}
-              data-testid="workflow-run-settings-bound-increase"
-              disabled={disabled || bound === null || (ceiling !== undefined && bound >= ceiling)}
-              onClick={() =>
-                bound !== null && onChange(clampWorkflowRunSettingsBound(bound + 1, ceiling))
-              }
-              size="icon-xs"
-            >
-              <PlusIcon className="size-3.5" />
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
+          <Button
+            aria-label={intl.formatMessage({
+              id: "chat.toolCall.workflow.run.settings.limit.increase",
+            })}
+            data-testid="workflow-run-settings-bound-increase"
+            disabled={disabled || bound === null || (ceiling !== undefined && bound >= ceiling)}
+            onClick={() =>
+              bound !== null && onChange(clampWorkflowRunSettingsBound(bound + 1, ceiling))
+            }
+            icon={<PlusIcon className="size-3.5" />}
+          />
+        </Space.Compact>
         {hint === undefined ? null : (
           <span className="min-w-0 truncate text-ui-sm text-foreground-subtle">{hint}</span>
         )}

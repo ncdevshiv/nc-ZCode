@@ -534,6 +534,9 @@ impl SubagentRunner {
                     .max_turns
                     .unwrap_or(subagent_profiles::DEFAULT_MAX_TURNS),
             ),
+            kernel: self.host.turn_deps.kernel.clone(),
+            // 子代理与父会话共享同一激活集（同 session 语义：激活只增，跨代理可见）。
+            tool_search: self.host.turn_deps.tool_search.clone(),
         };
         let _ = deps.host.set(Arc::downgrade(&self.host));
         deps

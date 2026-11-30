@@ -46,10 +46,29 @@ The following command is executed from the repository root directory:
 | Unused dependencies and exports         | `bun run knip`                                                                                  |
 | Export reference query                  | `bun run dep:refs --list-exports <file>`                                                        |
 | Golden vector generation/checking       | `bun run golden:vectors` / `bun run golden:check`                                               |
-| Rust workspace testing                  | `bun run native:test` (`native/`, see specs/rust-native-crates.md)                              |
+| Rust workspace testing                  | `bun run native:test:fast` / `:component` / `:e2e` / `:external` (nextest tiers; `native/.config/nextest.toml`) |
 | Cargo third-party license               | `node scripts/third-party-cargo.mjs [--write]`                                                  |
 
 The test entry is based on the current `package.json` of the target package and the actual test file, and does not assume the existence of a unified single test or E2E command.
+
+## Blocker: never run bare `cargo test` on the native workspace
+
+`native/.config/nextest.toml` exists because a single `cargo test` (and
+`cargo test --workspace`) runs real PTY/shell/e2e tests at unlimited
+parallelism. On this machine that turns 1 s tests into 100–300 s hangs;
+Repeatedly retrying the exact same command after a timeout is forbidden —
+a timeout is evidence that the method is wrong, not that it needs another try.
+
+- Full native tests: `bun run native:test:ci` (or `:fast` / `:component` /
+  `:e2e` / `:external` tiers), which use `cargo nextest` with serialised
+  `pty` / `e2e-host` groups.
+- A single package's lib tests can use `cargo test -p <pkg> --lib` only while
+  that package has no PTY/e2e targets; **before any timeout-based retry**, read
+  `native/.config/nextest.toml` and the package's test targets.
+- If a test command times out, stop. Diagnose (process list, test groups,
+  which target is slow) and choose a *different* command. Never re-run the
+  identical command, and never guess a `--skip` filter instead of finding the
+  slow target.
 
 - `native/crates/nc-code-shell`：Tauri desktop shell and embedded Rust backend.
 - `packages/web`: Web client.

@@ -180,7 +180,11 @@ fn fit_string_to_bytes(value: &str, max_bytes: usize, tail: bool) -> String {
     let chars: Vec<char> = value.chars().collect();
     let (mut low, mut high) = (0_usize, chars.len());
     while low < high {
-        let mid = low.div_ceil(2).max(low + 1);
+        // 旧式 low.div_ceil(2).max(low + 1) 因 low.div_ceil(2) <= low，恒等于 low + 1，
+        // 实际退化成线性扫描：每轮都重建一个更长的 String，在 ~64KiB 输入上产生 O(n²) 开销。
+        // 改为真上中位数：low < high 时保证 low < mid <= high，每轮必然收敛且不溢出；
+        // 仍按字符计数裁剪，保持 UTF-8 字符边界安全。
+        let mid = low + (high - low + 1) / 2;
         let candidate: String = if tail {
             chars[chars.len() - mid..].iter().collect()
         } else {
@@ -300,6 +304,17 @@ mod tests {
             capped.json.contains("{\"logs\":\"bbb"),
             "head direction preserves prefix"
         );
+    }
+
+    #[test]
+    fn fit_string_to_bytes_large_multibyte_is_boundary_safe_and_bounded() {
+        // 回归：旧的伪二分退化为 low+1 线性扫描，在 ~64KiB 输入上 O(n²) 重建 String 而超时。
+        // 用 3 字节的 '你' 覆盖 multibyte 情形：结果必须字节有界、只含完整字符、且能快速完成。
+        let big = "你".repeat(MAX_MODEL_OUTPUT_BYTES); // 65536 字符 × 3 字节 ≈ 192 KiB
+        let fitted = fit_string_to_bytes(&big, MAX_MODEL_OUTPUT_BYTES, true);
+        assert!(fitted.len() <= MAX_MODEL_OUTPUT_BYTES);
+        assert!(fitted.chars().all(|c| c == '你'));
+        assert!(std::str::from_utf8(fitted.as_bytes()).is_ok());
     }
 
     #[test]

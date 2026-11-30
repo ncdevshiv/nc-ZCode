@@ -229,10 +229,16 @@ impl InteractionRegistry {
             .map(str::to_string);
         match item.kind {
             KIND_PERMISSION => {
-                let allowed = matches!(option_id, Some(OPTION_ALLOW_ONCE | OPTION_FULL_ACCESS));
+                let allowed = matches!(
+                    option_id,
+                    Some(OPTION_ALLOW_ONCE | OPTION_ALLOW_ALWAYS | OPTION_FULL_ACCESS)
+                );
                 Some(Resolution::Permission {
                     allowed,
-                    grant_full_access: option_id == Some(OPTION_FULL_ACCESS),
+                    grant_full_access: matches!(
+                        option_id,
+                        Some(OPTION_ALLOW_ALWAYS | OPTION_FULL_ACCESS)
+                    ),
                     free_text,
                 })
             }
@@ -387,6 +393,25 @@ mod tests {
         let id = open(&mut registry);
         let resolution = registry
             .resolve(&id, &json!({"optionId": "fullAccess"}))
+            .expect("resolved");
+        assert_eq!(
+            resolution,
+            Resolution::Permission {
+                allowed: true,
+                grant_full_access: true,
+                free_text: None
+            }
+        );
+    }
+
+    #[test]
+    fn allow_always_option_allows_and_grants_session_scope() {
+        // 回归：allowAlways 曾在 resolve 里被漏掉 → 静默 deny，而前端/snapshot
+        // 都把它当作 allow 选项展示。现在必须 allow 且授予会话级作用域。
+        let mut registry = InteractionRegistry::new();
+        let id = open(&mut registry);
+        let resolution = registry
+            .resolve(&id, &json!({"optionId": "allowAlways"}))
             .expect("resolved");
         assert_eq!(
             resolution,

@@ -272,6 +272,13 @@
       "ts": false,
       "note": "Rust native patch tool; TS applyPatchToolEntry is not in builtInTools (commented out). Registered in nc-code-host ToolRegistry with unit tests and real-turn/e2e execution tests.",
       "test": "native/crates/nc-code-host/tests/consolidated/tool_matrix_e2e.rs::apply_patch_adds_and_updates_real_files"
+    },
+    {
+      "name": "Zvec",
+      "status": "ported",
+      "ts": false,
+      "note": "Rust-native local vector-store tool over the zvec channel service; no TS builtInTools entry. Fails closed when the zvec service is not injected.",
+      "test": "native/crates/nc-code-host/src/tools/zvec.rs::execute_upsert_then_search_round_trip_through_the_service"
     }
   ]
 }

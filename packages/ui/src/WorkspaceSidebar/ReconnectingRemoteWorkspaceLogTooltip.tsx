@@ -3,12 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { RemoteConnectionLogEntry } from "@/hooks/useRemoteConnectionLogs.js";
 import { cn } from "@/components/lib/utils.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { Tooltip } from "antd";
 
 function scrollRemoteConnectionLogsToLatest(
   viewport: Pick<HTMLElement, "scrollHeight" | "scrollTop">,
@@ -68,72 +63,77 @@ export function ReconnectingRemoteWorkspaceLogTooltip({
   useEffect(() => () => cancelScheduledScrollRef.current(), []);
 
   return (
-    <TooltipProvider>
-      <Tooltip onOpenChange={setOpen}>
-        <TooltipTrigger asChild>
-          {children ? (
-            children
-          ) : (
-            // 远程 workspace 在后台重连时，用户之前只能看到“连接中”，
-            // 无法判断当前是否卡住、卡在哪一步。这里给连接中指示补充 hover 日志，
-            // 让用户在不打断流程的情况下看到实时进展。
-            <div
-              className="flex shrink-0 items-center gap-1 text-ui-base text-foreground-subtle"
-              aria-label={intl.formatMessage({
-                id: "workspaceSidebar.connecting",
-              })}
-            >
-              <LoaderCircle className="h-3 w-3 animate-spin" />
-              <span>{intl.formatMessage({ id: "workspaceSidebar.connecting" })}</span>
-            </div>
-          )}
-        </TooltipTrigger>
-        <TooltipContent
-          side="right"
-          align="start"
-          sideOffset={6}
-          className="w-[min(24rem,calc(100vw-1rem))] max-w-[min(24rem,calc(100vw-1rem))] overflow-hidden px-3 py-2"
-        >
-          <div className="space-y-2">
-            <div className="text-ui-sm font-medium text-tooltip-foreground">
-              {intl.formatMessage({ id: "remote.connectionLog" })}
-            </div>
-            <div
-              ref={setLogViewportRef}
-              className="max-h-56 space-y-1 overflow-x-hidden overflow-y-auto font-mono text-ui-sm"
-            >
-              {logs.length > 0 ? (
-                logs.map((entry) => (
-                  <div key={entry.id} className="flex min-w-0 items-start leading-5">
-                    <span className="shrink-0 text-tooltip-foreground/60">{entry.timestamp}</span>
-                    <span
-                      className={cn(
-                        "mx-2 shrink-0",
-                        entry.level === "success"
-                          ? "text-success"
-                          : entry.level === "warn"
-                            ? "text-warning"
-                            : entry.level === "error"
-                              ? "text-destructive"
-                              : "text-tooltip-foreground/70",
-                      )}
-                    >
-                      [{entry.level.toUpperCase()}]
-                    </span>
-                    <span className="min-w-0 flex-1 break-all whitespace-pre-wrap text-tooltip-foreground">
-                      {entry.message}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <div className="text-tooltip-foreground/70">
-                  [INFO] {intl.formatMessage({ id: "remote.connectionLogEmpty" })}
-                </div>
-              )}
-            </div>
+    <Tooltip
+      placement="rightTop"
+      open={open}
+      onOpenChange={setOpen}
+      // 日志文本沿用 text-tooltip-foreground，气泡底色必须走 --color-tooltip 主题变量，
+      // 否则亮色主题下 antd 默认深色气泡会让深色文字不可读。
+      color="var(--color-tooltip)"
+      styles={{
+        container: {
+          width: "min(24rem, calc(100vw - 1rem))",
+          maxWidth: "min(24rem, calc(100vw - 1rem))",
+          padding: "0.5rem 0.75rem",
+        },
+      }}
+      title={
+        <div className="space-y-2">
+          <div className="text-ui-sm font-medium text-tooltip-foreground">
+            {intl.formatMessage({ id: "remote.connectionLog" })}
           </div>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+          <div
+            ref={setLogViewportRef}
+            className="max-h-56 space-y-1 overflow-x-hidden overflow-y-auto font-mono text-ui-sm"
+          >
+            {logs.length > 0 ? (
+              logs.map((entry) => (
+                <div key={entry.id} className="flex min-w-0 items-start leading-5">
+                  <span className="shrink-0 text-tooltip-foreground/60">{entry.timestamp}</span>
+                  <span
+                    className={cn(
+                      "mx-2 shrink-0",
+                      entry.level === "success"
+                        ? "text-success"
+                        : entry.level === "warn"
+                          ? "text-warning"
+                          : entry.level === "error"
+                            ? "text-destructive"
+                            : "text-tooltip-foreground/70",
+                    )}
+                  >
+                    [{entry.level.toUpperCase()}]
+                  </span>
+                  <span className="min-w-0 flex-1 break-all whitespace-pre-wrap text-tooltip-foreground">
+                    {entry.message}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="text-tooltip-foreground/70">
+                [INFO] {intl.formatMessage({ id: "remote.connectionLogEmpty" })}
+              </div>
+            )}
+          </div>
+        </div>
+      }
+    >
+      {children ? (
+        children
+      ) : (
+        // 远程 workspace 在后台重连时，用户之前只能看到“连接中”，
+        // 无法判断当前是否卡住、卡在哪一步。这里给连接中指示补充 hover 日志，
+        // 让用户在不打断流程的情况下看到实时进展。
+        <div
+          className="flex shrink-0 items-center gap-1 text-ui-base text-foreground-subtle"
+          aria-label={intl.formatMessage({
+            id: "workspaceSidebar.connecting",
+          })}
+        >
+          <LoaderCircle className="h-3 w-3 animate-spin" />
+          <span>{intl.formatMessage({ id: "workspaceSidebar.connecting" })}</span>
+        </div>
+      )}
+    </Tooltip>
   );
 }

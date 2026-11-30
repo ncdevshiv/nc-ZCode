@@ -30,12 +30,12 @@ export { WorkflowTimeline } from "./components/workflow-timeline/WorkflowTimelin
 export { buildWorkflowTimeline } from "./components/workflow-timeline/timeline-model.js";
 export type { WorkflowCausalityGraphData } from "./components/workflow-graph/types.js";
 export { workflowRunOverlay } from "./components/workflow-graph/run-status.js";
-export { TooltipProvider } from "./components/ui/tooltip.js";
 export { ServiceProvider } from "./hooks/useServices.js";
 export { PlatformProvider } from "./hooks/usePlatform.js";
 export { StoreProvider, useZCodeStore } from "./store/StoreProvider.js";
 export { TabStoreProvider } from "./store/TabStoreProvider.js";
 export { DiffsWorkerPoolProvider } from "./root/DiffsWorkerPoolProvider.js";
 export { ZCodeIntlProvider, useZCodeIntl } from "./i18n/IntlProvider.js";
+export { ZCodeXProvider } from "./x/ZCodeXProvider.js";
 export { Button } from "./components/ui/button.js";
 export { cn } from "./components/lib/utils.js";

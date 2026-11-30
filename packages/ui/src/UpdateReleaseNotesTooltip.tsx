@@ -1,12 +1,7 @@
 import type { ReactNode } from "react";
+import { Tooltip } from "antd";
 import { MessageResponse } from "@/components/ai-elements/message.js";
 import { cn } from "@/components/lib/utils.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
 
 export function UpdateReleaseNotesTooltip({
   children,
@@ -24,15 +19,20 @@ export function UpdateReleaseNotesTooltip({
   releaseNotesTitle: string;
 }) {
   return (
-    <TooltipProvider>
-      <Tooltip key={`${locale}:${releaseNotesTitle}`}>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          className="w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-2 rounded-xl border-popover-border bg-popover px-4 py-3 text-left text-popover-foreground shadow-md"
-        >
+    <Tooltip
+      key={`${locale}:${releaseNotesTitle}`}
+      placement="bottomLeft"
+      // 更新说明使用 popover 表面而非 tooltip 表面：卡片底 + 描边，与设置页浮层一致。
+      color="var(--color-popover)"
+      styles={{
+        container: {
+          maxWidth: "min(24rem, calc(100vw-2rem))",
+          border: "1px solid var(--color-border)",
+          boxShadow: "var(--shadow-md, 0 4px 12px rgb(0 0 0 / 0.12))",
+        },
+      }}
+      title={
+        <div className="flex w-96 max-w-full flex-col items-start gap-2 text-left text-popover-foreground">
           <div className="flex w-full min-w-0 items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="truncate text-ui-sm font-medium leading-5 text-foreground">
@@ -57,8 +57,10 @@ export function UpdateReleaseNotesTooltip({
               {releaseNotesMarkdown}
             </MessageResponse>
           </div>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+        </div>
+      }
+    >
+      {children}
+    </Tooltip>
   );
 }

@@ -33,7 +33,7 @@ pub fn server_info(options: &ServerOptions, version: &str, auth_required: bool) 
             "desktopContinuous": true,
             "websocketRpc": true,
             "processResourceTelemetry": true,
-            "remoteAccess": options.remote.is_some(),
+            "remoteAccess": false,
         },
     });
     if let Some(name) = &options.name {

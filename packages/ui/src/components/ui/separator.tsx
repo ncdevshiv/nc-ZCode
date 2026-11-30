@@ -1,3 +1,5 @@
+// antd 迁移说明：保留。button-group.tsx 内部依赖；token 化的细分隔线，
+// antd Divider 自带外边距/排版默认值，在密集布局中需要逐点覆盖。
 "use client";
 
 import * as React from "react";

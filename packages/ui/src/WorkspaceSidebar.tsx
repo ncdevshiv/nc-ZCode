@@ -60,16 +60,7 @@ import {
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown, Menu } from "antd";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { logger } from "@/logger.js";
 import { NewTaskButtonGroup } from "@/NewTaskButtonGroup.js";
@@ -150,6 +141,70 @@ function WorkspaceNewTaskTooltip({
     <ControlHintTooltip title={disabledReason}>
       <div>{children}</div>
     </ControlHintTooltip>
+  );
+}
+
+function ProjectAddMenu({
+  onOpenFolderFromWorkspaceMenu,
+  onOpenRemoteWorkspace,
+}: {
+  onOpenFolderFromWorkspaceMenu: () => void;
+  onOpenRemoteWorkspace?: () => void;
+}) {
+  const { intl } = useZCodeIntl();
+  // antd Dropdown 不向触发器注入 data-state，受控 open 维持「菜单展开时图标保持前景色」。
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <Dropdown
+      trigger={["click"]}
+      placement="bottomRight"
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      menu={{
+        items: [
+          {
+            key: "open-folder",
+            icon: <FolderOpen className="size-4" />,
+            label: intl.formatMessage({ id: "workspace.openFolder" }),
+          },
+          ...(onOpenRemoteWorkspace
+            ? [
+                {
+                  key: "open-remote",
+                  icon: <Cloud className="size-4" />,
+                  label: intl.formatMessage({ id: "remote.trigger" }),
+                },
+              ]
+            : []),
+        ],
+        onClick: ({ key }) => {
+          if (key === "open-folder") onOpenFolderFromWorkspaceMenu();
+          else if (key === "open-remote") onOpenRemoteWorkspace?.();
+        },
+      }}
+    >
+      {/* ControlHintTooltip 不转发 ref，Dropdown 触发器需可挂 ref 的元素。 */}
+      <span className="inline-flex">
+        <ControlHintTooltip
+          title={intl.formatMessage({
+            id: "workspaceSidebar.addProject",
+          })}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className={`text-foreground-subtle hover:text-foreground${menuOpen ? " text-foreground" : ""}`}
+            aria-label={intl.formatMessage({
+              id: "workspaceSidebar.addProject",
+            })}
+            data-testid={TID_PROJECT_ADD}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </ControlHintTooltip>
+      </span>
+    </Dropdown>
   );
 }
 export { applyWorkspaceTriggerSelection } from "@/WorkspaceSidebar/workspaceSidebarSelection.js";
@@ -1119,13 +1174,90 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
               </ControlHintTooltip>
             ) : null}
             {showTaskViewFilter ? (
-              <DropdownMenu>
-                <ControlHintTooltip
-                  title={intl.formatMessage({
-                    id: "workspaceSidebar.taskViewOptions",
-                  })}
-                >
-                  <DropdownMenuTrigger asChild>
+              <Dropdown
+                trigger={["click"]}
+                placement="bottomRight"
+                menu={{
+                  // 两组独立单选：selectedKeys 取并集，点击仍自动关闭（非 multiple）。
+                  selectable: true,
+                  selectedKeys: [
+                    ...(showWorkspaceViewOptions ? [workspaceTaskViewValue] : []),
+                    ...(showTaskSortOptions ? [taskSortBy] : []),
+                  ],
+                  items: [
+                    ...(showWorkspaceViewOptions
+                      ? [
+                          {
+                            type: "group" as const,
+                            label: intl.formatMessage({
+                              id: "workspaceSidebar.organize",
+                            }),
+                            children: [
+                              {
+                                key: "project",
+                                icon: <Folder className="size-4" />,
+                                label: intl.formatMessage({
+                                  id: "workspaceSidebar.viewByWorkspace",
+                                }),
+                              },
+                              {
+                                key: "chronological",
+                                icon: <Clock3 className="size-4" />,
+                                label: intl.formatMessage({
+                                  id: "workspaceSidebar.organizeChronologicalList",
+                                }),
+                              },
+                            ],
+                          },
+                        ]
+                      : []),
+                    ...(showWorkspaceViewOptions && showTaskSortOptions
+                      ? [{ type: "divider" as const }]
+                      : []),
+                    ...(showTaskSortOptions
+                      ? [
+                          {
+                            type: "group" as const,
+                            label: intl.formatMessage({
+                              id: "workspaceSidebar.sortBy",
+                            }),
+                            children: [
+                              {
+                                key: "updated",
+                                icon: <MessageCircleCheck className="size-4" />,
+                                label: intl.formatMessage({
+                                  id: "workspaceSidebar.sortByUpdated",
+                                }),
+                              },
+                              {
+                                key: "created",
+                                icon: <MessageCirclePlus className="size-4" />,
+                                label: intl.formatMessage({
+                                  id: "workspaceSidebar.sortByCreated",
+                                }),
+                              },
+                            ],
+                          },
+                        ]
+                      : []),
+                  ],
+                  onSelect: ({ key }) => {
+                    const value = String(key);
+                    if (value === "project" || value === "chronological") {
+                      handleWorkspaceTaskViewChange(value);
+                    } else if (value === "updated" || value === "created") {
+                      setTaskSortBy(value);
+                    }
+                  },
+                }}
+              >
+                {/* ControlHintTooltip 不转发 ref，Dropdown 触发器需可挂 ref 的元素。 */}
+                <span className="inline-flex shrink-0">
+                  <ControlHintTooltip
+                    title={intl.formatMessage({
+                      id: "workspaceSidebar.taskViewOptions",
+                    })}
+                  >
                     <Button
                       type="button"
                       variant="ghost"
@@ -1137,70 +1269,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
                     >
                       <ListFilter className="size-3.5" />
                     </Button>
-                  </DropdownMenuTrigger>
-                </ControlHintTooltip>
-                <DropdownMenuContent align="end" className="w-48 min-w-48">
-                  {showWorkspaceViewOptions ? (
-                    <>
-                      <DropdownMenuLabel>
-                        {intl.formatMessage({
-                          id: "workspaceSidebar.organize",
-                        })}
-                      </DropdownMenuLabel>
-                      <DropdownMenuRadioGroup
-                        value={workspaceTaskViewValue}
-                        onValueChange={handleWorkspaceTaskViewChange}
-                      >
-                        <DropdownMenuRadioItem value="project">
-                          <Folder className="size-4" />
-                          {intl.formatMessage({
-                            id: "workspaceSidebar.viewByWorkspace",
-                          })}
-                        </DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="chronological">
-                          <Clock3 className="size-4" />
-                          {intl.formatMessage({
-                            id: "workspaceSidebar.organizeChronologicalList",
-                          })}
-                        </DropdownMenuRadioItem>
-                      </DropdownMenuRadioGroup>
-                    </>
-                  ) : null}
-                  {showWorkspaceViewOptions && showTaskSortOptions ? (
-                    <DropdownMenuSeparator />
-                  ) : null}
-                  {showTaskSortOptions ? (
-                    <>
-                      <DropdownMenuLabel>
-                        {intl.formatMessage({
-                          id: "workspaceSidebar.sortBy",
-                        })}
-                      </DropdownMenuLabel>
-                      <DropdownMenuRadioGroup
-                        value={taskSortBy}
-                        onValueChange={(value) => {
-                          if (value === "created" || value === "updated") {
-                            setTaskSortBy(value);
-                          }
-                        }}
-                      >
-                        <DropdownMenuRadioItem value="updated">
-                          <MessageCircleCheck className="size-4" />
-                          {intl.formatMessage({
-                            id: "workspaceSidebar.sortByUpdated",
-                          })}
-                        </DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="created">
-                          <MessageCirclePlus className="size-4" />
-                          {intl.formatMessage({
-                            id: "workspaceSidebar.sortByCreated",
-                          })}
-                        </DropdownMenuRadioItem>
-                      </DropdownMenuRadioGroup>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  </ControlHintTooltip>
+                </span>
+              </Dropdown>
             ) : null}
             {showArchivedTasks ? (
               <div
@@ -1283,21 +1354,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
                 }}
               />
             </WorkspaceNewTaskTooltip>
-            <Button
-              variant="ghost"
-              onClick={onOpenCommandCenter}
-              data-icon="inline-start"
-              size="lg"
-              className="w-full justify-start gap-2 text-foreground hover:bg-surface-hover hover:text-foreground"
-            >
-              <Search className="size-4" />
-              <span className="min-w-0 flex-1 truncate text-left">
-                {intl.formatMessage({ id: "commandCenter.open" })}
-              </span>
-              <span className="ml-auto shrink-0 text-ui-xs font-normal text-foreground-subtlest">
-                {commandCenterShortcutLabel}
-              </span>
-            </Button>
             {/* 远程入口展示策略统一走 useRemoteConnectionEntryVisibility，避免与其他入口出现分叉。*/}
             {/* {showRemoteConnectionEntry ? (
               <SSHDialog
@@ -1316,36 +1372,48 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
                 }
               />
             ) : null} */}
-            <Button
-              variant="ghost"
-              onClick={handleOpenAutomationsMain}
-              data-icon="inline-start"
-              data-testid={TID_AUTOMATIONS_OPEN}
-              size="lg"
-              aria-pressed={automationsActive}
-              className={cn(
-                "w-full justify-start gap-2 text-foreground hover:bg-surface-hover hover:text-foreground",
-                automationsActive && "bg-selected text-foreground",
-              )}
-            >
-              <CalendarClock className="size-4" />
-              {intl.formatMessage({ id: "workspace.openScheduledSettings" })}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={handleOpenPluginStoreMain}
-              data-icon="inline-start"
-              data-testid="plugin-store-sidebar-open"
-              size="lg"
-              aria-pressed={pluginStoreActive}
-              className={cn(
-                "w-full justify-start gap-2 text-foreground hover:bg-surface-hover hover:text-foreground",
-                pluginStoreActive && "bg-selected text-foreground",
-              )}
-            >
-              <Blocks className="size-4" />
-              {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
-            </Button>
+            {/* 主要导航区按 Ant Design Pro 侧栏约定收敛为 antd Menu；
+                任务/会话列表仍是自定义 DnD 区，不在此列。 */}
+            <Menu
+              mode="inline"
+              selectedKeys={[
+                ...(automationsActive ? ["automations"] : []),
+                ...(pluginStoreActive ? ["plugin-store"] : []),
+              ]}
+              items={[
+                {
+                  key: "command-center",
+                  icon: <Search className="size-4" />,
+                  label: intl.formatMessage({ id: "commandCenter.open" }),
+                  extra: (
+                    <span className="text-ui-xs font-normal text-foreground-subtlest">
+                      {commandCenterShortcutLabel}
+                    </span>
+                  ),
+                },
+                {
+                  key: "automations",
+                  icon: <CalendarClock className="size-4" />,
+                  label: intl.formatMessage({ id: "workspace.openScheduledSettings" }),
+                  "data-testid": TID_AUTOMATIONS_OPEN,
+                },
+                {
+                  key: "plugin-store",
+                  icon: <Blocks className="size-4" />,
+                  label: intl.formatMessage({ id: "workspace.openPluginsSettings" }),
+                  "data-testid": "plugin-store-sidebar-open",
+                },
+              ]}
+              onClick={({ key }) => {
+                if (key === "command-center") {
+                  onOpenCommandCenter();
+                } else if (key === "automations") {
+                  handleOpenAutomationsMain();
+                } else if (key === "plugin-store") {
+                  handleOpenPluginStoreMain();
+                }
+              }}
+            />
           </div>
 
           <div className="relative flex min-h-0 flex-1 flex-col">
@@ -1447,44 +1515,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
                               onOpenChange={handleProjectSectionOpenChange}
                               testId={TID_PROJECT_SECTION}
                               action={
-                                <DropdownMenu>
-                                  <ControlHintTooltip
-                                    title={intl.formatMessage({
-                                      id: "workspaceSidebar.addProject",
-                                    })}
-                                  >
-                                    <DropdownMenuTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="text-foreground-subtle hover:text-foreground data-[state=open]:text-foreground"
-                                        aria-label={intl.formatMessage({
-                                          id: "workspaceSidebar.addProject",
-                                        })}
-                                        data-testid={TID_PROJECT_ADD}
-                                      >
-                                        <Plus className="size-3.5" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                  </ControlHintTooltip>
-                                  <DropdownMenuContent align="end" className="min-w-44">
-                                    <DropdownMenuItem onSelect={onOpenFolderFromWorkspaceMenu}>
-                                      <FolderOpen className="size-4" />
-                                      {intl.formatMessage({
-                                        id: "workspace.openFolder",
-                                      })}
-                                    </DropdownMenuItem>
-                                    {onOpenRemoteWorkspace ? (
-                                      <DropdownMenuItem onSelect={onOpenRemoteWorkspace}>
-                                        <Cloud className="size-4" />
-                                        {intl.formatMessage({
-                                          id: "remote.trigger",
-                                        })}
-                                      </DropdownMenuItem>
-                                    ) : null}
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
+                                <ProjectAddMenu
+                                  onOpenFolderFromWorkspaceMenu={onOpenFolderFromWorkspaceMenu}
+                                  onOpenRemoteWorkspace={onOpenRemoteWorkspace}
+                                />
                               }
                             >
                               {projectWorkspaceTabs.length === 0 ? (
@@ -1643,7 +1677,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebarComponent({
           </div>
 
           <WorkspaceSidebarFooter
-            className="pr-3"
+            // Pro 侧栏约定：用户区与会话列表之间用发丝线分区；
+            // Settings 复用同一 footer 但不传此 className，保持其原样。
+            className="border-t border-border/50 pr-3 pt-3"
             theme={theme}
             localeMenuValue={localeMenuValue}
             onLocaleChange={handleLocaleChange}

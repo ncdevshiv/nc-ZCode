@@ -4,6 +4,7 @@ import type { ProviderFamilyDomain } from "./model-provider-family.js";
 import type { ProviderFamilyConnectionSelectionSettings } from "./provider-family-connection-selection.js";
 import type { ZCodeProvider } from "./zcode-task-types-core.js";
 import type { WorkspacePurpose } from "./workspacePurpose.js";
+import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
 
 // ── Domain types ──
@@ -311,6 +312,11 @@ export interface AppSettings {
   askUserQuestionAutoResolutionEnabled?: boolean;
   /** 是否完整保留 Model I/O；开启后不轮转、不限额重置、不压缩或裁剪，鉴权信息仍会脱敏。 */
   modelIoFullRetentionEnabled?: boolean;
+  /**
+   * 用户选的动态工作流模式（docs/dynamic-workflow/launch.md「The user's choice」）。缺席 = 跟随服务端
+   * 提供的模式；只在功能已提供时生效。选回提供的模式时删除该字段，未改动的安装继续跟随服务端翻转。
+   */
+  dynamicWorkflowMode?: DynamicWorkflowMode;
   /** 设置页中每个 Provider Family 当前唯一的结构化连接选择。 */
   providerFamilyConnectionSelections?: ProviderFamilyConnectionSelectionSettings;
   /** 用户通过 WelcomeScreen 成功连接后确认的 ZAI / BigModel provider family 运行域。 */
@@ -323,6 +329,14 @@ export interface AppSettings {
   nativeSearchEnhancementsEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */
   memoryEnabled?: boolean;
+  /** 本地向量库（zvec + 自托管 EmbeddingGemma）；默认开启。specs/zvec-vector-store.md */
+  zvecEnabled?: boolean;
+  /** 本地嵌入模型标识；默认 embeddinggemma-300m。 */
+  zvecEmbeddingModel?: string;
+  /** 是否自动索引工作区文本文件；默认开启。 */
+  zvecAutoIndexWorkspaceFiles?: boolean;
+  /** 是否自动索引已结束会话的轮次；默认开启。 */
+  zvecAutoIndexSessions?: boolean;
   onboardingOccupation?:
     | "office"
     | "developer"

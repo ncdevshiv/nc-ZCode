@@ -7,6 +7,7 @@ import {
   ZCodeIntlProvider,
   generateMobileDeviceFingerprint,
   getBrowserUseLifecycleController,
+  logger,
   playTaskNotificationSound,
   setStreamClientId,
   type Theme,
@@ -14,10 +15,7 @@ import {
 import "@zcode/ui/styles.css";
 import { connectViaWebSocket } from "@zcode/client";
 import { createWebAuthService } from "./auth/webAuthService.js";
-import {
-  resolveWebCommunityUrl,
-  resolveWebHelpConfig,
-} from "./communityUrl.js";
+import { resolveWebCommunityUrl, resolveWebHelpConfig } from "./communityUrl.js";
 import {
   ConversationShareLandingLoader,
   ConversationShareLandingStatus,
@@ -35,20 +33,25 @@ import type {
   BrowserRecordingOptions,
   ChromeBrowserDataImportResult,
   DockerContainerInfo,
+  EditorInfo,
+  GortexActionResult,
+  GortexStatus,
   IPlatformService,
   Locale,
+  PostUpdateReleaseNotesPayload,
   RemoteConnectionRuntimeLog,
   RemoteSessionClosedEvent,
   RemoteTarget,
   SaveFileResult,
   SSHConfigAliasOption,
+  UpdateCheckResultPayload,
+  UpdateStatePayload,
   WSLDistro,
+  ZcorpStateResult,
 } from "@zcode/shared";
 import { WEB_DEFAULT_THEME, resolveWebInitialTheme } from "./webThemeSeed.js";
 
-function resolveWebThemePreference(
-  defaultTheme: Theme = WEB_DEFAULT_THEME,
-): Theme {
+function resolveWebThemePreference(defaultTheme: Theme = WEB_DEFAULT_THEME): Theme {
   const saved = localStorage.getItem("zcode-theme");
   return resolveWebInitialTheme({ storedTheme: saved, defaultTheme });
 }
@@ -79,21 +82,13 @@ function resolveWebThemePreference(
           ? "zai-light"
           : saved;
   document.documentElement.classList.toggle("dark", resolved === "dark");
-  document.documentElement.classList.toggle(
-    "theme-zai-light",
-    appliedTheme === "zai-light",
-  );
-  document.documentElement.classList.toggle(
-    "theme-zai-dark",
-    appliedTheme === "zai-dark",
-  );
+  document.documentElement.classList.toggle("theme-zai-light", appliedTheme === "zai-light");
+  document.documentElement.classList.toggle("theme-zai-dark", appliedTheme === "zai-dark");
   // 恢复用户上次激活的自定义主题（运行时注入层）；主题定义由 ThemeStudio 管理。
   {
     let activeCustomThemeId: string | null = null;
     try {
-      activeCustomThemeId = window.localStorage.getItem(
-        "zcode-active-custom-theme",
-      );
+      activeCustomThemeId = window.localStorage.getItem("zcode-active-custom-theme");
     } catch {
       activeCustomThemeId = null;
     }
@@ -112,10 +107,7 @@ function resolveWebThemePreference(
             })
           : undefined;
         if (definition) {
-          document.documentElement.setAttribute(
-            "data-zcode-theme",
-            activeCustomThemeId,
-          );
+          document.documentElement.setAttribute("data-zcode-theme", activeCustomThemeId);
           const styleElement = document.createElement("style");
           styleElement.id = "zcode-runtime-theme";
           document.head.append(styleElement);
@@ -152,20 +144,14 @@ interface WebBootstrapResult {
 
 async function renderConversationSharePage(): Promise<void> {
   // Ã©Â¡ÂµÃ©ÂÂ¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã¨Â·Å¸Ã©Å¡ÂÃ¨Â·Â¯Ã¥Â¾â€žÃ¥â€°ÂÃ§Â¼â‚¬Ã¯Â¼Å¡/cn/share Ã¤Â¸Â­Ã¦â€“â€¡Ã¯Â¼Å’Ã¨Â£Â¸ /share Ã¨â€¹Â±Ã¦â€“â€¡Ã£â‚¬â€š
-  const routeLocale = resolveConversationShareRouteLocale(
-    window.location.pathname,
-  );
+  const routeLocale = resolveConversationShareRouteLocale(window.location.pathname);
   // index.html Ã¥â€ºÂºÃ¥Â®Å¡ lang="en"Ã¯Â¼â€ºÃ¤Â¸ÂÃ¥ÂÅ’Ã¦Â­Â¥Ã¤Â¼Å¡Ã¨Â®Â©Ã¤Â¸Â­Ã¦â€“â€¡Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¯Â¹Ã¦â€”Â Ã©Å¡Å“Ã§Â¢ÂÃ¤Â¸Å½Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã§Â¿Â»Ã¨Â¯â€˜Ã©Æ’Â½Ã¦Å Â¥Ã©â€â„¢Ã¨Â¯Â­Ã¨Â¨â‚¬Ã£â‚¬â€š
   document.documentElement.lang = routeLocale;
   // Ã¥Ë†â€ Ã¤ÂºÂ«Ã©Â¡ÂµÃ¥Â¿â€¦Ã©Â¡Â»Ã¨Â®Â¾Ã§Â½Â® titleÃ¯Â¼Å¡Ã¥ÂÂ¦Ã¥Ë†â„¢Ã¦ÂµÂÃ¨Â§Ë†Ã¥â„¢Â¨Ã¦Â â€¡Ã§Â­Â¾Ã¥ÂÂªÃ¦ËœÂ¾Ã§Â¤Âº index.html Ã§Å¡â€žÃ©â‚¬Å¡Ã§â€Â¨Ã¦Â â€¡Ã©Â¢ËœÃ£â‚¬â€š
   // Ã¤Â¼Å¡Ã¨Â¯ÂÃ¦Â â€¡Ã©Â¢ËœÃ¨Â¦ÂÃ§Â­â€° preview Ã¥Å Â Ã¨Â½Â½Ã¥Â®Å’Ã¯Â¼Å’Ã¥â€¦Ë†Ã§Â»â„¢Ã¤Â¸â‚¬Ã¤Â¸ÂªÃ¨Â¯Â­Ã¨Â¨â‚¬Ã¦Â­Â£Ã§Â¡Â®Ã§Å¡â€žÃ¥â€¦Å“Ã¥Âºâ€¢Ã£â‚¬â€š
   document.title =
-    routeLocale === "zh-CN"
-      ? "ZCode Ã¤Â¼Å¡Ã¨Â¯ÂÃ¥Ë†â€ Ã¤ÂºÂ«"
-      : "ZCode Conversation Share";
-  const shareCode = resolveConversationShareCodeFromPath(
-    window.location.pathname,
-  );
+    routeLocale === "zh-CN" ? "ZCode Ã¤Â¼Å¡Ã¨Â¯ÂÃ¥Ë†â€ Ã¤ÂºÂ«" : "ZCode Conversation Share";
+  const shareCode = resolveConversationShareCodeFromPath(window.location.pathname);
   if (!shareCode) {
     root.render(
       <ConversationShareLandingStatus
@@ -177,11 +163,9 @@ async function renderConversationSharePage(): Promise<void> {
   }
 
   const endpointOrigin =
-    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") ||
-    window.location.origin;
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
   const mockMode =
-    import.meta.env.DEV &&
-    import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
+    import.meta.env.DEV && import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
   // Share Ã¥Å Â Ã¨Â½Â½Ã¥Â¤Â±Ã¨Â´Â¥Ã¤Â¸ÂÃ¨Æ’Â½Ã¥ÂÂªÃ¦Å“â€°Ã©â‚¬Å¡Ã§â€Â¨ network Ã¦â€“â€¡Ã¦Â¡Ë†Ã¯Â¼Å¡Ã©Å“â‚¬Ã¨Â¦ÂÃ¥Å’ÂºÃ¥Ë†â€  mockÃ£â‚¬Âendpoint Ã©â€¦ÂÃ§Â½Â®Ã¦Ë†â€“Ã¨Â·Â¨Ã¥Å¸Å¸ fetchÃ£â‚¬â€š
   // Ã¨Â¿â„¢Ã©â€¡Å’Ã¥ÂÂªÃ¨Â®Â°Ã¥Â½â€¢Ã¨Â¿ÂÃ¨Â¡Å’Ã¦â€”Â¶Ã¨Â·Â¯Ã§â€Â±Ã¤Â¸Å½ endpointÃ¯Â¼Å’Ã¤Â¸ÂÃ¨Â®Â°Ã¥Â½â€¢Ã¥Â®Å’Ã¦â€¢Â´ pathnameÃ¯Â¼Å’Ã©ÂÂ¿Ã¥â€¦ÂÃ¦Å Å  share code Ã¥â€ â„¢Ã¥â€¦Â¥Ã¦â€”Â¥Ã¥Â¿â€”Ã£â‚¬â€š
   console.info("[conversation-share-web]", "preview_runtime_initialized", {
@@ -198,8 +182,7 @@ async function renderConversationSharePage(): Promise<void> {
         baseUrl: `${endpointOrigin}/api/v1`,
       });
   const getMockToken = () =>
-    mockMode &&
-    window.sessionStorage.getItem("zcode:share:mock-auth") === "owner"
+    mockMode && window.sessionStorage.getItem("zcode:share:mock-auth") === "owner"
       ? "mock-owner-token"
       : null;
   const onLogout = () => {
@@ -241,9 +224,7 @@ function createWebPlatform(): IPlatformService {
     selectFiles: () => Promise.resolve([]),
     getPathForFile: () => null,
     createTempTextAttachment: () =>
-      Promise.reject(
-        new Error("Temporary text attachments require a desktop host"),
-      ),
+      Promise.reject(new Error("Temporary text attachments require a desktop host")),
     onRemoteConnectionLog: () => () => {},
     onRemoteSessionClosed: () => () => {},
     // Web Ã§Â«Â¯Ã¦â€”Â Ã¥Â¤Å¡Ã§Âªâ€”Ã¥ÂÂ£Ã§Â®Â¡Ã§Ââ€
@@ -288,8 +269,7 @@ function createWebPlatform(): IPlatformService {
       window.open(feedbackUrl, "_blank", "noopener,noreferrer");
     },
     openCommunity: async () => {
-      const locale =
-        document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
+      const locale = document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
       const communityUrl = await resolveWebCommunityUrl(locale);
       if (!communityUrl) {
         return;
@@ -302,8 +282,7 @@ function createWebPlatform(): IPlatformService {
     },
     openInFileManager: () =>
       Promise.resolve({ success: false, error: "Not supported in web mode" }),
-    openExternalFile: () =>
-      Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    openExternalFile: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
     registerOAuthState: (_payload) => {},
     onOAuthCallback: () => () => {},
     onPaymentCallback: () => () => {},
@@ -346,8 +325,7 @@ function createWebPlatform(): IPlatformService {
     onOpenWorkspace: () => () => {},
     onWindowFullscreenChanged: () => () => {},
     onTaskNotificationClick: () => () => {},
-    exportLogs: () =>
-      Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    exportLogs: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
     captureWindowScreenshot: () => Promise.resolve(null),
     importChromeBrowserData: (_options) =>
       Promise.resolve({
@@ -372,8 +350,7 @@ function createWebPlatform(): IPlatformService {
     getUpdateState: () => Promise.resolve({ kind: "idle", enabled: true }),
     downloadUpdate: () => Promise.resolve(),
     cancelUpdateDownload: () => Promise.resolve(),
-    getDesktopSessionActivity: () =>
-      Promise.resolve({ runningAgentSessionCount: 0 }),
+    getDesktopSessionActivity: () => Promise.resolve({ runningAgentSessionCount: 0 }),
     getDesktopZoomLevel: () => Promise.resolve({ zoomLevel: 0 }),
     onDesktopZoomLevelChanged: () => () => {},
     onPostUpdateReleaseNotes: () => () => {},
@@ -381,8 +358,10 @@ function createWebPlatform(): IPlatformService {
     skipUpdateVersion: () => Promise.resolve(),
     quitAndInstallUpdate: () => Promise.resolve(),
     getInstalledEditors: () => Promise.resolve([]),
-    openInEditor: () =>
-      Promise.resolve({ success: false, error: "Not supported in web mode" }),
+    // 纯 Web 不提供 zcorpGetState/zcorpSaveState：拒绝必须以“方法不存在”表达，让
+    // ZCorpSection.load 跳过可选方法守卫、走文档要求的 127.0.0.1:4173 HTTP 回退；
+    // available:false 只保留给“工作区确实没有组织状态”的权威回答，不能在此伪造。
+    openInEditor: () => Promise.resolve({ success: false, error: "Not supported in web mode" }),
     executeDesktopCommand: () => Promise.resolve(),
     setApplicationLocale: (_locale) => Promise.resolve(),
     setTitleBarTheme: () => Promise.resolve(),
@@ -403,10 +382,7 @@ function createWebPlatform(): IPlatformService {
   };
 }
 
-type TauriInvoke = (
-  command: string,
-  args?: Record<string, unknown>,
-) => Promise<unknown>;
+type TauriInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 interface TauriDragDropEventPayload {
   type?: string;
   paths?: string[];
@@ -430,6 +406,30 @@ type MigrateLegacyCommonMcpResult = Awaited<
 type CreateTempTextAttachmentResult = Awaited<
   ReturnType<NonNullable<IPlatformService["createTempTextAttachment"]>>
 >;
+
+// 使用 @zcode/ui 公共入口导出的共享 logger：生产构建下 logger 自动 no-op，
+// 避免错误形状诊断拖慢渲染主线程，这正是此处期望的性能行为。
+function logNcuiShapeFault(command: string, detail: string): void {
+  logger.warn("[ncui-shape-fault]", command, detail);
+}
+
+// 编辑器条目的判别式：只接受声明形状的纯对象，杜绝任意 truthy 值进入 editors.map。
+function isEditorInfoLike(value: unknown): value is EditorInfo {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === "string" &&
+    typeof record.name === "string" &&
+    typeof record.iconDataUrl === "string"
+  );
+}
+
+// 发布说明必须有字符串 version 判别字段；truthy 哨兵不得伪造 "release notes received"。
+function isPostUpdateReleaseNotesPayload(value: unknown): value is PostUpdateReleaseNotesPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.version === "string" && record.version.length > 0;
+}
 function tauriInvoke(): TauriInvoke | null {
   const tauri = (globalThis as { __TAURI__?: TauriGlobal }).__TAURI__;
   return tauri?.core?.invoke ?? null;
@@ -460,16 +460,11 @@ function desktopKind(): DesktopKind {
 }
 
 interface DesktopEventListen {
-  listen: <T>(
-    name: string,
-    handler: (event: { payload: T }) => void,
-  ) => Promise<() => void>;
+  listen: <T>(name: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
 }
 
 function desktopEvent(): DesktopEventListen | null {
-  const tauri = (
-    globalThis as { __TAURI__?: { event?: DesktopEventListen } }
-  ).__TAURI__;
+  const tauri = (globalThis as { __TAURI__?: { event?: DesktopEventListen } }).__TAURI__;
   if (desktopKind() === "tauri" && tauri?.event?.listen) return tauri.event;
   if (desktopKind() !== "ncui") return null;
   // NC-UI can now deliver application-defined events (Runtime::emit /
@@ -479,14 +474,26 @@ function desktopEvent(): DesktopEventListen | null {
   return { listen: async () => () => {} };
 }
 
+// NC-UI 不支持的命令必须拒绝，不能解析为形似结果的哨兵对象：
+// 解析值按契约代表成功，{unsupported, reason} 会被调用方误当成数据使用
+// （发布说明误报、editors.map 崩溃）。参见 specs/ncui-desktop-runtime.md §5。
 function ncuiUnsupported(command: string, reason: string): Promise<unknown> {
-  return Promise.resolve({ unsupported: command, reason });
+  const error = new Error(`NC-UI unsupported command: ${command} (${reason})`) as Error & {
+    code: string;
+    command: string;
+    reason: string;
+  };
+  error.code = "ncui_unsupported";
+  error.command = command;
+  error.reason = reason;
+  return Promise.reject(error);
 }
 
 /**
  * Translate the Tauri-shaped command names used by IPlatformService into
- * NC-UI's built-in actions. Capabilities NC-UI does not have resolve to a
- * named sentinel instead of a fake success; see docs/ncui-runtime-gaps.md.
+ * NC-UI's built-in actions. Capabilities NC-UI does not have REJECT with a
+ * named error instead of resolving a fake success; see docs/ncui-runtime-gaps.md
+ * and specs/ncui-desktop-runtime.md §5.
  */
 function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
   const bridge = ncuiBridge();
@@ -494,10 +501,12 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
   if (!invokeBridge) {
     return Promise.reject(new Error("ncui bridge unavailable"));
   }
-  const call = (name: string, payload: Record<string, unknown> = {}) =>
-    invokeBridge(name, payload);
+  const call = (name: string, payload: Record<string, unknown> = {}) => invokeBridge(name, payload);
   switch (command) {
     case "zcode.backend_origin":
+    // ZCorp 的 NC-UI 动作名必须是小写（docs/ncui-runtime-gaps.md:97）。
+    case "zcode.zcorp_get_state":
+    case "zcode.zcorp_save_state":
     case "get_device_id":
     case "app_version":
     case "platform_info":
@@ -559,9 +568,7 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
         text: typeof args?.text === "string" ? args.text : "",
       });
     case "clipboard_read_text":
-      return call("clipboard.read_text", {}).then(
-        (raw) => (raw as { text?: unknown })?.text ?? "",
-      );
+      return call("clipboard.read_text", {}).then((raw) => (raw as { text?: unknown })?.text ?? "");
     case "show_task_notification":
       return call("notifications.show", {
         title: typeof args?.title === "string" ? args.title : "ZCode",
@@ -579,9 +586,7 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
         consent: true,
       });
     case "deep_link_current":
-      return call("app.link", {}).then((raw) =>
-        typeof raw === "string" ? raw : null,
-      );
+      return call("app.link", {}).then((raw) => (typeof raw === "string" ? raw : null));
     case "window_minimize":
       return call("window_state", { minimized: true });
     case "window_hide":
@@ -592,16 +597,12 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
       return call("close_window", {});
     case "window_toggle_maximize":
       return call("window_state", {}).then((raw) => {
-        const maximized = Boolean(
-          (raw as { state?: { maximized?: boolean } })?.state?.maximized,
-        );
+        const maximized = Boolean((raw as { state?: { maximized?: boolean } })?.state?.maximized);
         return call("window_state", { maximized: !maximized });
       });
     case "get_desktop_window_chrome_state":
       return call("window_state", {}).then((raw) => ({
-        isMaximized: Boolean(
-          (raw as { state?: { maximized?: boolean } })?.state?.maximized,
-        ),
+        isMaximized: Boolean((raw as { state?: { maximized?: boolean } })?.state?.maximized),
         supportsNativeRoundedCorners: false,
       }));
     case "desktop_command": {
@@ -614,10 +615,7 @@ function ncuiInvoke(command: string, args?: Record<string, unknown>): Promise<un
       const target = mapped[requested];
       return target
         ? ncuiInvoke(target, {})
-        : ncuiUnsupported(
-            command,
-            `desktop command ${requested} has no NC-UI native surface`,
-          );
+        : ncuiUnsupported(command, `desktop command ${requested} has no NC-UI native surface`);
     }
     default:
       return ncuiUnsupported(
@@ -664,8 +662,7 @@ function primeDesktopDeviceId(): Promise<string> {
   )
     .then((value) => {
       const normalized = typeof value === "string" ? value.trim() : "";
-      desktopDeviceId =
-        normalized.length > 0 ? normalized : generateMobileDeviceFingerprint();
+      desktopDeviceId = normalized.length > 0 ? normalized : generateMobileDeviceFingerprint();
       return desktopDeviceId;
     })
     .catch(() => {
@@ -693,6 +690,58 @@ function createDesktopPlatform(): IPlatformService {
   const invoke = desktopInvoke();
   if (!invoke) return createWebPlatform();
   const base = createWebPlatform();
+  // ZCorp IPC 按运行时选择命令名：NC-UI 用小写动作名，Tauri 用 shared/channels.ts 的通道名。
+  const zcorpGetCommand =
+    desktopKind() === "ncui" ? "zcode.zcorp_get_state" : "zcode:zcorp-get-state";
+  const zcorpSaveCommand =
+    desktopKind() === "ncui" ? "zcode.zcorp_save_state" : "zcode:zcorp-save-state";
+  // 错误形状一律失败关闭：board.claims 必须是数组，绝不把对象哨兵交给 UI 的 claim.map。
+  const normalizeZcorpResult = (raw: unknown, command: string): ZcorpStateResult => {
+    if (typeof raw !== "object" || raw === null) {
+      logNcuiShapeFault(command, "expected object result");
+      return { available: false };
+    }
+    const source = raw as Record<string, unknown>;
+    const result: ZcorpStateResult = {
+      available: typeof source.available === "boolean" ? source.available : false,
+    };
+    if (typeof source.error === "string") result.error = source.error;
+    if (typeof source.workspacePath === "string") result.workspacePath = source.workspacePath;
+    if (source.settings !== undefined) result.settings = source.settings;
+    if (Array.isArray(source.departments))
+      result.departments = source.departments as ZcorpStateResult["departments"];
+    if (Array.isArray(source.employees))
+      result.employees = source.employees as ZcorpStateResult["employees"];
+    const rawBoard = source.board;
+    if (rawBoard !== undefined) {
+      const arrayOrEmpty = (value: unknown): Array<Record<string, unknown>> =>
+        Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [];
+      if (typeof rawBoard !== "object" || rawBoard === null) {
+        logNcuiShapeFault(command, "board is not an object");
+        result.board = {
+          claims: [],
+          agreements: [],
+          escalations: [],
+          knocks: [],
+        };
+      } else {
+        const board = rawBoard as Record<string, unknown>;
+        if (!Array.isArray(board.claims)) {
+          // 关键不变量：claims 必须是数组；错误形状时失败关闭为 []（spec §5 / F1 同类）。
+          logNcuiShapeFault(command, "board.claims is not an array");
+        }
+        result.board = {
+          claims: Array.isArray(board.claims)
+            ? (board.claims as NonNullable<ZcorpStateResult["board"]>["claims"])
+            : [],
+          agreements: arrayOrEmpty(board.agreements),
+          escalations: arrayOrEmpty(board.escalations),
+          knocks: arrayOrEmpty(board.knocks),
+        };
+      }
+    }
+    return result;
+  };
   const deepLinkListeners = new Set<(url: URL) => void>();
   const normalizeDeepLinkPath = (pathname: string): string => {
     const withoutTrailingSlash = pathname.replace(/\/+$/, "");
@@ -745,10 +794,7 @@ function createDesktopPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenDesktopCommand = (
-    command: string,
-    callback: () => void,
-  ): (() => void) => {
+  const listenDesktopCommand = (command: string, callback: () => void): (() => void) => {
     const event = desktopEvent();
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -767,10 +813,7 @@ function createDesktopPlatform(): IPlatformService {
       unlisten?.();
     };
   };
-  const listenTauriEvent = <T,>(
-    name: string,
-    handler: (payload: T) => void,
-  ): (() => void) => {
+  const listenTauriEvent = <T,>(name: string, handler: (payload: T) => void): (() => void) => {
     const event = desktopEvent();
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -806,17 +849,10 @@ function createDesktopPlatform(): IPlatformService {
         options?: unknown;
       };
     }>("zcode:browser-use-lifecycle-request", (payload) => {
-      const requestId =
-        typeof payload?.requestId === "string" ? payload.requestId : "";
+      const requestId = typeof payload?.requestId === "string" ? payload.requestId : "";
       if (!requestId) return;
-      const method =
-        typeof payload?.command?.method === "string"
-          ? payload.command.method
-          : "";
-      const tabId =
-        typeof payload?.command?.tabId === "string"
-          ? payload.command.tabId
-          : "";
+      const method = typeof payload?.command?.method === "string" ? payload.command.method : "";
+      const tabId = typeof payload?.command?.tabId === "string" ? payload.command.tabId : "";
       const rawKeep = payload?.command?.keep;
       let keep: Array<{
         tabId: string;
@@ -939,10 +975,7 @@ function createDesktopPlatform(): IPlatformService {
             }),
           );
         } else if (method === "nameSession") {
-          const name =
-            typeof payload?.command?.name === "string"
-              ? payload.command.name
-              : "";
+          const name = typeof payload?.command?.name === "string" ? payload.command.name : "";
           result = name
             ? outcomeResult(controller.nameSession(name))
             : {
@@ -966,14 +999,9 @@ function createDesktopPlatform(): IPlatformService {
               ...(tabId ? { tabId } : {}),
             }),
           );
-        } else if (
-          method === "recordingStatus" ||
-          method === "recordingCancel"
-        ) {
+        } else if (method === "recordingStatus" || method === "recordingCancel") {
           const recordingId =
-            typeof payload?.command?.recordingId === "string"
-              ? payload.command.recordingId
-              : "";
+            typeof payload?.command?.recordingId === "string" ? payload.command.recordingId : "";
           if (!recordingId) {
             result = {
               ok: false,
@@ -994,9 +1022,7 @@ function createDesktopPlatform(): IPlatformService {
               }),
             );
           } else {
-            result = outcomeResult(
-              controller.recordingCancel(recordingId, tabId ? { tabId } : {}),
-            );
+            result = outcomeResult(controller.recordingCancel(recordingId, tabId ? { tabId } : {}));
           }
         } else if (method === "claimTab") {
           result = tabId
@@ -1054,7 +1080,13 @@ function createDesktopPlatform(): IPlatformService {
   return {
     ...base,
     canSelectFilePath: true,
-    selectDirectory: () => invoke("select_directory") as Promise<string | null>,
+    selectDirectory: async () => {
+      // 目录选择器声明返回 string | null；拒绝照常传播，解析值必须校验形状。
+      const raw = await invoke("select_directory");
+      if (raw === null || typeof raw === "string") return raw;
+      logNcuiShapeFault("select_directory", "expected string or null");
+      return null;
+    },
     selectFile: () => invoke("select_file") as Promise<string | null>,
     selectFiles: () => invoke("select_files") as Promise<string[]>,
     saveFile: async (payload) => {
@@ -1071,11 +1103,7 @@ function createDesktopPlatform(): IPlatformService {
         payload: request,
       }) as Promise<SaveFileResult>;
     },
-    browserViewSetOccluded: (payload: {
-      key?: string;
-      tabId?: string;
-      occluded: boolean;
-    }) =>
+    browserViewSetOccluded: (payload: { key?: string; tabId?: string; occluded: boolean }) =>
       invoke("browser_view_set_occluded", {
         key: payload.key ?? payload.tabId ?? "",
         occluded: payload.occluded,
@@ -1092,16 +1120,23 @@ function createDesktopPlatform(): IPlatformService {
       });
       return typeof raw === "string" ? JSON.parse(raw) : raw;
     },
-    saveBrowserRecording: (payload: {
+    saveBrowserRecording: async (payload: {
       workspacePath: string;
       relativePath: string;
       data: ArrayBuffer;
-    }) =>
-      invoke("save_browser_recording", {
+    }) => {
+      const raw = await invoke("save_browser_recording", {
         workspacePath: payload.workspacePath,
         relativePath: payload.relativePath,
         data: Array.from(new Uint8Array(payload.data)),
-      }) as Promise<string>,
+      });
+      // 录制路径必须是字符串，错误形状没有诚实的空值可用：拒绝。
+      if (typeof raw !== "string") {
+        logNcuiShapeFault("save_browser_recording", "expected string path");
+        throw new Error("invalid_save_browser_recording_result");
+      }
+      return raw;
+    },
     printPageToPdf: async () => {
       const result = (await invoke("print_page_to_pdf")) as {
         success?: boolean;
@@ -1126,19 +1161,20 @@ function createDesktopPlatform(): IPlatformService {
         if (shareCode) callback({ shareCode });
       }),
     notifyRendererReady: () => {
-      void invoke("deep_link_current").then((raw) => {
-        if (typeof raw === "string") dispatchDeepLink(raw);
-      });
+      void invoke("deep_link_current")
+        .then((raw) => {
+          if (typeof raw === "string") dispatchDeepLink(raw);
+        })
+        // 不支持的命令现在会拒绝；fire-and-forget 必须显式吸收，避免未处理 rejection。
+        .catch(() => {});
     },
     onNewTask: (handler) => listenDesktopCommand("newTask", handler),
-    onOpenWorkspace: (handler) =>
-      listenDesktopCommand("openWorkspace", handler),
+    onOpenWorkspace: (handler) => listenDesktopCommand("openWorkspace", handler),
     onOpenWorkspacePath: (handler) =>
       listenTauriEvent<string>("zcode:open-workspace-path", (path) => {
         if (typeof path === "string" && path.trim().length > 0) handler(path);
       }),
-    onCloseActiveContextRequest: (handler) =>
-      listenDesktopCommand("closeActiveContext", handler),
+    onCloseActiveContextRequest: (handler) => listenDesktopCommand("closeActiveContext", handler),
     activateOrSetWorkspace: async (path: string) => {
       await invoke("open_workspace_path", { path });
       return { activated: true };
@@ -1150,36 +1186,29 @@ function createDesktopPlatform(): IPlatformService {
     // The Rust remote supervisor owns the SSH tunnel; a host exit is emitted by
     // `RemoteConnectionRegistry` and forwarded by the Tauri shell.
     onRemoteConnectionLog: (handler) =>
-      listenTauriEvent<RemoteConnectionRuntimeLog>(
-        "zcode:remote-connection-log",
-        handler,
-      ),
+      listenTauriEvent<RemoteConnectionRuntimeLog>("zcode:remote-connection-log", handler),
     onRemoteSessionClosed: (handler) =>
-      listenTauriEvent<RemoteSessionClosedEvent>(
-        "zcode:remote-session-closed",
-        handler,
-      ),
-    onNewTab: (handler) =>
-      listenTauriEvent<unknown>("zcode:new-tab", () => handler()),
+      listenTauriEvent<RemoteSessionClosedEvent>("zcode:remote-session-closed", handler),
+    onNewTab: (handler) => listenTauriEvent<unknown>("zcode:new-tab", () => handler()),
     onTaskNotificationClick: (handler) =>
       listenTauriEvent<string>("zcode:task-notification-click", (taskId) => {
-        if (typeof taskId === "string" && taskId.trim().length > 0)
-          handler(taskId);
+        if (typeof taskId === "string" && taskId.trim().length > 0) handler(taskId);
       }),
+    // 以下均为 fire-and-forget：不支持的命令会拒绝，显式 no-op catch 防止未处理 rejection。
     syncWindowTabs: (paths) => {
-      void invoke("sync_window_tabs", { paths });
+      void invoke("sync_window_tabs", { paths }).catch(() => {});
     },
     syncWindowUnreadCount: (count) => {
-      void invoke("sync_window_unread_count", { count });
+      void invoke("sync_window_unread_count", { count }).catch(() => {});
     },
     syncActiveTaskSession: (sessionId) => {
-      void invoke("sync_active_task_session", { sessionId });
+      void invoke("sync_active_task_session", { sessionId }).catch(() => {});
     },
     syncAppSettings: (patch) => {
-      void invoke("sync_app_settings", { patch });
+      void invoke("sync_app_settings", { patch }).catch(() => {});
     },
     openExternal: (url) => {
-      void invoke("open_external_url", { url });
+      void invoke("open_external_url", { url }).catch(() => {});
     },
     // The web implementation resolves the same config but uses `window.open`,
     // which opens an embedded webview in Tauri; route it through the Rust
@@ -1189,20 +1218,16 @@ function createDesktopPlatform(): IPlatformService {
       if (feedbackUrl) await invoke("open_external_url", { url: feedbackUrl });
     },
     openCommunity: async () => {
-      const locale =
-        document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
+      const locale = document.documentElement.lang === "en-US" ? "en-US" : "zh-CN";
       const communityUrl = await resolveWebCommunityUrl(locale);
-      if (communityUrl)
-        await invoke("open_external_url", { url: communityUrl });
+      if (communityUrl) await invoke("open_external_url", { url: communityUrl });
     },
     getDeviceId: () => desktopDeviceId ?? generateMobileDeviceFingerprint(),
     // The OS language comes from the shell (Electron `resolveSystemApplicationLocale`
     // semantics), not from `navigator.language`, which a WebView may report differently.
     getSystemLocale: () => invoke("system_locale") as Promise<Locale>,
     onWindowFullscreenChanged: (handler) =>
-      listenTauriEvent<boolean>("zcode:window-fullscreen", (payload) =>
-        handler(payload),
-      ),
+      listenTauriEvent<boolean>("zcode:window-fullscreen", (payload) => handler(payload)),
     onFileDropPaths: (handler) => {
       if (desktopKind() === "ncui") {
         // NC-UI delivers OS file drops as a bridge `drop` event carrying the
@@ -1213,8 +1238,7 @@ function createDesktopPlatform(): IPlatformService {
           const paths = (raw as { paths?: unknown })?.paths;
           const values = Array.isArray(paths)
             ? paths.filter(
-                (path): path is string =>
-                  typeof path === "string" && path.trim().length > 0,
+                (path): path is string => typeof path === "string" && path.trim().length > 0,
               )
             : [];
           if (values.length === 0) return;
@@ -1233,8 +1257,7 @@ function createDesktopPlatform(): IPlatformService {
           const payload = event?.payload;
           if (!payload || payload.type !== "drop") return;
           const paths = (payload.paths ?? []).filter(
-            (path): path is string =>
-              typeof path === "string" && path.trim().length > 0,
+            (path): path is string => typeof path === "string" && path.trim().length > 0,
           );
           if (paths.length === 0) return;
           const position =
@@ -1269,7 +1292,26 @@ function createDesktopPlatform(): IPlatformService {
       try {
         // The shell selects the file in Explorer/Finder (`reveal_path`); unlike
         // `open_path` this does not launch the file's default application.
-        await invoke("reveal_path", { path });
+        // NC-UI 不支持 reveal_path 时会拒绝并走下面的 catch；即便错误地解析出
+        // false 或 {unsupported, reason} 哨兵，也绝不能上报成功（spec §5 / F20）。
+        const result = await invoke("reveal_path", { path });
+        if (result === false) {
+          logNcuiShapeFault("reveal_path", "reveal reported failure");
+          return { success: false, error: "reveal_failed" };
+        }
+        if (typeof result === "object" && result !== null && "unsupported" in result) {
+          logNcuiShapeFault("reveal_path", "unsupported sentinel resolved");
+          return { success: false, error: "reveal_unsupported" };
+        }
+        if (
+          result !== undefined &&
+          result !== null &&
+          typeof result !== "object" &&
+          typeof result !== "boolean"
+        ) {
+          logNcuiShapeFault("reveal_path", "unexpected reveal result shape");
+          return { success: false, error: "reveal_invalid_result" };
+        }
         return { success: true };
       } catch (error) {
         return { success: false, error: String(error) };
@@ -1286,12 +1328,39 @@ function createDesktopPlatform(): IPlatformService {
     cancelPendingRemoteConnection: (_requestId?: string) => Promise.resolve(),
     bindRemoteWorkspaceSessionContext: () => Promise.resolve(),
     disposeRemoteSession: () => Promise.resolve(),
-    isDockerAvailable: () => invoke("is_docker_available") as Promise<boolean>,
-    listWSLDistros: () => invoke("list_wsl_distros") as Promise<WSLDistro[]>,
-    listDockerContainers: () =>
-      invoke("list_docker_containers") as Promise<DockerContainerInfo[]>,
-    listSSHConfigAliases: () =>
-      invoke("list_ssh_config_aliases") as Promise<SSHConfigAliasOption[]>,
+    isDockerAvailable: async () => {
+      // 布尔返回必须校验 typeof：truthy 对象哨兵不能被当作 true（spec §5）。
+      const raw = await invoke("is_docker_available");
+      if (typeof raw !== "boolean") {
+        logNcuiShapeFault("is_docker_available", "expected boolean");
+        return false;
+      }
+      return raw;
+    },
+    listWSLDistros: async () => {
+      const raw = await invoke("list_wsl_distros");
+      if (!Array.isArray(raw)) {
+        logNcuiShapeFault("list_wsl_distros", "expected array");
+        return [];
+      }
+      return raw as WSLDistro[];
+    },
+    listDockerContainers: async () => {
+      const raw = await invoke("list_docker_containers");
+      if (!Array.isArray(raw)) {
+        logNcuiShapeFault("list_docker_containers", "expected array");
+        return [];
+      }
+      return raw as DockerContainerInfo[];
+    },
+    listSSHConfigAliases: async () => {
+      const raw = await invoke("list_ssh_config_aliases");
+      if (!Array.isArray(raw)) {
+        logNcuiShapeFault("list_ssh_config_aliases", "expected array");
+        return [];
+      }
+      return raw as SSHConfigAliasOption[];
+    },
     browserViewAttachGuest: async (payload) => {
       const result = (await invoke("browser_view_attach_guest", {
         key: payload.key,
@@ -1307,70 +1376,215 @@ function createDesktopPlatform(): IPlatformService {
       }
       return {
         ok: false,
-        reason:
-          (result?.reason as BrowserGuestAttachRejectReason | undefined) ??
-          "not-webview",
+        reason: (result?.reason as BrowserGuestAttachRejectReason | undefined) ?? "not-webview",
         recoveryRequested: Boolean(result?.recoveryRequested),
       };
     },
-    browserViewDetachGuest: (payload) =>
-      invoke("browser_view_detach_guest", {
+    browserViewDetachGuest: async (payload) => {
+      const raw = await invoke("browser_view_detach_guest", {
         key: payload.key,
         webContentsId: payload.webContentsId,
-      }) as Promise<boolean>,
+      });
+      // false 表示"不要销毁旧节点"，是保守值；错误形状同样按 false 处理。
+      if (typeof raw !== "boolean") {
+        logNcuiShapeFault("browser_view_detach_guest", "expected boolean");
+        return false;
+      }
+      return raw;
+    },
     browserViewCloseTab: async (payload) => {
       await invoke("browser_view_close", { key: payload.tabId });
     },
-    importChromeBrowserData: (options) =>
-      invoke("import_chrome_browser_data", {
+    importChromeBrowserData: async (options) => {
+      const raw = await invoke("import_chrome_browser_data", {
         options: options ?? {},
-      }) as Promise<ChromeBrowserDataImportResult>,
-    exportLogs: () =>
-      invoke("export_logs") as Promise<{
-        success: boolean;
-        path?: string;
-        error?: string;
-      }>,
-    captureWindowScreenshot: () =>
-      invoke("capture_window_screenshot") as Promise<{
+      });
+      if (typeof raw !== "object" || raw === null) {
+        logNcuiShapeFault("import_chrome_browser_data", "expected object");
+        return {
+          success: false,
+          cookies: { imported: 0, skipped: 0, failed: 0 },
+          localStorage: {
+            originsImported: 0,
+            entriesImported: 0,
+            originsSkipped: 0,
+            originsFailed: 0,
+          },
+          error: "chrome_import_not_supported",
+        };
+      }
+      const result = raw as Partial<ChromeBrowserDataImportResult>;
+      if (
+        typeof result.success !== "boolean" ||
+        typeof result.cookies !== "object" ||
+        result.cookies === null ||
+        typeof result.localStorage !== "object" ||
+        result.localStorage === null
+      ) {
+        logNcuiShapeFault("import_chrome_browser_data", "invalid result shape");
+        return {
+          success: false,
+          cookies: { imported: 0, skipped: 0, failed: 0 },
+          localStorage: {
+            originsImported: 0,
+            entriesImported: 0,
+            originsSkipped: 0,
+            originsFailed: 0,
+          },
+          error: "chrome_import_not_supported",
+        };
+      }
+      return result as ChromeBrowserDataImportResult;
+    },
+    exportLogs: async () => {
+      const raw = await invoke("export_logs");
+      if (typeof raw !== "object" || raw === null) {
+        logNcuiShapeFault("export_logs", "expected object");
+        return { success: false, error: "invalid_export_logs_result" };
+      }
+      const result = raw as { success?: unknown; path?: unknown; error?: unknown };
+      if (typeof result.success !== "boolean") {
+        logNcuiShapeFault("export_logs", "success is not boolean");
+        return { success: false, error: "invalid_export_logs_result" };
+      }
+      return {
+        success: result.success,
+        ...(typeof result.path === "string" ? { path: result.path } : {}),
+        ...(typeof result.error === "string" ? { error: result.error } : {}),
+      };
+    },
+    captureWindowScreenshot: async () => {
+      const raw = await invoke("capture_window_screenshot");
+      if (raw === null) return null;
+      if (
+        typeof raw !== "object" ||
+        typeof (raw as { dataBase64?: unknown }).dataBase64 !== "string" ||
+        typeof (raw as { filename?: unknown }).filename !== "string" ||
+        typeof (raw as { contentType?: unknown }).contentType !== "string" ||
+        typeof (raw as { size?: unknown }).size !== "number"
+      ) {
+        logNcuiShapeFault("capture_window_screenshot", "invalid result shape");
+        return null;
+      }
+      return raw as {
         dataBase64: string;
         filename: string;
         contentType: string;
         size: number;
-      } | null>,
-    getInstalledEditors: () =>
-      invoke("get_installed_editors") as Promise<
-        Array<{ id: string; name: string; iconDataUrl: string }>
-      >,
-    openInEditor: (editorId, path, options) =>
-      invoke("open_in_editor", {
+      };
+    },
+    getInstalledEditors: async () => {
+      // NC-UI has no editor-discovery native surface (docs/ncui-runtime-gaps.md,
+      // "Editor discovery / openInEditor": out of scope). The page-side contract
+      // is an array, so an empty list is the honest answer — the same value the
+      // web fallback returns — rather than a rejected promise every consumer
+      // would have to warn about.
+      // 解析值也必须校验：truthy 对象哨兵不能进入 editors.map（spec §5 / F1）。
+      const raw = await invoke("get_installed_editors").catch(() => []);
+      if (!Array.isArray(raw)) {
+        logNcuiShapeFault("get_installed_editors", "expected array");
+        return [];
+      }
+      return raw.filter(isEditorInfoLike);
+    },
+    openInEditor: async (editorId, path, options) => {
+      const raw = await invoke("open_in_editor", {
         editorId,
         path,
         options: options ?? {},
-      }) as Promise<{ success: boolean; error?: string }>,
-    loadMcpFromUserDirectory: (payload) =>
-      invoke("load_mcp_from_user_directory", {
+      });
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { success?: unknown }).success !== "boolean"
+      ) {
+        logNcuiShapeFault("open_in_editor", "expected object with boolean success");
+        return { success: false, error: "invalid_open_in_editor_result" };
+      }
+      const result = raw as { success: boolean; error?: unknown };
+      return {
+        success: result.success,
+        ...(typeof result.error === "string" ? { error: result.error } : {}),
+      };
+    },
+    loadMcpFromUserDirectory: async (payload) => {
+      const raw = await invoke("load_mcp_from_user_directory", {
         request: payload ?? {},
-      }) as Promise<LoadMcpFromUserDirectoryResult>,
-    saveMcpToUserDirectory: (payload) =>
-      invoke("save_mcp_to_user_directory", { payload }) as Promise<{
-        success: boolean;
-        error?: string;
-      }>,
-    migrateLegacyCommonMcp: (payload) =>
-      invoke("migrate_legacy_common_mcp", {
+      });
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        !Array.isArray((raw as { servers?: unknown }).servers)
+      ) {
+        logNcuiShapeFault("load_mcp_from_user_directory", "servers must be array");
+        return { servers: [] };
+      }
+      return raw as LoadMcpFromUserDirectoryResult;
+    },
+    saveMcpToUserDirectory: async (payload) => {
+      const raw = await invoke("save_mcp_to_user_directory", { payload });
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { success?: unknown }).success !== "boolean"
+      ) {
+        logNcuiShapeFault("save_mcp_to_user_directory", "success must be boolean");
+        return { success: false, error: "invalid_mcp_save_result" };
+      }
+      const result = raw as { success: boolean; error?: unknown };
+      return {
+        success: result.success,
+        ...(typeof result.error === "string" ? { error: result.error } : {}),
+      };
+    },
+    migrateLegacyCommonMcp: async (payload) => {
+      const raw = await invoke("migrate_legacy_common_mcp", {
         request: payload ?? {},
-      }) as Promise<MigrateLegacyCommonMcpResult>,
-    createTempTextAttachment: (payload) =>
-      invoke("create_temp_text_attachment", {
+      });
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { servers?: unknown }).servers !== "object" ||
+        (raw as { servers?: unknown }).servers === null ||
+        Array.isArray((raw as { servers?: unknown }).servers) ||
+        ["totalCount", "importedCount", "skippedCount"].some(
+          (key) => typeof (raw as Record<string, unknown>)[key] !== "number",
+        )
+      ) {
+        logNcuiShapeFault("migrate_legacy_common_mcp", "invalid result shape");
+        return {
+          servers: {},
+          totalCount: 0,
+          importedCount: 0,
+          skippedCount: 0,
+        };
+      }
+      return raw as MigrateLegacyCommonMcpResult;
+    },
+    createTempTextAttachment: async (payload) => {
+      const raw = await invoke("create_temp_text_attachment", {
         request: payload,
-      }) as Promise<CreateTempTextAttachmentResult>,
+      });
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { filename?: unknown }).filename !== "string" ||
+        typeof (raw as { localPath?: unknown }).localPath !== "string" ||
+        typeof (raw as { mimeType?: unknown }).mimeType !== "string" ||
+        typeof (raw as { sizeBytes?: unknown }).sizeBytes !== "number"
+      ) {
+        // 附件必须给出真实路径，没有诚实的空值可用：以命名错误拒绝。
+        logNcuiShapeFault("create_temp_text_attachment", "invalid result shape; rejecting");
+        throw new Error("invalid_create_temp_text_attachment_result");
+      }
+      return raw as CreateTempTextAttachmentResult;
+    },
     showTaskNotification: (payload) => {
       void invoke("show_task_notification", {
         taskId: payload.taskId,
         title: payload.title,
         body: payload.body,
-      });
+      }).catch(() => {});
     },
     // Renderer telemetry is exported through the Rust OTLP/HTTP sink; when no
     // OTLP endpoint is configured the shell drops the events.
@@ -1379,26 +1593,41 @@ function createDesktopPlatform(): IPlatformService {
     reportArmsCustomEvent: (payload) =>
       invoke("report_arms_custom_event", { payload }) as Promise<void>,
     reportRendererActionTraceBatch: (batch) => {
-      void invoke("report_renderer_action_trace_batch", { batch });
+      void invoke("report_renderer_action_trace_batch", { batch }).catch(() => {});
     },
     reportRendererHeapSample: (sample) => {
-      void invoke("report_renderer_heap_sample", { sample });
+      void invoke("report_renderer_heap_sample", { sample }).catch(() => {});
     },
     reportLocalTtftBatch: (batch) => {
-      void invoke("report_local_ttft_batch", { batch });
+      void invoke("report_local_ttft_batch", { batch }).catch(() => {});
     },
     executeDesktopCommand: (command) => invoke("desktop_command", { command }),
+    // NC-UI 运行时未注册 gortex 命令：invoke 拒绝即视为该能力不可用，
+    // 仪表盘显示 unsupported 文案，而不是把传输错误伪装成"未安装"。
+    gortexGetStatus: () =>
+      (invoke("gortex_get_status") as Promise<GortexStatus>).catch(() => ({
+        state: "unsupported",
+        daemonRunning: false,
+        repos: [],
+      })),
+    gortexInstall: () => invoke("gortex_install") as Promise<GortexActionResult>,
+    gortexDaemon: (action) => invoke("gortex_daemon", { action }) as Promise<GortexActionResult>,
+    gortexTrack: (path) => invoke("gortex_track", { path }) as Promise<GortexActionResult>,
+    gortexUntrack: (path) => invoke("gortex_untrack", { path }) as Promise<GortexActionResult>,
     setApplicationLocale: (locale: Locale) =>
       invoke("set_application_locale", { locale }) as Promise<void>,
-    setTitleBarTheme: (theme) =>
-      invoke("set_title_bar_theme", { theme }) as Promise<void>,
-    getDesktopZoomLevel: () =>
-      invoke("get_desktop_zoom_level") as Promise<{ zoomLevel: number }>,
+    setTitleBarTheme: (theme) => invoke("set_title_bar_theme", { theme }) as Promise<void>,
+    getDesktopZoomLevel: async () => {
+      const raw = await invoke("get_desktop_zoom_level");
+      const zoomLevel = (raw as { zoomLevel?: unknown } | null)?.zoomLevel;
+      if (typeof zoomLevel !== "number" || !Number.isFinite(zoomLevel)) {
+        logNcuiShapeFault("get_desktop_zoom_level", "zoomLevel must be a number");
+        return { zoomLevel: 0 };
+      }
+      return { zoomLevel };
+    },
     onDesktopZoomLevelChanged: (handler) =>
-      listenTauriEvent<{ zoomLevel: number }>(
-        "zcode:desktop-zoom-changed",
-        handler,
-      ),
+      listenTauriEvent<{ zoomLevel: number }>("zcode:desktop-zoom-changed", handler),
     getDesktopWindowChromeState: async () => {
       const state = (await invoke("get_desktop_window_chrome_state")) as {
         isMaximized?: boolean;
@@ -1414,24 +1643,39 @@ function createDesktopPlatform(): IPlatformService {
         handler as (payload: unknown) => void,
       ),
     onUpdateCheckResult: (handler) =>
-      listenTauriEvent<unknown>(
-        "zcode:update-check-result",
-        handler as (payload: unknown) => void,
-      ),
+      listenTauriEvent<unknown>("zcode:update-check-result", handler as (payload: unknown) => void),
     onUpdateReady: (handler) =>
-      listenTauriEvent<unknown>(
-        "zcode:update-ready",
-        handler as (payload: unknown) => void,
-      ),
-    getUpdateState: () => invoke("get_update_state") as Promise<any>,
-    checkForUpdates: () => invoke("check_for_updates") as Promise<any>,
+      listenTauriEvent<unknown>("zcode:update-ready", handler as (payload: unknown) => void),
+    getUpdateState: async () => {
+      const raw = await invoke("get_update_state");
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { kind?: unknown }).kind !== "string"
+      ) {
+        // 错误的更新状态形状不能当成功状态交给 UI；返回诚实的 idle/disabled。
+        logNcuiShapeFault("get_update_state", "expected object with string kind");
+        return { kind: "idle", enabled: false };
+      }
+      return raw as UpdateStatePayload;
+    },
+    checkForUpdates: async () => {
+      const raw = await invoke("check_for_updates");
+      if (
+        typeof raw !== "object" ||
+        raw === null ||
+        typeof (raw as { kind?: unknown }).kind !== "string"
+      ) {
+        // 检查更新的结果必须有 kind 判别式；错误形状返回诚实的 error 结果。
+        logNcuiShapeFault("check_for_updates", "expected object with string kind");
+        return { kind: "error", message: "invalid_check_for_updates_result" };
+      }
+      return raw as UpdateCheckResultPayload;
+    },
     downloadUpdate: () => invoke("download_update") as Promise<void>,
-    cancelUpdateDownload: () =>
-      invoke("cancel_update_download") as Promise<void>,
-    quitAndInstallUpdate: () =>
-      invoke("quit_and_install_update") as Promise<void>,
-    skipUpdateVersion: (version: string) =>
-      invoke("skip_update_version", { version }),
+    cancelUpdateDownload: () => invoke("cancel_update_download") as Promise<void>,
+    quitAndInstallUpdate: () => invoke("quit_and_install_update") as Promise<void>,
+    skipUpdateVersion: (version: string) => invoke("skip_update_version", { version }),
     acknowledgePostUpdateReleaseNotes: (version: string) =>
       invoke("acknowledge_post_update_release_notes", {
         version,
@@ -1446,8 +1690,18 @@ function createDesktopPlatform(): IPlatformService {
       );
       void invoke("get_post_update_release_notes")
         .then((payload) => {
-          if (!disposed && payload)
-            handler(payload as Parameters<typeof handler>[0]);
+          // truthy 还不够：必须是带字符串 version 的对象，否则会伪造
+          // "release notes received" 事件（spec §5 / F19）。
+          if (!disposed && isPostUpdateReleaseNotesPayload(payload)) {
+            handler(payload);
+            return;
+          }
+          if (!disposed && payload) {
+            logNcuiShapeFault(
+              "get_post_update_release_notes",
+              "payload lacks string version discriminant",
+            );
+          }
         })
         .catch(() => {
           // No persisted notes (or an unreadable file) means there is nothing
@@ -1458,6 +1712,17 @@ function createDesktopPlatform(): IPlatformService {
         dispose();
       };
     },
+    // 不吞掉 IPC 拒绝（含 ncui_unsupported）：让 rejection 原样传播到 ZCorpSection.load
+    // 的 catch，由其走文档要求的 HTTP org server 回退。available:false 只用于权威的
+    // “工作区确实没有组织状态”回答，不能作为所有错误的统一降级值。
+    zcorpGetState: (workspacePath) =>
+      invoke(zcorpGetCommand, { workspacePath }).then((raw) =>
+        normalizeZcorpResult(raw, zcorpGetCommand),
+      ),
+    zcorpSaveState: (workspacePath, settings) =>
+      invoke(zcorpSaveCommand, { workspacePath, settings }).then((raw) =>
+        normalizeZcorpResult(raw, zcorpSaveCommand),
+      ),
   } as IPlatformService;
 }
 
@@ -1473,11 +1738,8 @@ async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
   // `/ws` stays the web-remote-replayable surface, matching the TS server. The
   // trusted desktop shell (Tauri) asks for its continuous profile explicitly; a
   // plain browser must never inherit the host-only connection mode.
-  const desktopMode =
-    desktopInvoke() !== null ? "?client_mode=desktop-continuous" : "";
-  const wsUrl = remoteId
-    ? `${wsOrigin}/ws/remote/${remoteId}`
-    : `${wsOrigin}/ws${desktopMode}`;
+  const desktopMode = desktopInvoke() !== null ? "?client_mode=desktop-continuous" : "";
+  const wsUrl = remoteId ? `${wsOrigin}/ws/remote/${remoteId}` : `${wsOrigin}/ws${desktopMode}`;
 
   if (remoteId) {
     return { wsUrl };
@@ -1493,9 +1755,7 @@ async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
     const serverInfo = (await response.json()) as {
       workspaces?: Array<{ path?: string; workspaceIdentity?: string }>;
     };
-    const workspace = Array.isArray(serverInfo.workspaces)
-      ? serverInfo.workspaces[0]
-      : undefined;
+    const workspace = Array.isArray(serverInfo.workspaces) ? serverInfo.workspaces[0] : undefined;
     return {
       wsUrl,
       ...(workspace?.path ? { initialWorkspaceAbsPath: workspace.path } : {}),
@@ -1521,9 +1781,7 @@ function WebBootstrapErrorScreen({ message }: { message: string }) {
                 : "Web bootstrap failed"}
             </h1>
           </div>
-          <p className="mt-2 break-all text-ui-xs/relaxed text-foreground-subtle">
-            {message}
-          </p>
+          <p className="mt-2 break-all text-ui-xs/relaxed text-foreground-subtle">{message}</p>
           <button
             type="button"
             className="mt-4 rounded-lg border border-border bg-surface px-3 py-2 text-ui-xs text-foreground-subtle hover:bg-surface-hover"
@@ -1547,9 +1805,7 @@ export function isNcagPath(pathname: string): boolean {
 function renderWebBootstrapError(error: unknown): void {
   document.title = "ZCode - Web";
   root.render(
-    <WebBootstrapErrorScreen
-      message={error instanceof Error ? error.message : String(error)}
-    />,
+    <WebBootstrapErrorScreen message={error instanceof Error ? error.message : String(error)} />,
   );
 }
 

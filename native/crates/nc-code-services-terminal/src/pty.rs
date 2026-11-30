@@ -45,8 +45,26 @@ pub struct PtyTerminal {
     killer: Arc<Mutex<Box<dyn ChildKiller + Send + Sync>>>,
     process_id: Option<u32>,
     disposed: Arc<AtomicBool>,
-    data_tx: broadcast::Sender<WireValue>,
-    exit_tx: broadcast::Sender<WireValue>,
+}
+
+/// The terminal's event emitters, kept OUTSIDE `PtyTerminal` so `dispose` can close
+/// every subscription immediately (dropping the senders) while the ConPTY handle
+/// itself is released on a cleanup thread — on Windows that release (`ClosePseudoConsole`,
+/// inside the dropped master) can block for as long as the console host takes to tear
+/// down, and it must never delay the caller or freeze the async runtime.
+pub struct PtyEmitters {
+    pub(crate) data_tx: broadcast::Sender<WireValue>,
+    pub(crate) exit_tx: broadcast::Sender<WireValue>,
+}
+
+impl PtyEmitters {
+    pub fn subscribe_data(&self) -> broadcast::Receiver<WireValue> {
+        self.data_tx.subscribe()
+    }
+
+    pub fn subscribe_exit(&self) -> broadcast::Receiver<WireValue> {
+        self.exit_tx.subscribe()
+    }
 }
 
 impl PtyTerminal {
@@ -58,7 +76,7 @@ impl PtyTerminal {
     pub fn spawn(
         request: SpawnRequest<'_>,
         on_reap: impl FnOnce(&str) + Send + 'static,
-    ) -> Result<Self, String> {
+    ) -> Result<(Self, PtyEmitters), String> {
         let size = PtySize {
             rows: request.rows,
             cols: request.cols,
@@ -143,27 +161,20 @@ impl PtyTerminal {
             })
             .map_err(|error| format!("failed to start the terminal waiter: {error}"))?;
 
-        Ok(Self {
-            master: Arc::new(Mutex::new(pair.master)),
-            writer: Arc::new(Mutex::new(writer)),
-            killer: Arc::new(Mutex::new(killer)),
-            process_id,
-            disposed,
-            data_tx,
-            exit_tx,
-        })
+        Ok((
+            Self {
+                master: Arc::new(Mutex::new(pair.master)),
+                writer: Arc::new(Mutex::new(writer)),
+                killer: Arc::new(Mutex::new(killer)),
+                process_id,
+                disposed,
+            },
+            PtyEmitters { data_tx, exit_tx },
+        ))
     }
 
     pub fn process_id(&self) -> Option<u32> {
         self.process_id
-    }
-
-    pub fn subscribe_data(&self) -> broadcast::Receiver<WireValue> {
-        self.data_tx.subscribe()
-    }
-
-    pub fn subscribe_exit(&self) -> broadcast::Receiver<WireValue> {
-        self.exit_tx.subscribe()
     }
 
     /// `pty.write(data)` — node-pty encodes the string as UTF-8 bytes.
@@ -203,6 +214,21 @@ impl PtyTerminal {
     /// events are delivered for this terminal.
     pub fn kill(&self) {
         self.disposed.store(true, Ordering::Release);
+        // Windows: killing only the direct child leaves its descendants (a shell-launched
+        // `Start-Sleep`, a profile script's child, …) holding console handles, so
+        // OpenConsole cannot tear down and the `ClosePseudoConsole` inside this
+        // terminal's drop blocks for as long as any descendant lives — which froze the
+        // whole async runtime when `dispose` ran inline (pty_e2e 4/5 tests hung). Kill
+        // the whole tree first so the console can really go away; the direct child is
+        // then already gone and `killer.kill()` below is just the idempotent guarantee.
+        #[cfg(windows)]
+        if let Some(pid) = self.process_id {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
         let mut killer = lock(&self.killer, "terminal child killer");
         // A process that already exited reports an error here; the TypeScript
         // `pty.kill()` only needs the process gone.

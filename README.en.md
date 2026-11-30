@@ -11,13 +11,13 @@
 <a href="README.md">简体中文</a> | English
 </p>
 
-ZCode is an AI coding workspace with desktop, browser, and terminal interfaces. This repository contains the clients, backend services, shared UI, and Agent CLI and runtime source code.
+ZCode is an AI coding workspace with desktop and browser interfaces. This repository contains the clients, backend services, and shared UI source code; the former TypeScript Agent CLI/TUI is archived under `legacy/`.
 
 | Interface                    | Purpose                                                                                   | Development command                   |
 | ---------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
-| Desktop                      | Tauri desktop application (Electron fallback)                                             | `bun run dev:desktop` (→ `dev:tauri`) |
+| Desktop                      | Tauri desktop application with the embedded Rust backend                                  | `bun run dev:desktop` (→ `dev:tauri`) |
 | Web / ZCode CLI distribution | Terminal and browser workspace; packages the TUI, Web client, backend, and Agent together | `bun run dev:web`                     |
-| Agent CLI                    | The `zcode` terminal interface, which also provides the Agent runtime for Desktop and Web | `bun run --filter @zcode/cli dev`     |
+| Web / CLI distribution       | Terminal and browser workspace; packages the Web client and the Rust backend together       | `bun run dev:web`                     |
 
 ## Setup
 
@@ -29,19 +29,14 @@ bun run bootstrap
 
 `bun run bootstrap` installs workspace dependencies, prepares local desktop runtime assets, and runs `build:bootstrap`.
 
-The Agent CLI and runtime source code lives in [apps/zcode-cli/](apps/zcode-cli/) as a regular directory included when you clone this repository. No separate checkout or Git submodule initialization is required.
+The former Agent CLI/TUI source is archived under [legacy/apps/zcode-cli/](legacy/apps/zcode-cli/) for parity audit only; it is not part of the product build.
 
 Additional setup and build commands:
 
-| Command                           | Purpose                                                                                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `bun install`                     | Install dependencies                                                                                                                |
-| `bun run prepare:desktop-runtime` | Prepare desktop runtime assets, including remote assets by default                                                                  |
-| `bun run prepare:remote-assets`   | Prepare remote runtime assets separately                                                                                            |
-| `bun run bootstrap:with-remote`   | Set up dependencies and local and remote assets, then build the relevant packages sequentially; skip the desktop application bundle |
-| `bun run build`                   | Recursively run each workspace package's build script, including its asset preparation steps                                        |
-
-The default `bootstrap` skips remote asset preparation and is suitable for local desktop development. Run the corresponding preparation command when working with remote workspaces or validating remote distribution assets.
+| Command         | Purpose                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `bun install`   | Install dependencies                                                                            |
+| `bun run build` | Recursively run each workspace package's build script, including its asset preparation steps    |
 
 ## Development and Usage
 
@@ -49,17 +44,14 @@ The default `bootstrap` skips remote asset preparation and is suitable for local
 
 ```bash
 bun run dev:desktop
-
-# Use the test environment
-bun run dev:desktop:test
 ```
 
-`bun run dev:desktop` aliases `bun run dev:tauri` (`package.json:15`): it builds `@zcode/web` and runs `cargo run --manifest-path native/Cargo.toml -p nc-code-shell` (Tauri shell + embedded Rust backend). Electron is the fallback via `bun run dev:desktop:prod` / `dev:desktop:test` (`scripts/dev-desktop-env.mjs`), which prepare runtime assets, build the desktop Agent, then start Electron and source watchers.
+`bun run dev:desktop` aliases `bun run dev:tauri` (`package.json:15`): it builds `@zcode/web` and runs `cargo run --manifest-path native/Cargo.toml -p nc-code-shell` (Tauri shell + embedded Rust backend). There is no Electron/Node desktop packaging step; the former Electron desktop and TypeScript server live only under `legacy/` as archived sources.
 
 Set `ZCODE_DATA_BASE_DIR` to use a separate development data directory. For example, on macOS / Linux:
 
 ```bash
-ZCODE_DATA_BASE_DIR="$HOME/.zcode-dev-home" bun run dev:desktop:test
+ZCODE_DATA_BASE_DIR="$HOME/.zcode-dev-home" bun run dev:desktop
 ```
 
 ### Web Development
@@ -75,11 +67,11 @@ ZCODE_SERVER_WORKSPACE=/path/to/project bun run dev:web
 
 This starts both the Web development server (default: `http://localhost:5273`) and the backend (default: `http://localhost:3073`). Open the Web development server in your browser. `/ws` and general `/api` requests are proxied to the local backend; `/api/v1/oauth/token` is proxied separately to the configured product service.
 
-After changing Agent source code, run `bun run --filter @zcode/cli... build` and restart the service. To validate the complete distribution, extract and run it as described under Packaging → ZCode CLI distribution below.
+To validate the complete distribution, extract and run it as described under Packaging → ZCode CLI distribution below.
 
 ### ZCode CLI distribution
 
-The command-line distribution includes the TUI, Web client, and Agent behind one `zcode` command. With no arguments it starts the TUI; a leading `--web` starts Web mode; all other arguments go to the existing Agent CLI. Both modes run locally without Electron.
+The command-line distribution serves the Web UI with the Rust `zcode-server` backend behind one `zcode` command: `zcode --web` starts Web mode (the default `zcode` TUI entry is retired and archived under `legacy/apps/zcode-cli`). It runs locally without Electron.
 
 ```bash
 # Start the terminal UI by default
@@ -104,22 +96,11 @@ See Packaging below for build instructions. `bun run build:zcode` only creates t
 
 ### CLI Source Development
 
-Use the source entry when developing the TUI or Agent:
-
-```bash
-bun run --filter @zcode/cli dev --help
-bun run --filter @zcode/cli dev
-
-# Build the CLI and its workspace dependencies
-bun run --filter @zcode/cli... build
-node apps/zcode-cli/packages/cli/dist/zcode.cjs --help
-```
-
-This entry runs the Agent CLI directly and does not handle the distribution's `--web` switch. Use `bun run dev:web` for Web development, or the extracted `bin/zcode.mjs` shown below to test the unified command.
+The TypeScript TUI/Agent CLI source is archived under [legacy/apps/zcode-cli/](legacy/apps/zcode-cli/) and is not part of the product build. Use `bun run dev:web` for Web development, or the extracted `bin/zcode.mjs` shown below to test the unified command.
 
 ## Configuration
 
-The root [.env.example](.env.example) provides sample service URLs and build configuration. Copy it to `.env` as needed and place local overrides in `.env.local`. Select the Desktop development environment with `dev:desktop:test` or `dev:desktop:prod`.
+The root [.env.example](.env.example) provides sample service URLs and build configuration. Copy it to `.env` as needed and place local overrides in `.env.local`.
 
 | Setting                              | Purpose                                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -136,20 +117,11 @@ See [third-party/README.md](third-party/README.md) for notice generation, distri
 
 ### Desktop
 
-```bash
-bun run bundle:desktop
-
-# Set the target platform and CPU architecture
-bun run bundle:desktop -- --os win --arch x64
-
-bun run bundle:desktop -- --help
-```
-
-The default target is macOS arm64, and the default output directory is `packages/desktop/dist/`. `--os` accepts `mac`, `win`, or `linux`; `--arch` accepts `x64` or `arm64`. Packaging and signing require the tools and configuration for the target platform.
+Desktop packaging is Tauri-only: `bun run build:desktop` builds `@zcode/web` and compiles the `nc-code-shell` Tauri shell with the embedded Rust backend in release mode. Installer bundles (MSI/DMG/AppImage) require the Tauri CLI (`cargo install tauri-cli`, then `cargo tauri build` in `native/crates/nc-code-shell`); the repository does not ship an Electron packager.
 
 ### ZCode CLI distribution
 
-Run `bun run build:zcode` to build the CLI/TUI, backend, and Web client, collect the TUI native libraries, workers, and runtime dependencies, then assemble the distribution. Running the distribution still requires Node.js; use the version specified in `mise.toml`.
+Run `bun run build:zcode` to build the Web client and the Rust `zcode-server` backend, then assemble the distribution (the former TypeScript TUI/Agent CLI is retired and archived under `legacy/apps/zcode-cli`).
 
 Before packaging, set the download base URL with `ZCODE_DIST_BASE_URL` in `.env`, `.env.local`, or the process environment, or pass it through `--base-url`. The URL below is a placeholder; replace it with your hosting URL when publishing:
 
@@ -183,9 +155,6 @@ zcode_version=$(node -p "require('./dist/zcode/latest.json').version")
 mkdir -p dist/zcode/debug
 tar -xzf "dist/zcode/releases/$zcode_version/zcode-$zcode_version.tar.gz" \
   -C dist/zcode/debug
-# Start the TUI by default
-node dist/zcode/debug/zcode/bin/zcode.mjs
-
 # Start Web mode
 node dist/zcode/debug/zcode/bin/zcode.mjs --web \
   --workspace "$PWD" --port 3073 --no-open
@@ -197,16 +166,16 @@ Open `http://127.0.0.1:3073` to validate the complete flow, with one backend ser
 
 | Directory                                            | Responsibility                                                                          |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `packages/desktop`                                   | Tauri shell (Electron fallback) Main, Host, Renderer, and desktop packaging             |
-| `packages/web`                                       | Web client                                                                              |
-| `packages/server`                                    | HTTP / WebSocket services and remote connections                                        |
-| `packages/zcode-server-cli`                          | Standalone server startup and process management                                        |
-| `packages/ui`                                        | Shared React components, hooks, and Zustand state                                       |
+| `native/crates/nc-code-shell`                        | Tauri desktop shell with the embedded Rust backend                                       |
+| `native/crates/nc-code-server`                       | Rust HTTP / WebSocket backend (`zcode-server`)                                           |
+| `native/crates/nc-code-host`                         | Rust agent host: tools, turn loop, session runtime                                       |
+| `packages/web`                                       | Web client                                                                               |
+| `packages/ui`                                        | Shared React components, hooks, and Zustand state                                        |
 | `packages/services`                                  | Business services and persistence                                                       |
-| `packages/shared`, `packages/rpc`, `packages/client` | Shared protocols and types, RPC framework, and Agent client SDK                         |
-| `packages/provider`, `packages/provider-node`        | Common provider capabilities and Node implementations                                   |
-| `apps/zcode-cli`                                     | Agent CLI, TUI, runtime, and tools                                                      |
-| `scripts`, `config`, `third-party`                   | Build and maintenance scripts, built-in configuration, and third-party notice materials |
+| `packages/shared`, `packages/rpc`, `packages/client` | Shared protocols and types, RPC framework, and Agent client SDK                          |
+| `packages/provider`                                  | Common provider capabilities                                                             |
+| `legacy/`                                            | Archived pre-cutover TypeScript server, Electron desktop, and Agent CLI (audit corpus)   |
+| `scripts`, `config`, `third-party`                   | Build and maintenance scripts, built-in configuration, and third-party notice materials  |
 
 ## Project Notice
 

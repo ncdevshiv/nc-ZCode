@@ -1,3 +1,5 @@
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
 import {
   Download,
   Loader2,
@@ -8,12 +10,6 @@ import {
 } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 interface SettingsResourceHeaderActionsProps {
@@ -66,39 +62,49 @@ export function SettingsResourceHeaderActions({
   });
   const newLabel = customNewLabel ?? intl.formatMessage({ id: "settings.create.action" });
   const hasOverflowActions = Boolean(onImport || onExport);
+  const overflowItems: MenuProps["items"] = [
+    ...(onImport
+      ? [
+          {
+            key: "import",
+            icon: <SquareArrowRightEnter aria-hidden="true" />,
+            label: importLabel,
+            disabled: importDisabled,
+            "data-settings-import-action": importActionId,
+          },
+        ]
+      : []),
+    ...(onExport
+      ? [
+          {
+            key: "export",
+            icon: <Download aria-hidden="true" />,
+            label: exportLabel,
+            disabled: exportDisabled,
+            "data-settings-export-action": exportActionId,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {hasOverflowActions ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="icon-md" aria-label={moreActionsLabel}>
-              <MoreHorizontal aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {onImport ? (
-              <DropdownMenuItem
-                data-settings-import-action={importActionId}
-                disabled={importDisabled}
-                onSelect={onImport}
-              >
-                <SquareArrowRightEnter aria-hidden="true" />
-                {importLabel}
-              </DropdownMenuItem>
-            ) : null}
-            {onExport ? (
-              <DropdownMenuItem
-                data-settings-export-action={exportActionId}
-                disabled={exportDisabled}
-                onSelect={onExport}
-              >
-                <Download aria-hidden="true" />
-                {exportLabel}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Dropdown
+          trigger={["click"]}
+          placement="bottomRight"
+          menu={{
+            items: overflowItems,
+            onClick: ({ key }) => {
+              if (key === "import") onImport?.();
+              else if (key === "export") onExport?.();
+            },
+          }}
+        >
+          <Button type="button" variant="outline" size="icon-md" aria-label={moreActionsLabel}>
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        </Dropdown>
       ) : null}
       {onRefresh ? (
         <ControlHintTooltip title={resolvedRefreshLabel}>

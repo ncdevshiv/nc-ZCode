@@ -17,11 +17,6 @@ pub mod handoff;
 pub mod client_config;
 pub mod client_scenes;
 pub mod controller_projection;
-pub mod remote_host_deploy;
-pub mod remote_registry;
-pub mod remote_scope;
-pub mod remote_stdio_facade;
-pub mod remote_ws_facade;
 pub mod window_controller;
 
 use std::sync::Arc;
@@ -31,34 +26,22 @@ use nc_code_services_agent::TaskService;
 
 pub use client_config::ClientConfigService;
 pub use client_scenes::ClientScenesService;
-pub use remote_host_deploy::{
-    default_host_source, install_host_in_docker, install_host_in_wsl, sha256_file, InstalledHost,
-};
-pub use remote_registry::RemoteConnectionRegistry;
-pub use remote_scope::{scoped_registry, RemoteTransport};
-pub use remote_stdio_facade::{StdioChannelClient, StdioTaskService};
-pub use remote_ws_facade::{probe_tunnel_health, TcpForwarder, WsChannelClient, WsTaskService};
 pub use window_controller::WindowControllerService;
 
 pub struct ClientServices {
     pub client_config: Arc<ClientConfigService>,
     pub client_scenes: Arc<ClientScenesService>,
     pub window_controller: Arc<WindowControllerService>,
-    pub remotes: Arc<RemoteConnectionRegistry>,
 }
 
 impl ClientServices {
     /// The window Controller does not own task state; it routes into `tasks`
     /// (local) or the window registry's remote facades (spec Â§2).
-    pub fn new(tasks: Arc<TaskService>, remotes: Arc<RemoteConnectionRegistry>) -> Self {
+    pub fn new(tasks: Arc<TaskService>) -> Self {
         Self {
             client_config: ClientConfigService::new(),
             client_scenes: ClientScenesService::new(),
-            window_controller: WindowControllerService::new(
-                Arc::clone(&tasks),
-                Arc::clone(&remotes),
-            ),
-            remotes,
+            window_controller: WindowControllerService::new(Arc::clone(&tasks)),
         }
     }
 

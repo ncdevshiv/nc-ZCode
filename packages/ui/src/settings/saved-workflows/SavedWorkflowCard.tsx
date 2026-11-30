@@ -11,13 +11,7 @@ import {
   type ZCodeSavedWorkflowRun,
 } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
+import { Dropdown } from "antd";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import {
@@ -189,53 +183,70 @@ export const SavedWorkflowCard = memo(function SavedWorkflowCard({
           <AutomationRunNowIcon className="size-3" aria-hidden="true" />
           {runLabel}
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={menuLabel}
-              data-testid={testId(TID_WORKFLOW_CARD_MENU, entry.name)}
-              disabled={busy}
-            >
-              <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => onOpen(entry)}>
-              {intl.formatMessage({ id: "workflows.hub.card.open" })}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onRevise(entry)}>
-              {intl.formatMessage({ id: "workflows.hub.card.revise" })}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onCopyPath(entry)}>
-              {intl.formatMessage({ id: "workflows.hub.card.copyPath" })}
-            </DropdownMenuItem>
-            {onMove ? (
-              <DropdownMenuItem
-                data-testid={testId(TID_WORKFLOW_ACTION_MOVE, entry.name)}
-                onSelect={() => onMove(entry)}
-              >
-                {intl.formatMessage({
-                  id:
-                    entry.scope === "global"
-                      ? "workflows.hub.card.moveToProject"
-                      : "workflows.hub.card.promoteToGlobal",
-                })}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid={testId(TID_WORKFLOW_ACTION_DELETE, entry.name)}
-              className="text-destructive focus:text-destructive"
-              onSelect={() => onDelete(entry)}
-            >
-              <AutomationTrashIcon />
-              {intl.formatMessage({ id: "workflows.hub.card.delete" })}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Dropdown
+          trigger={["click"]}
+          placement="bottomRight"
+          menu={{
+            items: [
+              {
+                key: "open",
+                label: intl.formatMessage({ id: "workflows.hub.card.open" }),
+              },
+              {
+                key: "revise",
+                label: intl.formatMessage({ id: "workflows.hub.card.revise" }),
+              },
+              {
+                key: "copy-path",
+                label: intl.formatMessage({ id: "workflows.hub.card.copyPath" }),
+              },
+              ...(onMove
+                ? [
+                    {
+                      key: "move",
+                      label: intl.formatMessage({
+                        id:
+                          entry.scope === "global"
+                            ? "workflows.hub.card.moveToProject"
+                            : "workflows.hub.card.promoteToGlobal",
+                      }),
+                      "data-testid": testId(TID_WORKFLOW_ACTION_MOVE, entry.name),
+                    },
+                  ]
+                : []),
+              { type: "divider" as const },
+              {
+                key: "delete",
+                danger: true,
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <AutomationTrashIcon />
+                    {intl.formatMessage({ id: "workflows.hub.card.delete" })}
+                  </span>
+                ),
+                "data-testid": testId(TID_WORKFLOW_ACTION_DELETE, entry.name),
+              },
+            ],
+            onClick: ({ key }) => {
+              if (key === "open") onOpen(entry);
+              else if (key === "revise") onRevise(entry);
+              else if (key === "copy-path") onCopyPath(entry);
+              else if (key === "move") onMove?.(entry);
+              else if (key === "delete") onDelete(entry);
+            },
+          }}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={menuLabel}
+            data-testid={testId(TID_WORKFLOW_CARD_MENU, entry.name)}
+            disabled={busy}
+          >
+            <AutomationMoreHorizontalIcon className="size-4" aria-hidden="true" />
+          </Button>
+        </Dropdown>
       </div>
     </div>
   );
